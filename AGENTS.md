@@ -1,8 +1,9 @@
 # Project Guidelines & Rules
 
-## 🔒 Quy chuẩn Phân lập Bộ nhớ (Isolated Workspace Memory Policy)
+## 🔒 Quy chuẩn Phân lập Bộ nhớ & Phạm vi Agent (Isolated Workspace Policy)
 - **Agent độc lập cho mỗi Repo:** Mỗi repository là một Agent riêng biệt với nhiệm vụ, bộ nhớ và quy tắc độc lập.
 - **Không dùng bộ nhớ chung (No Global Memory Pollution):** Tuyệt đối không lưu cấu hình, quy tắc hay logic của repo này vào bộ nhớ dùng chung của máy (`~/.gemini/config/`). Mọi thiết lập chỉ nằm trọn vẹn trong workspace repo hiện tại.
+- **Bỏ qua chế độ Telegram khi làm việc qua Agent:** Các file `telegram_bot.py`, `video_analyzer.py`, `drive_uploader.py` chỉ dùng cho chế độ bot tự động trên Telegram/VPS. Khi Agent nhận lệnh trực tiếp từ người dùng trong repo, **bỏ qua phần Telegram**, chỉ làm đúng quy trình trong `AGENTS.md` / `SKILL.md` (tự xem video chọn `--hook-start` -> chạy `auto_hook_editor.py` -> xuất ra `output_videos/`).
 
 ---
 

@@ -7,7 +7,7 @@ description: >-
 # Auto Video Editor (Chuẩn Bán Content Hook 3s Vàng & Lách Thuật Toán)
 
 > [!IMPORTANT]
-> **Quy chuẩn Workspace:** Skill này chỉ lưu và sử dụng trong repo hiện tại (`editbancontent`), tuyệt đối không lưu ra bộ nhớ chung của máy (`~/.gemini/config/`).
+> **Quy chuẩn Workspace & Phạm vi Agent:** Skill này chỉ lưu và sử dụng trong repo hiện tại (`editbancontent`), tuyệt đối không lưu ra bộ nhớ chung của máy (`~/.gemini/config/`). Khi Agent xử lý trực tiếp theo yêu cầu người dùng, **bỏ qua phần Telegram Bot** (`telegram_bot.py`, `drive_uploader.py`), chỉ dùng quy trình chuẩn bên dưới với `auto_hook_editor.py`.
 
 ---
 

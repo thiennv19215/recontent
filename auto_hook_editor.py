@@ -5,8 +5,8 @@ Auto Hook Video Editor (Chuẩn Hook 3.2s Vàng & Mẫu 1 Màu Xanh)
 - Tạo lớp phủ Mẫu 1 Màu Xanh (create_hook_overlay.py --template mau_1_xanh)
 - Tạo giọng đọc AI Nam Bản Tin (tts_service.py --voice the_anh_28)
 - Render FFmpeg 1 bước: Hook 3.2s tắt tiếng gốc + Video chính sạch 100% + Lách Content ID
+- Hỗ trợ cắt đoạn thừa đầu/cuối (--main-start / --main-end)
 - Xuất ra output_videos/<YYYY-MM-DD>/<tên_video>/ kèm thumbnail.jpg tại 1.8s
-- Tự động xóa file nguồn đã xử lý xong
 """
 
 from __future__ import annotations
@@ -134,6 +134,16 @@ def concatenate_clips(clips: list[Path], out_path: Path) -> Path:
 
 
 COLOR_PRESETS = {
+    "natural_warm": (
+        "eq=contrast=1.06:brightness=0.01:saturation=1.10:gamma=0.98,"
+        "hue=h=3:s=1.02,"
+        "colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.05:gm=0.02:bm=-0.05:rh=0.06:gh=0.03:bh=-0.04"
+    ),
+    "fresh_day": (
+        "eq=contrast=1.05:brightness=0.015:saturation=1.12:gamma=0.99,"
+        "hue=h=-2:s=1.02,"
+        "colorbalance=rs=0.01:gs=0.02:bs=0.01:rm=0.02:gm=0.03:bm=-0.01:rh=0.03:gh=0.03:bh=0.0"
+    ),
     "warm_gold": (
         "eq=contrast=1.07:brightness=0.015:saturation=1.14:gamma=0.97,"
         "hue=h=4:s=1.04,"
@@ -155,6 +165,64 @@ COLOR_PRESETS = {
 }
 
 
+def render_clean_reup_video(
+    src_video: Path,
+    output_mp4: Path,
+    main_start: float = 0.0,
+    main_end: float = 0.0,
+    use_lofi: bool = True,
+    color_preset: str = "warm_gold",
+) -> bool:
+    """Render full video with color grading & anti-detection only (no overlay, no TTS)."""
+    info = probe_media(src_video)
+    if not info or info["duration"] <= 0:
+        raise RuntimeError(f"Không đọc được thông tin video: {src_video}")
+
+    src_dur = info["duration"]
+    main_start = max(0.0, min(main_start, max(0.0, src_dur - 0.5)))
+    effective_end = min(src_dur, main_end) if (main_end > main_start + 0.5) else src_dur
+    main_src_dur = max(0.5, effective_end - main_start)
+    total_out_dur = main_src_dur / 1.04
+
+    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
+    visual_grade = (
+        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+        f"{color_filter},"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+    )
+
+    cmd = ["ffmpeg", "-y", "-ss", f"{main_start:.3f}", "-t", f"{main_src_dur:.3f}", "-i", str(src_video)]
+    lofi_active = use_lofi and LOFI_PATH.exists()
+    if lofi_active:
+        cmd.extend(["-stream_loop", "-1", "-i", str(LOFI_PATH)])
+
+    filters = [f"[0:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vout];"]
+    if info["has_audio"]:
+        filters.append("[0:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo=1.04,volume=1.0[aorig];")
+    else:
+        filters.append(f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{total_out_dur:.3f}[aorig];")
+
+    if lofi_active:
+        filters.append("[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[alofi];")
+        filters.append("[aorig][alofi]amix=inputs=2:duration=first:dropout_transition=0.5[aout]")
+    else:
+        filters.append("[aorig]acopy[aout]")
+
+    cmd.extend([
+        "-filter_complex", "".join(filters),
+        "-map", "[vout]", "-map", "[aout]",
+        "-t", f"{total_out_dur:.3f}",
+        "-map_metadata", "-1", "-map_chapters", "-1",
+        "-c:v", "libx264", "-crf", "22", "-preset", "fast",
+        "-maxrate", "6000k", "-bufsize", "12000k",
+        "-c:a", "aac", "-b:a", "192k",
+        str(output_mp4),
+    ])
+    print(f"[*] Rendering clean reup {output_mp4.name} ({total_out_dur:.2f}s)...")
+    ok, _ = run_cmd(cmd)
+    return ok and output_mp4.exists()
+
+
 def render_hook_video(
     src_video: Path,
     overlay_png: Path,
@@ -163,8 +231,10 @@ def render_hook_video(
     hook_start: float = 0.0,
     hook_dur: float = 3.2,
     main_start: float = 0.0,
+    main_end: float = 0.0,
     use_lofi: bool = True,
     color_preset: str = "warm_gold",
+    overlay_mode: str = "hook_3s",
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + clean main video + anti-detection filters."""
     info = probe_media(src_video)
@@ -175,13 +245,12 @@ def render_hook_video(
     hook_start = max(0.0, min(hook_start, max(0.0, src_dur - 1.0)))
     actual_hook_dur = min(hook_dur, src_dur - hook_start)
     main_start = max(0.0, min(main_start, max(0.0, src_dur - 0.5)))
-    main_src_dur = max(0.5, src_dur - main_start)
+    effective_end = min(src_dur, main_end) if (main_end > main_start + 0.5) else src_dur
+    main_src_dur = max(0.5, effective_end - main_start)
 
-    # Main video runs at 1.04x tempo, so output main duration = main_src_dur / 1.04
     total_out_dur = actual_hook_dur + (main_src_dur / 1.04)
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
-    # Check TTS duration and fit within hook_dur if slightly longer
     voice_info = probe_media(voice_mp3)
     voice_dur = voice_info["duration"] if voice_info else actual_hook_dur
     voice_tempo = 1.0
@@ -207,15 +276,23 @@ def render_hook_video(
     if lofi_active:
         cmd.extend(["-stream_loop", "-1", "-i", str(LOFI_PATH)])
 
-    filters = [
-        f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
-        f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
-        "[vh_raw][ov_fade]overlay=0:0:shortest=1[vh];",
-        f"[1:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
-        "[vh][vm]concat=n=2:v=1:a=0[vout];",
-    ]
+    if overlay_mode == "full":
+        filters = [
+            f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
+            f"[1:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
+            "[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];",
+            "[3:v]format=rgba[ov_full];",
+            "[v_concat][ov_full]overlay=0:0:shortest=1[vout];",
+        ]
+    else:
+        filters = [
+            f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
+            f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
+            "[vh_raw][ov_fade]overlay=0:0:shortest=1[vh];",
+            f"[1:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
+            "[vh][vm]concat=n=2:v=1:a=0[vout];",
+        ]
 
-    # Audio graph: mute original during 3.2s hook, pitch-shift main audio, mix TTS + Lo-fi
     if info["has_audio"]:
         filters.extend([
             "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0[ah];",
@@ -270,7 +347,7 @@ def main() -> int:
     parser.add_argument("-i", "--input", default="input_videos", help="Thư mục hoặc file video nguồn")
     parser.add_argument("-o", "--output", default="output_videos", help="Thư mục xuất thành phẩm")
     parser.add_argument("--name", default=None, help="Tên thư mục/file video đầu ra")
-    parser.add_argument("--hook-text", required=True, help="Nội dung thẻ tin tức; đặt cụm nhấn mạnh trong {...}")
+    parser.add_argument("--hook-text", default="", help="Nội dung thẻ tin tức; đặt cụm nhấn mạnh trong {...}")
     parser.add_argument("--voice-text", default=None, help="Lời đọc TTS (mặc định lấy từ --hook-text)")
     parser.add_argument("--voice", default="the_anh_28", help="Giọng đọc CapCut TTS (mặc định: the_anh_28)")
     parser.add_argument("--rate", default="1.30", help="Tốc độ đọc TTS (mặc định: 1.30)")
@@ -278,12 +355,14 @@ def main() -> int:
     parser.add_argument("--hook-start", type=float, default=0.0, help="Giây bắt đầu trích đoạn hook")
     parser.add_argument("--hook-duration", type=float, default=3.2, help="Thời lượng hook (mặc định: 3.2s)")
     parser.add_argument("--main-start", type=float, default=0.0, help="Giây bắt đầu phần video chính")
+    parser.add_argument("--main-end", type=float, default=0.0, help="Giây kết thúc phần video chính (0 = hết clip)")
     parser.add_argument(
         "--color-preset",
         choices=tuple(COLOR_PRESETS.keys()),
         default="warm_gold",
         help="Tông lớp phủ màu nhẹ lách reup (mặc định: warm_gold ngả vàng ấm)",
     )
+    parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
     parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi")
     parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
     args = parser.parse_args()
@@ -304,24 +383,38 @@ def main() -> int:
         tmp_dir = Path(tmp)
         src_video = concatenate_clips(clips, tmp_dir / "merged.mp4")
 
-        overlay_png = tmp_dir / "hook_overlay.png"
-        make_card_overlay(overlay_png, args.hook_text, template=args.template)
+        if args.overlay_mode == "off":
+            ok = render_clean_reup_video(
+                src_video=src_video,
+                output_mp4=output_mp4,
+                main_start=args.main_start,
+                main_end=args.main_end,
+                use_lofi=not args.no_lofi,
+                color_preset=args.color_preset,
+            )
+        else:
+            if not args.hook_text.strip():
+                raise ValueError("--hook-text là bắt buộc khi overlay-mode là hook_3s hoặc full")
+            overlay_png = tmp_dir / "hook_overlay.png"
+            make_card_overlay(overlay_png, args.hook_text, template=args.template)
 
-        voice_mp3 = tmp_dir / "hook_voice.mp3"
-        tts_text = args.voice_text or strip_highlight_braces(args.hook_text)
-        generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
+            voice_mp3 = tmp_dir / "hook_voice.mp3"
+            tts_text = args.voice_text or strip_highlight_braces(args.hook_text)
+            generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
 
-        ok = render_hook_video(
-            src_video=src_video,
-            overlay_png=overlay_png,
-            voice_mp3=voice_mp3,
-            output_mp4=output_mp4,
-            hook_start=args.hook_start,
-            hook_dur=args.hook_duration,
-            main_start=args.main_start,
-            use_lofi=not args.no_lofi,
-            color_preset=args.color_preset,
-        )
+            ok = render_hook_video(
+                src_video=src_video,
+                overlay_png=overlay_png,
+                voice_mp3=voice_mp3,
+                output_mp4=output_mp4,
+                hook_start=args.hook_start,
+                hook_dur=args.hook_duration,
+                main_start=args.main_start,
+                main_end=args.main_end,
+                use_lofi=not args.no_lofi,
+                color_preset=args.color_preset,
+                overlay_mode=args.overlay_mode,
+            )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)
             return 1
