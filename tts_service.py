@@ -1,0 +1,185 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""Generate Vietnamese CapCut/TikTok TTS audio for the video editor.
+
+The previous project referenced this service but the executable file was missing
+from the workspace.  This version deliberately pins the requested news voice
+instead of silently falling back to another voice.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+REPO_DIR = Path(__file__).resolve().parent / "capcut_tts_api_repo"
+VOICE_CATALOG = {
+    "the_anh_28": {
+        "voice_type": "multi_female_xinwenjieshuo_uranus_bigtts",
+        "resource_id": "7637455039719640327",
+        "name": "Nam Bản Tin (Thế Anh 28 News)",
+    },
+    "hoat_ngon": {
+        "voice_type": "BV074_streaming",
+        "resource_id": "7102355709945188865",
+        "name": "Cô Gái Hoạt Ngôn (CapCut Hot)",
+    },
+    "nam_tiktok": {
+        "voice_type": "BV075_streaming",
+        "resource_id": "7102355803792740865",
+        "name": "Thanh Niên Tự Tin (CapCut)",
+    },
+    "nam_tram": {
+        "voice_type": "multi_male_felipe_uranus_bigtts",
+        "resource_id": "7637456729696996628",
+        "name": "Giọng Nam Trầm (Đạo Lý / Phóng Sự)",
+    },
+    "ngot_ngao": {
+        "voice_type": "BV421_vivn_streaming",
+        "resource_id": "7252594014782755330",
+        "name": "Nhỏ Ngọt Ngào (CapCut)",
+    },
+    "review_phim": {
+        "voice_type": "multi_female_richgirl_uranus_bigtts",
+        "resource_id": "7637460351541447956",
+        "name": "Review Phim New (TikTok Hot)",
+    },
+    "ban_tin_nu": {
+        "voice_type": "multi_female_sisi_uranus_bigtts",
+        "resource_id": "7637455857285860629",
+        "name": "Bản Tin Nữ (Thời Sự VTV)",
+    },
+    "alex_dai_de": {
+        "voice_type": "BV560_streaming",
+        "resource_id": "7483736167565758992",
+        "name": "Alex Đại Đế (Hài Hước / Troll)",
+    },
+    "chi_google": {
+        "voice_type": "vi_female_huong",
+        "resource_id": "7264854897953083905",
+        "name": "Chị Google (Nữ Phổ Thông)",
+    },
+}
+
+
+def _load_client():
+    if not REPO_DIR.is_dir():
+        raise RuntimeError(
+            f"Thiếu CapCut SDK tại {REPO_DIR}. Hãy giữ thư mục capcut_tts_api_repo cạnh file này."
+        )
+    sys.path.insert(0, str(REPO_DIR))
+    try:
+        from capcut_tts_api import CapCutClient  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "Không import được capcut_tts_api. Chạy: python -m pip install requests"
+        ) from exc
+    return CapCutClient
+
+
+def _first_audio_url(response: dict[str, Any]) -> str:
+    tasks = ((response.get("data") or {}).get("tasks") or [])
+    for task in tasks:
+        payload = task.get("payload")
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except json.JSONDecodeError:
+                payload = {}
+        if not isinstance(payload, dict):
+            continue
+        for item in payload.get("audio_subtitles") or []:
+            url = item.get("speech_url")
+            if url:
+                return str(url)
+    raise RuntimeError(f"CapCut trả về task nhưng không có speech_url: {response}")
+
+
+def generate_speech(
+    text: str,
+    output_path: str | Path,
+    voice: str = "the_anh_28",
+    rate: str = "1.30",
+    timeout: float = 120.0,
+) -> Path:
+    """Generate one MP3 with the explicitly selected CapCut voice."""
+    if not text.strip():
+        raise ValueError("text không được rỗng")
+    voice_info = VOICE_CATALOG.get(voice)
+    if voice_info is None:
+        valid = ", ".join(sorted(VOICE_CATALOG))
+        raise ValueError(f"Voice không hợp lệ: {voice}. Chọn một trong: {valid}")
+
+    import requests
+
+    client_cls = _load_client()
+    client = client_cls()
+    print(f"[*] CapCut voice: {voice_info['name']} ({voice_info['voice_type']})")
+    print(f"[*] Text: {text}")
+    # Do the polling here instead of using the SDK convenience wrapper.  The
+    # current endpoint returns status="succeed" (not only "success"), which
+    # made the old wrapper wait until timeout even after audio was ready.
+    created = client.generate_speech(
+        texts=text,
+        voice=voice_info["voice_type"],
+        resource_id=voice_info["resource_id"],
+        rate=rate,
+        wait=False,
+    )
+    tasks = ((created.get("data") or {}).get("tasks") or [])
+    if not tasks:
+        raise RuntimeError(f"CapCut không trả về task TTS: {created}")
+    task_id = tasks[0]["id"]
+    token = tasks[0]["token"]
+    deadline = time.monotonic() + timeout
+    response = None
+    while time.monotonic() < deadline:
+        response = client.query_tts_task(task_id, token)
+        query_tasks = ((response.get("data") or {}).get("tasks") or [])
+        status = query_tasks[0].get("status") if query_tasks else ""
+        if status in {"succeed", "success"}:
+            break
+        if status in {"failed", "error"}:
+            raise RuntimeError(f"CapCut TTS thất bại: {response}")
+        time.sleep(1.0)
+    else:
+        raise TimeoutError(f"CapCut TTS timeout sau {timeout}s: {response}")
+
+    speech_url = _first_audio_url(response)
+
+    output = Path(output_path).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with requests.get(speech_url, stream=True, timeout=60) as download:
+        download.raise_for_status()
+        with output.open("wb") as handle:
+            for chunk in download.iter_content(chunk_size=1024 * 256):
+                if chunk:
+                    handle.write(chunk)
+    if output.stat().st_size == 0:
+        raise RuntimeError(f"CapCut trả về file rỗng: {output}")
+    print(f"[+] Đã lưu voiceover: {output}")
+    return output
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="CapCut TTS voice generator")
+    parser.add_argument("--text", required=True, help="Nội dung cần đọc")
+    parser.add_argument("--voice", default="the_anh_28", choices=sorted(VOICE_CATALOG))
+    parser.add_argument("--rate", default="1.30", help="Tốc độ CapCut, ví dụ 1.30")
+    parser.add_argument("-o", "--output", required=True, help="Đường dẫn MP3 đầu ra")
+    args = parser.parse_args()
+    generate_speech(args.text, args.output, args.voice, args.rate)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

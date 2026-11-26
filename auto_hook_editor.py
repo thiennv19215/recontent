@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""
+Auto Hook Video Editor (Chuẩn Hook 3.2s Vàng & Mẫu 1 Màu Xanh)
+- Đọc video từ input_videos/ (tự động ghép nếu có nhiều clip)
+- Tạo lớp phủ Mẫu 1 Màu Xanh (create_hook_overlay.py --template mau_1_xanh)
+- Tạo giọng đọc AI Nam Bản Tin (tts_service.py --voice the_anh_28)
+- Render FFmpeg 1 bước: Hook 3.2s tắt tiếng gốc + Video chính sạch 100% + Lách Content ID
+- Xuất ra output_videos/<YYYY-MM-DD>/<tên_video>/ kèm thumbnail.jpg tại 1.8s
+- Tự động xóa file nguồn đã xử lý xong
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+from create_hook_overlay import DEFAULT_TEMPLATE, make_card_overlay
+from tts_service import generate_speech
+
+if sys.platform == "win32":
+    import io
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "buffer"):
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+
+ROOT = Path(__file__).resolve().parent
+LOFI_PATH = ROOT / "assets" / "music" / "lofi_chill.mp3"
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
+
+
+def slugify(text: str) -> str:
+    """Convert Vietnamese text into a clean ASCII folder/file slug."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("utf-8")
+    text = re.sub(r"[^\w\s-]", "", text).strip().lower()
+    text = re.sub(r"[-\s]+", "_", text)
+    return text or "video_output"
+
+
+def strip_highlight_braces(text: str) -> str:
+    """Remove {...} highlight markers so TTS reads clean natural Vietnamese."""
+    return re.sub(r"[{}]", "", text).strip()
+
+
+def run_cmd(cmd: list[str]) -> tuple[bool, str]:
+    """Run a subprocess command safely without shell injection."""
+    result = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        print(f"[ERROR] Command failed: {' '.join(cmd)}\n{result.stderr}", file=sys.stderr)
+        return False, result.stderr
+    return True, result.stdout
+
+
+def probe_media(file_path: Path) -> dict | None:
+    """Probe video/audio metadata via ffprobe."""
+    ok, out = run_cmd([
+        "ffprobe", "-v", "quiet", "-print_format", "json",
+        "-show_streams", "-show_format", str(file_path),
+    ])
+    if not ok or not out:
+        return None
+    data = json.loads(out)
+    v_stream = next((s for s in data.get("streams", []) if s.get("codec_type") == "video"), None)
+    a_stream = next((s for s in data.get("streams", []) if s.get("codec_type") == "audio"), None)
+    duration = float(data.get("format", {}).get("duration", 0))
+    return {
+        "width": int(v_stream.get("width", 1080)) if v_stream else 0,
+        "height": int(v_stream.get("height", 1920)) if v_stream else 0,
+        "duration": duration,
+        "has_audio": a_stream is not None,
+    }
+
+
+def collect_clips(input_path: Path) -> list[Path]:
+    """Collect and sort video clips from a file or directory."""
+    if input_path.is_file():
+        return [input_path] if input_path.suffix.lower() in VIDEO_EXTS else []
+    if not input_path.is_dir():
+        return []
+    clips = [p for p in input_path.rglob("*") if p.is_file() and p.suffix.lower() in VIDEO_EXTS]
+    clips.sort(key=lambda f: f.name.lower())
+    return clips
+
+
+def concatenate_clips(clips: list[Path], out_path: Path) -> Path:
+    """Normalize and concatenate multiple input clips into 1080x1920 30fps."""
+    if len(clips) == 1:
+        return clips[0]
+
+    cmd = ["ffmpeg", "-y"]
+    filter_parts = []
+    for i, clip in enumerate(clips):
+        cmd.extend(["-i", str(clip)])
+        info = probe_media(clip)
+        filter_parts.append(
+            f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+            f"crop=1080:1920,setsar=1,fps=30[v{i}];"
+        )
+        if info and info["has_audio"]:
+            filter_parts.append(f"[{i}:a]aformat=sample_rates=44100:channel_layouts=stereo[a{i}];")
+        else:
+            dur = info["duration"] if info and info["duration"] > 0 else 5.0
+            filter_parts.append(f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{dur:.3f}[a{i}];")
+
+    v_tags = "".join(f"[v{i}]" for i in range(len(clips)))
+    a_tags = "".join(f"[a{i}]" for i in range(len(clips)))
+    filter_parts.append(f"{v_tags}concat=n={len(clips)}:v=1:a=0[outv];")
+    filter_parts.append(f"{a_tags}concat=n={len(clips)}:v=0:a=1[outa]")
+
+    cmd.extend([
+        "-filter_complex", "".join(filter_parts),
+        "-map", "[outv]", "-map", "[outa]",
+        "-c:v", "libx264", "-crf", "18", "-preset", "fast",
+        "-c:a", "aac", "-b:a", "192k", str(out_path),
+    ])
+    ok, _ = run_cmd(cmd)
+    if not ok or not out_path.exists():
+        raise RuntimeError("Không thể ghép các clip đầu vào.")
+    return out_path
+
+
+COLOR_PRESETS = {
+    "warm_gold": (
+        "eq=contrast=1.07:brightness=0.015:saturation=1.14:gamma=0.97,"
+        "hue=h=4:s=1.04,"
+        "colorbalance=rs=0.07:gs=0.04:bs=-0.07:rm=0.06:gm=0.04:bm=-0.06:rh=0.04:gh=0.03:bh=-0.05,"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=#FFB84D@0.06:t=fill"
+    ),
+    "amber_film": (
+        "eq=contrast=1.08:brightness=0.01:saturation=1.12:gamma=0.96,"
+        "hue=h=6:s=1.03,"
+        "colorbalance=rs=0.09:gs=0.05:bs=-0.08:rm=0.07:gm=0.04:bm=-0.07,"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=#FFA726@0.07:t=fill"
+    ),
+    "cool_shift": (
+        "eq=contrast=1.07:brightness=0.01:saturation=1.10:gamma=0.98,"
+        "hue=h=-5:s=1.03,"
+        "colorbalance=rs=-0.04:gs=0.02:bs=0.06:rm=-0.03:gm=0.02:bm=0.05,"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=#4FC3F7@0.05:t=fill"
+    ),
+}
+
+
+def render_hook_video(
+    src_video: Path,
+    overlay_png: Path,
+    voice_mp3: Path,
+    output_mp4: Path,
+    hook_start: float = 0.0,
+    hook_dur: float = 3.2,
+    main_start: float = 0.0,
+    use_lofi: bool = True,
+    color_preset: str = "warm_gold",
+) -> bool:
+    """Render final 1080x1920 video with 3.2s Hook + clean main video + anti-detection filters."""
+    info = probe_media(src_video)
+    if not info or info["duration"] <= 0:
+        raise RuntimeError(f"Không đọc được thông tin video: {src_video}")
+
+    src_dur = info["duration"]
+    hook_start = max(0.0, min(hook_start, max(0.0, src_dur - 1.0)))
+    actual_hook_dur = min(hook_dur, src_dur - hook_start)
+    main_start = max(0.0, min(main_start, max(0.0, src_dur - 0.5)))
+    main_src_dur = max(0.5, src_dur - main_start)
+
+    # Main video runs at 1.04x tempo, so output main duration = main_src_dur / 1.04
+    total_out_dur = actual_hook_dur + (main_src_dur / 1.04)
+    fade_start = max(0.1, actual_hook_dur - 0.5)
+
+    # Check TTS duration and fit within hook_dur if slightly longer
+    voice_info = probe_media(voice_mp3)
+    voice_dur = voice_info["duration"] if voice_info else actual_hook_dur
+    voice_tempo = 1.0
+    if voice_dur > actual_hook_dur and actual_hook_dur > 0.5:
+        voice_tempo = min(1.35, voice_dur / actual_hook_dur)
+
+    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
+    visual_grade = (
+        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+        f"{color_filter},"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+    )
+
+    cmd = [
+        "ffmpeg", "-y",
+        "-ss", f"{hook_start:.3f}", "-t", f"{actual_hook_dur:.3f}", "-i", str(src_video),
+        "-ss", f"{main_start:.3f}", "-t", f"{main_src_dur:.3f}", "-i", str(src_video),
+        "-i", str(voice_mp3),
+        "-loop", "1", "-i", str(overlay_png),
+    ]
+
+    lofi_active = use_lofi and LOFI_PATH.exists()
+    if lofi_active:
+        cmd.extend(["-stream_loop", "-1", "-i", str(LOFI_PATH)])
+
+    filters = [
+        f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
+        f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
+        "[vh_raw][ov_fade]overlay=0:0:shortest=1[vh];",
+        f"[1:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
+        "[vh][vm]concat=n=2:v=1:a=0[vout];",
+    ]
+
+    # Audio graph: mute original during 3.2s hook, pitch-shift main audio, mix TTS + Lo-fi
+    if info["has_audio"]:
+        filters.extend([
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0[ah];",
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo=1.04,volume=1.0[am];",
+            "[ah][am]concat=n=2:v=0:a=1[aorig];",
+        ])
+    else:
+        filters.append(f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{total_out_dur:.3f}[aorig];")
+
+    voice_tempo_filter = f"atempo={voice_tempo:.3f}," if voice_tempo > 1.01 else ""
+    filters.append(
+        f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=2.4,apad[avoice];"
+    )
+
+    if lofi_active:
+        lofi_fade_st = max(0.0, actual_hook_dur - 0.4)
+        filters.append(
+            f"[4:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12,"
+            f"afade=t=in:st={lofi_fade_st:.2f}:d=0.6[alofi];"
+        )
+        filters.append("[aorig][avoice][alofi]amix=inputs=3:duration=first:dropout_transition=0.5[aout]")
+    else:
+        filters.append("[aorig][avoice]amix=inputs=2:duration=first:dropout_transition=0.5[aout]")
+
+    cmd.extend([
+        "-filter_complex", "".join(filters),
+        "-map", "[vout]", "-map", "[aout]",
+        "-t", f"{total_out_dur:.3f}",
+        "-map_metadata", "-1", "-map_chapters", "-1",
+        "-c:v", "libx264", "-crf", "22", "-preset", "fast",
+        "-maxrate", "6000k", "-bufsize", "12000k",
+        "-c:a", "aac", "-b:a", "192k",
+        str(output_mp4),
+    ])
+
+    print(f"[*] Rendering {output_mp4.name} ({total_out_dur:.2f}s)...")
+    ok, _ = run_cmd(cmd)
+    return ok and output_mp4.exists()
+
+
+def extract_thumbnail(video_mp4: Path, thumb_jpg: Path, timestamp: float = 1.8) -> bool:
+    """Extract a sharp 9:16 thumbnail at 1.8s (showing the Hook card)."""
+    ok, _ = run_cmd([
+        "ffmpeg", "-y", "-ss", f"{timestamp:.2f}", "-i", str(video_mp4),
+        "-frames:v", "1", "-q:v", "2", str(thumb_jpg),
+    ])
+    return ok and thumb_jpg.exists()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Auto Hook Editor - Mẫu 1 Màu Xanh & Lách Content ID")
+    parser.add_argument("-i", "--input", default="input_videos", help="Thư mục hoặc file video nguồn")
+    parser.add_argument("-o", "--output", default="output_videos", help="Thư mục xuất thành phẩm")
+    parser.add_argument("--name", default=None, help="Tên thư mục/file video đầu ra")
+    parser.add_argument("--hook-text", required=True, help="Nội dung thẻ tin tức; đặt cụm nhấn mạnh trong {...}")
+    parser.add_argument("--voice-text", default=None, help="Lời đọc TTS (mặc định lấy từ --hook-text)")
+    parser.add_argument("--voice", default="the_anh_28", help="Giọng đọc CapCut TTS (mặc định: the_anh_28)")
+    parser.add_argument("--rate", default="1.30", help="Tốc độ đọc TTS (mặc định: 1.30)")
+    parser.add_argument("--template", default=DEFAULT_TEMPLATE, help="Tên mẫu overlay trong assets/templates/")
+    parser.add_argument("--hook-start", type=float, default=0.0, help="Giây bắt đầu trích đoạn hook")
+    parser.add_argument("--hook-duration", type=float, default=3.2, help="Thời lượng hook (mặc định: 3.2s)")
+    parser.add_argument("--main-start", type=float, default=0.0, help="Giây bắt đầu phần video chính")
+    parser.add_argument(
+        "--color-preset",
+        choices=tuple(COLOR_PRESETS.keys()),
+        default="warm_gold",
+        help="Tông lớp phủ màu nhẹ lách reup (mặc định: warm_gold ngả vàng ấm)",
+    )
+    parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi")
+    parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
+    args = parser.parse_args()
+
+    clips = collect_clips(Path(args.input))
+    if not clips:
+        print(f"[ERROR] Không tìm thấy video trong: {args.input}", file=sys.stderr)
+        return 1
+
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    video_slug = slugify(args.name or clips[0].stem)
+    target_dir = Path(args.output).resolve() / today_str / video_slug
+    target_dir.mkdir(parents=True, exist_ok=True)
+    output_mp4 = target_dir / f"{video_slug}.mp4"
+    output_thumb = target_dir / "thumbnail.jpg"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        src_video = concatenate_clips(clips, tmp_dir / "merged.mp4")
+
+        overlay_png = tmp_dir / "hook_overlay.png"
+        make_card_overlay(overlay_png, args.hook_text, template=args.template)
+
+        voice_mp3 = tmp_dir / "hook_voice.mp3"
+        tts_text = args.voice_text or strip_highlight_braces(args.hook_text)
+        generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
+
+        ok = render_hook_video(
+            src_video=src_video,
+            overlay_png=overlay_png,
+            voice_mp3=voice_mp3,
+            output_mp4=output_mp4,
+            hook_start=args.hook_start,
+            hook_dur=args.hook_duration,
+            main_start=args.main_start,
+            use_lofi=not args.no_lofi,
+            color_preset=args.color_preset,
+        )
+        if not ok:
+            print("[ERROR] Render video thất bại.", file=sys.stderr)
+            return 1
+
+    extract_thumbnail(output_mp4, output_thumb, timestamp=min(1.8, args.hook_duration * 0.55))
+
+    if not args.keep_source:
+        for c in clips:
+            c.unlink(missing_ok=True)
+            print(f"[DELETED SOURCE] {c.name}")
+
+    print(f"[DONE] {output_mp4}")
+    print(f"[THUMB] {output_thumb}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

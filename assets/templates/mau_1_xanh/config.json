@@ -5,9 +5,29 @@
   "bg_overlay": "bg_overlay.png",
   "blank_card": "blank_card.png",
   "reference_layout": "reference_layout.jpg",
-  "accent_fill": [12, 168, 102, 255],
-  "highlight_text": [6, 128, 76, 255],
-  "text_color": [17, 17, 17, 255],
-  "border_color": [15, 15, 15, 255],
-  "card_top": 1040
+  "accent_fill": [
+    12,
+    168,
+    102,
+    255
+  ],
+  "highlight_text": [
+    6,
+    128,
+    76,
+    255
+  ],
+  "text_color": [
+    17,
+    17,
+    17,
+    255
+  ],
+  "border_color": [
+    15,
+    15,
+    15,
+    255
+  ],
+  "card_top": 1080
 }
