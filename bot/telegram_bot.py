@@ -23,10 +23,11 @@ from telegram.ext import (
     filters,
 )
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from drive_uploader import upload_to_drive
 from video_analyzer import analyze_video, load_dotenv
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 PYTHON_BIN = str(ROOT / ".venv" / "bin" / "python")
 if not Path(PYTHON_BIN).exists():
     PYTHON_BIN = sys.executable
@@ -509,6 +510,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 def main() -> None:
     load_dotenv(ROOT / ".env")
+    load_dotenv(Path(__file__).resolve().parent / ".env")
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         raise RuntimeError("Missing TELEGRAM_BOT_TOKEN in .env")

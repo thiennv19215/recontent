@@ -139,6 +139,7 @@ def _extract_json(raw: str) -> dict:
 
 
 def analyze_video(video_path: Path, hint: str = "", custom_hook: str = "") -> dict:
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     load_dotenv(Path(__file__).resolve().parent / ".env")
     dur = probe_duration(video_path)
     min_interval = float(os.getenv("GEMINI_MIN_INTERVAL_SEC", "15"))
