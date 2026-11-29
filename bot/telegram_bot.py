@@ -89,12 +89,12 @@ def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
 
     text = (
         "Bảng điều khiển @Reuo1bot\n\n"
-        f"• Luồng: {wf_label}\n"
-        f"• Thoại: {cm_label}\n"
-        f"• Lớp phủ: {ov_label}\n"
-        f"• Màu reup: {col_label}\n"
+        f"• Luồng: {wf_label}  (Auto / Thủ công)\n"
+        f"• Thoại: {cm_label}  (3s / Bình hài / Review 5 nhịp / Gửi giọng)\n"
+        f"• Phủ: {ov_label}  (3.2s / Phủ hết / Tắt phủ)\n"
+        f"• Màu: {col_label}  (Tự nhiên / Vàng ấm / Xanh mát)\n"
         f"• Trả video: {drive_on}\n\n"
-        "Bấm nút để đổi chế độ, rồi gửi video vào đây:"
+        "Bấm nút bên dưới để đổi, rồi gửi video vào đây:"
     )
     keyboard = [
         [
@@ -106,6 +106,7 @@ def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
             InlineKeyboardButton(f"Màu: {col_label}", callback_data="cyc:col"),
         ],
         [
+            InlineKeyboardButton("Hướng dẫn nhanh", callback_data="act:help"),
             InlineKeyboardButton("Reset mặc định", callback_data="act:reset"),
         ],
     ]
@@ -392,6 +393,14 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         elif data == "act:menu":
             text, markup = _build_main_menu(prefs)
             await query.message.reply_text(text, reply_markup=markup)
+        elif data == "act:help":
+            await query.message.reply_text(
+                "Hướng dẫn nhanh @Reuo1bot:\n"
+                "1) Tự động AI: gửi video là bot tự xem, chọn cao trào, dựng & trả link Drive.\n"
+                "2) Thủ công: chuyển Luồng -> Thủ công rồi gửi video, bot sẽ hỏi từng bước (Tiêu đề, Giây, Lời bình).\n"
+                "3) Gửi kèm caption: gõ `Tiêu đề {nhấn màu}` hoặc `10.8 | Tiêu đề {nhấn màu}` ngay lúc gửi video.\n"
+                "4) Gửi giọng riêng: chuyển Thoại -> Gửi giọng, gửi video rồi gửi file âm thanh (.mp3/.m4a/.ogg)."
+            )
         elif data == "act:reset":
             _clear_manual_session(user.id)
             _clear_review_session(user.id)
