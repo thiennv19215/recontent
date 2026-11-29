@@ -26,9 +26,19 @@
     - **TẮT 100% ÂM THANH GỐC TRONG 3.2S ĐẦU (`volume=0.0`):** Triệt tiêu hoàn toàn hiện tượng chồng tiếng / lẫn tạp âm gốc.
     - Nhạc nền Lo-fi fade-in nhẹ từ giây 2.8s để làm cầu nối sang video chính.
 - **Phần Video chính (Từ 3.2s trở đi đến hết clip):**
-  - Video phát **full màn hình 1080x1920 hoàn toàn sạch sẽ, không có bất kỳ banner nào che chắn**.
+  - Video phát **full màn hình 1080x1920 hoàn toàn sạch sẽ, không có bất kỳ banner nào che chắn** (trừ khi dùng `--overlay-mode full`).
   - **Khung hình 1080 tự nhiên:** Giữ góc rộng thấy trọn vẹn chủ thể/nhân vật, **tuyệt đối KHÔNG zoom cận mặt** quá mức.
   - Giữ nguyên vẹn âm thanh gốc chân thực kết hợp lớp nhạc nền Lo-fi ngầm 12%.
+- **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):**
+  - Khi người dùng yêu cầu bình luận / lồng tiếng từ đầu đến cuối video, Agent **xem toàn bộ diễn biến qua contact sheet** rồi tự viết kịch bản theo 1 trong 2 phong cách phù hợp nội dung (tránh văn mẫu cứng nhắc, tuyệt đối không đưa giá tiền cụ thể):
+    - **Vibe Hài Hước (cho video giải trí/tình huống):** Dí dỏm, bắt trend, ngôn ngữ tự nhiên như kể chuyện/tấu hài.
+    - **Công thức Review Bán Hàng 5 Nhịp (cho video sản phẩm/affiliate — giọng người dùng thật chia sẻ, xưng *mình – mọi người*):**
+      1. *Hook FOMO có lý do:* Lý do sản phẩm hay hết hàng / nhiều người săn.
+      2. *Tâm lý chốt sớm (ẩn giá):* Thấy đang giá ưu đãi thì săn luôn kẻo tăng giá.
+      3. *Đặc điểm + Chặn nghi ngờ:* Mô tả chất liệu/cấu tạo thật và giải thích trước điểm khách hay hiểu nhầm.
+      4. *Mẹo dùng / bảo quản:* 1 lời khuyên sử dụng cho bền (tạo uy tín người dùng thật).
+      5. *Chốt công năng:* Dễ dùng hằng ngày, hợp nhiều hoàn cảnh, ít lỗi thời.
+  - Canh độ dài lời bình khớp nhịp video chính (`~3.0 – 3.5 từ/giây`, ví dụ phần thân 18s viết khoảng `55–62 từ`) và truyền qua `--commentary "..."` (mặc định giữ tiếng gốc nhỏ `18%` làm nền qua `--commentary-orig-vol 0.18`).
 
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)
 - **Bộ lọc màu phim ấm ngả vàng + Lớp phủ màu nhẹ (Reup Color Shift):**

@@ -104,7 +104,15 @@ def extract_contact_sheet(video_path: Path, out_jpg: Path, max_tiles: int = 20) 
     return step, tiles
 
 
-def _build_prompt(duration: float, step: float, tiles: int, hint: str = "", custom_hook: str = "") -> str:
+def _build_prompt(
+    duration: float,
+    step: float,
+    tiles: int,
+    hint: str = "",
+    custom_hook: str = "",
+    commentary_mode: bool = False,
+    commentary_style: str = "funny",
+) -> str:
     min_start = round(min(3.5, max(1.0, duration * 0.25)), 1)
     max_start = round(max(min_start + 0.5, duration - 3.2), 1)
     hint_line = f"Gợi ý ngữ cảnh từ người dùng: {hint}\n" if hint else ""
@@ -113,6 +121,19 @@ def _build_prompt(duration: float, step: float, tiles: int, hint: str = "", cust
         if custom_hook
         else '  "hook_text": "<tiêu đề tin tức tiếng Việt 12-20 từ, đặt 1 cụm từ đắt giá nhất trong cặp ngoặc {...} để tô màu nhấn, KHÔNG ghi giá tiền cụ thể>",\n'
     )
+    target_words = max(25, int(round(duration * 3.3)))
+    if commentary_mode and commentary_style == "review5":
+        comm_rule = (
+            f'  "commentary": "<kịch bản review 5 nhịp đúng giọng người dùng thật chia sẻ, tâm sự tự nhiên, KHÔNG cần hài hước, KHÔNG văn sáo rỗng, KHÔNG ghi giá tiền ({target_words - 10} đến {target_words + 15} từ, xưng mình-mọi người): '
+            '(1) Hook lý do bán chạy/phải chờ hàng; (2) Tâm lý chốt sớm khi giá còn ưu đãi; (3) Mô tả chất liệu/cấu tạo thật + chặn trước hiểu nhầm của khách; '
+            '(4) 1 mẹo dùng/bảo quản cho bền; (5) Chốt tính ứng dụng hằng ngày, ít lỗi thời>",\n'
+        )
+    elif commentary_mode:
+        comm_rule = (
+            f'  "commentary": "<kịch bản bình luận suốt video từ đầu tới cuối theo VIBE HÀI HƯỚC, dí dỏm, bắt trend, kể chuyện tự nhiên, khoảng {target_words - 8} đến {target_words + 8} từ tiếng Việt khớp diễn biến từng cảnh, không ghi giá tiền>",\n'
+        )
+    else:
+        comm_rule = ""
     return (
         f"Ảnh đính kèm là bảng khung hình (contact sheet) của một video dài {duration:.1f} giây, "
         f"gồm {tiles} ô xếp từ trái sang phải, trên xuống dưới; mỗi ô cách nhau {step:.2f} giây "
@@ -124,7 +145,8 @@ def _build_prompt(duration: float, step: float, tiles: int, hint: str = "", cust
         '  "main_start": <số thực >= 0.0, bỏ 1-2s mở đầu nếu thừa/logo/tĩnh, nếu vào thẳng nội dung thì để 0.0>,\n'
         f'  "main_end": <số thực <= {duration:.1f}, cắt bỏ đoạn outro/logo TikTok ở cuối nếu có, nếu không thì để {duration:.1f}>,\n'
         f"{hook_rule}"
-        '  "voice_text": "<câu đọc AI ngắn 10-15 từ đọc trọn vẹn trong 3 giây, không có dấu {}>",\n'
+        f"{comm_rule}"
+        '  "voice_text": "<câu đọc AI ngắn 10-15 từ đọc trọn vẹn trong 3 giây đầu, không có dấu {}>",\n'
         '  "title_slug": "<ten_khong_dau_gach_duoi>"\n'
         "}"
     )
@@ -138,7 +160,13 @@ def _extract_json(raw: str) -> dict:
     return json.loads(m.group(0))
 
 
-def analyze_video(video_path: Path, hint: str = "", custom_hook: str = "") -> dict:
+def analyze_video(
+    video_path: Path,
+    hint: str = "",
+    custom_hook: str = "",
+    commentary_mode: bool = False,
+    commentary_style: str = "funny",
+) -> dict:
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     load_dotenv(Path(__file__).resolve().parent / ".env")
     dur = probe_duration(video_path)
@@ -149,7 +177,11 @@ def analyze_video(video_path: Path, hint: str = "", custom_hook: str = "") -> di
         step, tiles = extract_contact_sheet(video_path, contact_jpg)
         img_b64 = base64.b64encode(contact_jpg.read_bytes()).decode("ascii")
 
-    prompt = _build_prompt(dur, step, tiles, hint=hint, custom_hook=custom_hook)
+    prompt = _build_prompt(
+        dur, step, tiles,
+        hint=hint, custom_hook=custom_hook,
+        commentary_mode=commentary_mode, commentary_style=commentary_style,
+    )
 
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     vision_base = os.getenv("VISION_BASE_URL", "").strip().rstrip("/")
@@ -218,6 +250,7 @@ def analyze_video(video_path: Path, hint: str = "", custom_hook: str = "") -> di
         "main_end": round(main_end, 2),
         "hook_text": hook_text,
         "voice_text": voice_text,
+        "commentary": str(data.get("commentary", "")).strip(),
         "title_slug": title_slug,
     }
 

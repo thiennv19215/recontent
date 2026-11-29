@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Telegram Bot for automated & manual Hook 3.2s video editing with Inline Keyboard UI on VPS 3."""
+"""Telegram Bot for automated & manual Hook 3.2s + Commentary video editing on VPS 3."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ MANUAL_STAGING_DIR.mkdir(parents=True, exist_ok=True)
 
 USER_PREFS: dict[int, dict[str, str]] = {}
 MANUAL_SESSIONS: dict[int, dict] = {}
+REVIEW_SESSIONS: dict[int, dict] = {}
 PROCESS_LOCK = asyncio.Lock()
 QUEUED_COUNT = 0
 
@@ -55,9 +56,10 @@ def _is_authorized(user_id: int | None) -> bool:
 
 def _get_prefs(user_id: int) -> dict[str, str]:
     return USER_PREFS.setdefault(user_id, {
-        "workflow": "auto",  # auto | manual
+        "workflow": "auto",        # auto | manual
+        "commentary_mode": "hook", # hook | full
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
-        "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "warm_gold"),
+        "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "natural_warm"),
         "voice": os.getenv("DEFAULT_VOICE", "the_anh_28"),
         "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "hook_3s"),
         "pending_hook": "",
@@ -70,37 +72,41 @@ def _mark(active: bool, label: str) -> str:
 
 def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
     wf = prefs["workflow"]
+    cm = prefs["commentary_mode"]
     ov = prefs["overlay_mode"]
     col = prefs["color_preset"]
     drive_on = "Google Drive" if os.getenv("GDRIVE_FOLDER_ID", "").strip() else "Telegram"
-    interval = os.getenv("GEMINI_MIN_INTERVAL_SEC", "15")
+
+    wf_label = "Thủ công" if wf == "manual" else "Tự động AI"
+    cm_label = {
+        "hook": "Chỉ 3s đầu",
+        "full": "AI bình hài",
+        "review5": "AI review 5 nhịp",
+        "voice": "Gửi giọng",
+    }.get(cm, cm)
+    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Tắt phủ"}.get(ov, ov)
+    col_label = {"natural_warm": "Tự nhiên", "warm_gold": "Vàng ấm", "cool_shift": "Xanh mát"}.get(col, col)
 
     text = (
-        "🎬 BẢNG ĐIỀU KHIỂN EDIT VIDEO\n\n"
-        f"• Chế độ gửi: {'✍️ Thủ công (hỏi từng bước)' if wf == 'manual' else '🤖 Tự động AI'}\n"
-        f"• Lớp phủ: {'⏱️ 3.2s đầu' if ov == 'hook_3s' else ('📺 Tới hết video' if ov == 'full' else '🚫 Tắt phủ (chỉ đổi màu)')}\n"
-        f"• Tông màu: {col} | Giọng: {prefs['voice']}\n"
-        f"• Trả file qua: {drive_on} | Giãn cách AI: {interval}s\n\n"
-        "Chọn nhanh bằng các nút bên dưới rồi gửi video vào đây:"
+        "Bảng điều khiển @Reuo1bot\n\n"
+        f"• Luồng: {wf_label}\n"
+        f"• Thoại: {cm_label}\n"
+        f"• Lớp phủ: {ov_label}\n"
+        f"• Màu reup: {col_label}\n"
+        f"• Trả video: {drive_on}\n\n"
+        "Bấm nút để đổi chế độ, rồi gửi video vào đây:"
     )
     keyboard = [
         [
-            InlineKeyboardButton(_mark(wf == "auto", "🤖 Tự động AI"), callback_data="wf:auto"),
-            InlineKeyboardButton(_mark(wf == "manual", "✍️ Thủ công"), callback_data="wf:manual"),
+            InlineKeyboardButton(f"Luồng: {wf_label}", callback_data="cyc:wf"),
+            InlineKeyboardButton(f"Thoại: {cm_label}", callback_data="cyc:cm"),
         ],
         [
-            InlineKeyboardButton(_mark(ov == "hook_3s", "⏱️ Phủ 3.2s"), callback_data="ov:hook_3s"),
-            InlineKeyboardButton(_mark(ov == "full", "📺 Phủ hết"), callback_data="ov:full"),
-            InlineKeyboardButton(_mark(ov == "off", "🚫 Tắt phủ"), callback_data="ov:off"),
+            InlineKeyboardButton(f"Phủ: {ov_label}", callback_data="cyc:ov"),
+            InlineKeyboardButton(f"Màu: {col_label}", callback_data="cyc:col"),
         ],
         [
-            InlineKeyboardButton(_mark(col == "natural_warm", "🌿 Tự nhiên"), callback_data="col:natural_warm"),
-            InlineKeyboardButton(_mark(col == "fresh_day", "🌤️ Tươi sáng"), callback_data="col:fresh_day"),
-        ],
-        [
-            InlineKeyboardButton(_mark(col == "warm_gold", "☀️ Vàng ấm"), callback_data="col:warm_gold"),
-            InlineKeyboardButton(_mark(col == "amber_film", "🟠 Hổ phách"), callback_data="col:amber_film"),
-            InlineKeyboardButton(_mark(col == "cool_shift", "❄️ Xanh mát"), callback_data="col:cool_shift"),
+            InlineKeyboardButton("Reset mặc định", callback_data="act:reset"),
         ],
     ]
     return text, InlineKeyboardMarkup(keyboard)
@@ -108,6 +114,12 @@ def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
 
 def _clear_manual_session(user_id: int) -> None:
     sess = MANUAL_SESSIONS.pop(user_id, None)
+    if sess and sess.get("video_path"):
+        Path(sess["video_path"]).unlink(missing_ok=True)
+
+
+def _clear_review_session(user_id: int) -> None:
+    sess = REVIEW_SESSIONS.pop(user_id, None)
     if sess and sess.get("video_path"):
         Path(sess["video_path"]).unlink(missing_ok=True)
 
@@ -142,7 +154,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_myid(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     uid = update.effective_user.id if update.effective_user else None
     if uid is not None:
-        await update.message.reply_text(f"Telegram User ID của bạn là: `{uid}`")
+        await update.message.reply_text(f"Telegram User ID của bạn là: {uid}")
 
 
 async def cmd_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -151,7 +163,7 @@ async def cmd_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     val = (context.args[0] if context.args else "").strip().lower()
     mapping = {"3s": "hook_3s", "hook_3s": "hook_3s", "hook": "hook_3s", "full": "full", "all": "full", "off": "off", "tat": "off"}
     if val not in mapping:
-        await update.message.reply_text("Chọn: /mode 3s hoặc /mode full (hoặc bấm nút trong /menu)")
+        await update.message.reply_text("Chọn: /mode 3s | /mode full | /mode off")
         return
     _get_prefs(update.effective_user.id)["overlay_mode"] = mapping[val]
     text, markup = _build_main_menu(_get_prefs(update.effective_user.id))
@@ -194,51 +206,29 @@ async def cmd_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(f"Đã đổi template thành: {val}")
 
 
-def _process_video_sync(
-    src_path: Path,
-    hint: str,
-    custom_hook: str,
-    manual_hook_start: float | None,
-    prefs: dict[str, str],
-) -> tuple[Path, Path, dict, dict | None]:
-    if prefs["overlay_mode"] == "off":
-        plan = {
-            "hook_start": 0.0,
-            "main_start": 0.0,
-            "main_end": 0.0,
-            "hook_text": "(Không chèn lớp phủ - chỉ đổi màu reup)",
-            "voice_text": "",
-            "title_slug": "reup_color_only",
-        }
-    elif manual_hook_start is not None and custom_hook:
-        plan = {
-            "hook_start": manual_hook_start,
-            "main_start": 0.0,
-            "main_end": 0.0,
-            "hook_text": custom_hook,
-            "voice_text": re.sub(r"[{}]", "", custom_hook),
-            "title_slug": "custom_hook_video",
-        }
-    else:
-        plan = analyze_video(src_path, hint=hint, custom_hook=custom_hook)
-
+def _render_from_plan_sync(src_path: Path, plan: dict, prefs: dict[str, str]) -> tuple[Path, Path, dict | None]:
     out_root = ROOT / "output_videos"
     cmd = [
         PYTHON_BIN,
         str(ROOT / "auto_hook_editor.py"),
         "-i", str(src_path),
         "-o", str(out_root),
-        "--name", plan["title_slug"],
-        "--hook-start", str(plan["hook_start"]),
+        "--name", plan.get("title_slug", "video_auto"),
+        "--hook-start", str(plan.get("hook_start", 0.0)),
         "--main-start", str(plan.get("main_start", 0.0)),
         "--main-end", str(plan.get("main_end", 0.0)),
-        "--hook-text", plan["hook_text"],
-        "--voice-text", plan["voice_text"],
+        "--hook-text", plan.get("hook_text", ""),
+        "--voice-text", plan.get("voice_text", ""),
         "--voice", prefs["voice"],
         "--template", prefs["template"],
         "--color-preset", prefs["color_preset"],
         "--overlay-mode", prefs["overlay_mode"],
     ]
+    if plan.get("commentary"):
+        cmd.extend(["--commentary", plan["commentary"]])
+    if plan.get("commentary_audio"):
+        cmd.extend(["--commentary-audio", plan["commentary_audio"]])
+
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
         raise RuntimeError(f"Render error:\n{res.stderr[-800:]}")
@@ -259,16 +249,14 @@ def _process_video_sync(
         public_link = os.getenv("GDRIVE_PUBLIC_LINK", "true").strip().lower() in {"1", "true", "yes"}
         drive_info = upload_to_drive(mp4_path, folder_id, public_link=public_link)
 
-    return mp4_path, thumb_path, plan, drive_info
+    return mp4_path, thumb_path, drive_info
 
 
-async def _enqueue_and_render(
+async def _enqueue_render_plan(
     reply_target,
     user_id: int,
     src_path: Path,
-    hint: str,
-    custom_hook: str,
-    manual_start: float | None,
+    plan: dict,
     cleanup_src: bool = False,
 ) -> None:
     global QUEUED_COUNT
@@ -277,54 +265,76 @@ async def _enqueue_and_render(
     QUEUED_COUNT += 1
     pos = QUEUED_COUNT
     if PROCESS_LOCK.locked():
-        status = await reply_target.reply_text(f"⏳ Đã xếp hàng (vị trí #{pos}), sẽ xử lý lần lượt...")
+        status = await reply_target.reply_text(f"⏳ Đã xếp hàng render (vị trí #{pos})...")
     else:
-        status = await reply_target.reply_text("⏳ Đang xử lý video...")
+        status = await reply_target.reply_text("🎬 Đang render video & đẩy lên Drive...")
 
     try:
         async with PROCESS_LOCK:
-            if manual_start is not None and custom_hook:
-                await status.edit_text(f"🎬 Đang dựng video thủ công (hook {manual_start}s, {prefs['overlay_mode']})...")
-            elif custom_hook:
-                await status.edit_text("🎬 Đang tìm cao trào & dựng theo tiêu đề bạn nhập...")
-            else:
-                await status.edit_text("🤖 AI đang phân tích khung hình, cắt gọn thừa & dựng video...")
-
-            mp4_path, thumb_path, plan, drive_info = await asyncio.to_thread(
-                _process_video_sync, src_path, hint, custom_hook, manual_start, prefs
+            mp4_path, thumb_path, drive_info = await asyncio.to_thread(
+                _render_from_plan_sync, src_path, plan, prefs
             )
-
             size_mb = mp4_path.stat().st_size / (1024 * 1024)
             caption = (
-                f"Mode: {prefs['overlay_mode']} | Hook: {plan['hook_start']}s | "
+                f"Mode: {prefs['overlay_mode']} | Hook: {plan.get('hook_start', 0)}s | "
                 f"Trim: {plan.get('main_start', 0)}-{plan.get('main_end', 0)}s | {prefs['color_preset']} | {size_mb:.1f}MB\n"
-                f"Tiêu đề: {plan['hook_text']}"
+                f"Tiêu đề: {plan.get('hook_text', '')}"
             )
+            if plan.get("commentary"):
+                caption += f"\n🎙️ Thoại: {plan['commentary'][:250]}..."
+            menu_markup = InlineKeyboardMarkup([[InlineKeyboardButton("🎛️ Đổi chế độ (/menu)", callback_data="act:menu")]])
             if drive_info:
                 caption += f"\n\nLink xem/tải Drive:\n{drive_info['webViewLink']}"
                 if thumb_path and thumb_path.exists():
                     with thumb_path.open("rb") as tf:
-                        await reply_target.reply_photo(photo=tf, caption=caption[:1024])
+                        await reply_target.reply_photo(photo=tf, caption=caption[:1024], reply_markup=menu_markup)
                 else:
-                    await reply_target.reply_text(caption)
+                    await reply_target.reply_text(caption, reply_markup=menu_markup)
             else:
                 await status.edit_text(f"Đã dựng xong ({size_mb:.1f}MB)! Đang gửi video lên Telegram...")
                 if thumb_path and thumb_path.exists():
                     with thumb_path.open("rb") as tf:
                         await reply_target.reply_photo(photo=tf)
                 with mp4_path.open("rb") as vf:
-                    await reply_target.reply_video(video=vf, caption=caption[:1024], supports_streaming=True)
+                    await reply_target.reply_video(video=vf, caption=caption[:1024], supports_streaming=True, reply_markup=menu_markup)
 
             shutil.rmtree(mp4_path.parent, ignore_errors=True)
             await status.delete()
     except Exception as exc:
         import traceback
         traceback.print_exc()
-        await status.edit_text(f"❌ Lỗi xử lý: {exc}")
+        await status.edit_text(f"❌ Lỗi render: {exc}")
     finally:
         QUEUED_COUNT = max(0, QUEUED_COUNT - 1)
         if cleanup_src:
             src_path.unlink(missing_ok=True)
+        if plan.get("commentary_audio"):
+            Path(plan["commentary_audio"]).unlink(missing_ok=True)
+
+
+async def _send_review_prompt(reply_target, user_id: int, src_path: Path, plan: dict) -> None:
+    _clear_review_session(user_id)
+    REVIEW_SESSIONS[user_id] = {
+        "video_path": str(src_path),
+        "plan": plan,
+        "editing": False,
+    }
+    markup = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✅ Duyệt & Render ngay", callback_data="rev:approve"),
+            InlineKeyboardButton("✏️ Sửa lời bình", callback_data="rev:edit"),
+        ],
+        [InlineKeyboardButton("❌ Hủy", callback_data="rev:cancel")],
+    ])
+    style_label = "Review 5 nhịp tự nhiên" if _get_prefs(user_id).get("commentary_mode") == "review5" else "Bình luận hài hước"
+    await reply_target.reply_text(
+        f"🎙️ BẢN NHÁP LỜI BÌNH ({style_label})\n\n"
+        f"• Hook: {plan['hook_start']}s\n"
+        f"• Tiêu đề thẻ: {plan['hook_text']}\n\n"
+        f"• Lời bình luận suốt clip:\n\"{plan['commentary']}\"\n\n"
+        "Bấm ✅ Duyệt để dựng ngay, hoặc ✏️ Sửa lời bình:",
+        reply_markup=markup,
+    )
 
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -340,76 +350,206 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     data = query.data or ""
     prefs = _get_prefs(user.id)
 
-    if data.startswith("wf:"):
-        prefs["workflow"] = data.split(":", 1)[1]
-        text, markup = _build_main_menu(prefs)
-        await query.edit_message_text(text, reply_markup=markup)
-    elif data.startswith("ov:"):
-        prefs["overlay_mode"] = data.split(":", 1)[1]
-        text, markup = _build_main_menu(prefs)
-        await query.edit_message_text(text, reply_markup=markup)
-    elif data.startswith("col:"):
-        prefs["color_preset"] = data.split(":", 1)[1]
-        text, markup = _build_main_menu(prefs)
-        await query.edit_message_text(text, reply_markup=markup)
-    elif data == "man:cancel":
-        _clear_manual_session(user.id)
-        await query.edit_message_text("❌ Đã hủy phiên dựng thủ công.")
-    elif data == "man:ai_title":
-        sess = MANUAL_SESSIONS.get(user.id)
-        if not sess:
-            await query.edit_message_text("Phiên thủ công đã hết hạn, hãy gửi lại video.")
-            return
-        sess["custom_hook"] = ""
-        sess["step"] = "wait_start"
-        markup = InlineKeyboardMarkup([
-            [
-                InlineKeyboardButton("✨ Để AI tự chọn giây", callback_data="man:ai_start"),
-                InlineKeyboardButton("⏮️ Lấy từ 0.0s", callback_data="man:zero_start"),
-            ],
-            [InlineKeyboardButton("❌ Hủy", callback_data="man:cancel")],
-        ])
-        await query.edit_message_text(
-            "✍️ Bước 2/2: Tiêu đề sẽ do AI tự viết.\n"
-            "Giờ hãy nhắn giây bắt đầu Hook (vd `10.8`), hoặc bấm nút bên dưới:",
-            reply_markup=markup,
-            parse_mode="Markdown",
-        )
-    elif data in {"man:ai_start", "man:zero_start"}:
-        sess = MANUAL_SESSIONS.pop(user.id, None)
-        if not sess:
-            await query.edit_message_text("Phiên thủ công đã hết hạn, hãy gửi lại video.")
-            return
-        src_path = Path(sess["video_path"])
-        custom_hook = sess.get("custom_hook", "")
-        manual_start = 0.0 if data == "man:zero_start" else None
-        if manual_start == 0.0 and not custom_hook:
-            # Need AI for title if custom_hook is empty, so let AI pick hook_start or pass hint
-            manual_start = None
-        await query.edit_message_text("🚀 Đã nhận đủ thông tin! Bắt đầu dựng video...")
-        await _enqueue_and_render(query.message, user.id, src_path, "", custom_hook, manual_start, cleanup_src=True)
+    try:
+        if data == "cyc:wf":
+            prefs["workflow"] = "manual" if prefs["workflow"] == "auto" else "auto"
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "cyc:cm":
+            order = ["hook", "full", "review5", "voice"]
+            cur = prefs["commentary_mode"]
+            prefs["commentary_mode"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "hook"
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "cyc:ov":
+            order = ["hook_3s", "full", "off"]
+            cur = prefs["overlay_mode"]
+            prefs["overlay_mode"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "hook_3s"
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "cyc:col":
+            order = ["natural_warm", "warm_gold", "cool_shift"]
+            cur = prefs["color_preset"]
+            prefs["color_preset"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "natural_warm"
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data.startswith("wf:"):
+            prefs["workflow"] = data.split(":", 1)[1]
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data.startswith("cm:"):
+            prefs["commentary_mode"] = data.split(":", 1)[1]
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data.startswith("ov:"):
+            prefs["overlay_mode"] = data.split(":", 1)[1]
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data.startswith("col:"):
+            prefs["color_preset"] = data.split(":", 1)[1]
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "act:menu":
+            text, markup = _build_main_menu(prefs)
+            await query.message.reply_text(text, reply_markup=markup)
+        elif data == "act:reset":
+            _clear_manual_session(user.id)
+            _clear_review_session(user.id)
+            USER_PREFS.pop(user.id, None)
+            text, markup = _build_main_menu(_get_prefs(user.id))
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "man:cancel":
+            _clear_manual_session(user.id)
+            await query.edit_message_text("❌ Đã hủy phiên dựng thủ công.")
+        elif data == "rev:cancel":
+            _clear_review_session(user.id)
+            await query.edit_message_text("❌ Đã hủy bản nháp bình luận.")
+        elif data == "rev:edit":
+            sess = REVIEW_SESSIONS.get(user.id)
+            if not sess:
+                await query.edit_message_text("Phiên duyệt đã hết hạn, hãy gửi lại video.")
+                return
+            sess["editing"] = True
+            await query.edit_message_text(
+                "✏️ Hãy nhắn lại nội dung lời bình luận mới của bạn vào đây (gửi xong bot sẽ dựng luôn):"
+            )
+        elif data == "rev:approve":
+            sess = REVIEW_SESSIONS.pop(user.id, None)
+            if not sess:
+                await query.edit_message_text("Phiên duyệt đã hết hạn, hãy gửi lại video.")
+                return
+            await query.edit_message_text("✅ Đã duyệt! Đang đưa vào hàng đợi render...")
+            await _enqueue_render_plan(query.message, user.id, Path(sess["video_path"]), sess["plan"], cleanup_src=True)
+        elif data == "man:ai_title":
+            sess = MANUAL_SESSIONS.get(user.id)
+            if not sess:
+                await query.edit_message_text("Phiên thủ công đã hết hạn, hãy gửi lại video.")
+                return
+            sess["custom_hook"] = ""
+            sess["step"] = "wait_start"
+            markup = InlineKeyboardMarkup([
+                [
+                    InlineKeyboardButton("✨ Để AI tự chọn giây", callback_data="man:ai_start"),
+                    InlineKeyboardButton("⏮️ Lấy từ 0.0s", callback_data="man:zero_start"),
+                ],
+                [InlineKeyboardButton("❌ Hủy", callback_data="man:cancel")],
+            ])
+            await query.edit_message_text(
+                "✍️ Bước 2: Tiêu đề sẽ do AI tự viết.\n"
+                "Giờ hãy nhắn giây bắt đầu Hook (vd 10.8), hoặc bấm nút bên dưới:",
+                reply_markup=markup,
+            )
+        elif data in {"man:ai_start", "man:zero_start"}:
+            sess = MANUAL_SESSIONS.get(user.id)
+            if not sess:
+                await query.edit_message_text("Phiên thủ công đã hết hạn, hãy gửi lại video.")
+                return
+            sess["manual_start"] = 0.0 if data == "man:zero_start" else None
+            if prefs["commentary_mode"] in {"full", "review5", "voice"}:
+                sess["step"] = "wait_commentary"
+                markup = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
+                    [
+                        InlineKeyboardButton("⏭️ Bỏ qua (chỉ đọc 3s)", callback_data="man:skip_comm"),
+                        InlineKeyboardButton("❌ Hủy", callback_data="man:cancel"),
+                    ],
+                ])
+                await query.edit_message_text(
+                    "🎙️ Bước 3/3: Gửi Voice Note / file audio (.mp3/.m4a) hoặc nhắn lời bình luận, hoặc bấm nút để AI viết:",
+                    reply_markup=markup,
+                )
+            else:
+                MANUAL_SESSIONS.pop(user.id, None)
+                src_path = Path(sess["video_path"])
+                await _finish_manual_no_comm(query.message, user.id, src_path, sess)
+        elif data in {"man:ai_comm", "man:skip_comm"}:
+            sess = MANUAL_SESSIONS.pop(user.id, None)
+            if not sess:
+                await query.edit_message_text("Phiên thủ công đã hết hạn, hãy gửi lại video.")
+                return
+            src_path = Path(sess["video_path"])
+            if data == "man:skip_comm":
+                await query.edit_message_text("🚀 Bỏ qua bình luận suốt clip, bắt đầu dựng video...")
+                await _finish_manual_no_comm(query.message, user.id, src_path, sess)
+            else:
+                await query.edit_message_text("🤖 AI đang xem video và viết lời bình để bạn duyệt...")
+                c_style = "review5" if prefs["commentary_mode"] == "review5" else "funny"
+                plan = await asyncio.to_thread(
+                    analyze_video, src_path, "", sess.get("custom_hook", ""), True, c_style
+                )
+                if sess.get("manual_start") is not None:
+                    plan["hook_start"] = sess["manual_start"]
+                await _send_review_prompt(query.message, user.id, src_path, plan)
+    except BadRequest as exc:
+        if "Message is not modified" not in str(exc):
+            raise
+
+
+async def _finish_manual_no_comm(reply_target, user_id: int, src_path: Path, sess: dict) -> None:
+    custom_hook = sess.get("custom_hook", "")
+    manual_start = sess.get("manual_start")
+    if manual_start is not None and custom_hook:
+        plan = {
+            "hook_start": manual_start,
+            "main_start": 0.0,
+            "main_end": 0.0,
+            "hook_text": custom_hook,
+            "voice_text": re.sub(r"[{}]", "", custom_hook),
+            "commentary": "",
+            "title_slug": "custom_hook_video",
+        }
+    else:
+        plan = await asyncio.to_thread(analyze_video, src_path, "", custom_hook, False)
+        if manual_start is not None:
+            plan["hook_start"] = manual_start
+    await _enqueue_render_plan(reply_target, user_id, src_path, plan, cleanup_src=True)
 
 
 async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     if not _is_authorized(user.id if user else None):
         return
-    sess = MANUAL_SESSIONS.get(user.id)
-    if not sess:
-        return
-
     txt = (update.message.text or "").strip()
     if not txt:
         return
 
+    # 1. Editing commentary in review mode
+    rev = REVIEW_SESSIONS.get(user.id)
+    if rev and rev.get("editing"):
+        REVIEW_SESSIONS.pop(user.id, None)
+        rev["plan"]["commentary"] = txt
+        await update.message.reply_text("✅ Đã cập nhật lời bình mới! Bắt đầu render...")
+        await _enqueue_render_plan(update.message, user.id, Path(rev["video_path"]), rev["plan"], cleanup_src=True)
+        return
+
+    # 2. Manual step-by-step workflow
+    sess = MANUAL_SESSIONS.get(user.id)
+    if not sess:
+        return
+
+    prefs = _get_prefs(user.id)
+
     if sess["step"] == "wait_title":
         m_both = re.match(r"^(\d+(?:\.\d+)?)\s*\|\s*(.+)$", txt, flags=re.DOTALL)
         if m_both:
+            sess["manual_start"] = float(m_both.group(1))
+            sess["custom_hook"] = m_both.group(2).strip()
+            if prefs["commentary_mode"] in {"full", "review5", "voice"}:
+                sess["step"] = "wait_commentary"
+                markup = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
+                    [
+                        InlineKeyboardButton("⏭️ Bỏ qua (chỉ đọc 3s)", callback_data="man:skip_comm"),
+                        InlineKeyboardButton("❌ Hủy", callback_data="man:cancel"),
+                    ],
+                ])
+                await update.message.reply_text(
+                    "🎙️ Bước 3/3: Gửi Voice Note / file audio (.mp3/.m4a) hoặc nhắn lời bình luận, hoặc bấm nút để AI viết:",
+                    reply_markup=markup,
+                )
+                return
             MANUAL_SESSIONS.pop(user.id, None)
-            src_path = Path(sess["video_path"])
-            await _enqueue_and_render(
-                update.message, user.id, src_path, "", m_both.group(2).strip(), float(m_both.group(1)), cleanup_src=True
-            )
+            await _finish_manual_no_comm(update.message, user.id, Path(sess["video_path"]), sess)
             return
 
         sess["custom_hook"] = txt
@@ -422,22 +562,120 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
             [InlineKeyboardButton("❌ Hủy", callback_data="man:cancel")],
         ])
         await update.message.reply_text(
-            f"✅ Đã lưu tiêu đề:\n`{txt}`\n\n"
-            "✍️ Bước 2/2: Nhắn giây bắt đầu Hook (vd `10.8`) hoặc bấm nút bên dưới:",
+            f"✅ Đã lưu tiêu đề:\n{txt}\n\n"
+            "✍️ Bước 2: Nhắn giây bắt đầu Hook (vd 10.8) hoặc bấm nút bên dưới:",
             reply_markup=markup,
-            parse_mode="Markdown",
         )
     elif sess["step"] == "wait_start":
         try:
-            sec = float(txt.replace(",", "."))
+            sec = max(0.0, float(txt.replace(",", ".")))
         except ValueError:
-            await update.message.reply_text("Vui lòng nhập một số giây hợp lệ (vd `10.8`) hoặc bấm nút ✨ Để AI tự chọn giây.")
+            await update.message.reply_text("Vui lòng nhập một số giây hợp lệ (vd 10.8) hoặc bấm ✨ Để AI tự chọn giây.")
+            return
+        sess["manual_start"] = sec
+        if prefs["commentary_mode"] in {"full", "review5", "voice"}:
+            sess["step"] = "wait_commentary"
+            markup = InlineKeyboardMarkup([
+                [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
+                [
+                    InlineKeyboardButton("⏭️ Bỏ qua (chỉ đọc 3s)", callback_data="man:skip_comm"),
+                    InlineKeyboardButton("❌ Hủy", callback_data="man:cancel"),
+                ],
+            ])
+            await update.message.reply_text(
+                "🎙️ Bước 3/3: Gửi Voice Note / file audio (.mp3/.m4a) hoặc nhắn lời bình luận, hoặc bấm nút để AI viết:",
+                reply_markup=markup,
+            )
             return
         MANUAL_SESSIONS.pop(user.id, None)
+        await _finish_manual_no_comm(update.message, user.id, Path(sess["video_path"]), sess)
+    elif sess["step"] == "wait_commentary":
+        MANUAL_SESSIONS.pop(user.id, None)
         src_path = Path(sess["video_path"])
-        await _enqueue_and_render(
-            update.message, user.id, src_path, "", sess.get("custom_hook", ""), max(0.0, sec), cleanup_src=True
+        custom_hook = sess.get("custom_hook", "")
+        manual_start = sess.get("manual_start")
+        if manual_start is not None and custom_hook:
+            plan = {
+                "hook_start": manual_start,
+                "main_start": 0.0,
+                "main_end": 0.0,
+                "hook_text": custom_hook,
+                "voice_text": re.sub(r"[{}]", "", custom_hook),
+                "commentary": txt,
+                "title_slug": "custom_commentary_video",
+            }
+        else:
+            plan = await asyncio.to_thread(analyze_video, src_path, "", custom_hook, False)
+            if manual_start is not None:
+                plan["hook_start"] = manual_start
+            plan["commentary"] = txt
+        await _enqueue_render_plan(update.message, user.id, src_path, plan, cleanup_src=True)
+
+
+async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not _is_authorized(user.id if user else None):
+        return
+
+    sess = MANUAL_SESSIONS.get(user.id)
+    if not sess or sess.get("step") != "wait_commentary":
+        await update.message.reply_text(
+            "Hãy gửi Video trước (ở chế độ 🎤 Gửi giọng hoặc ✍️ Thủ công), rồi mới gửi Voice Note / file audio nhé!"
         )
+        return
+
+    msg = update.message
+    audio_obj = msg.voice or msg.audio or msg.document
+    if not audio_obj:
+        return
+
+    dl_msg = await msg.reply_text("🎤 Đã nhận giọng đọc của bạn! Đang tải về và chuẩn bị ghép vào video...")
+    ext = ".ogg" if msg.voice else ".mp3"
+    audio_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}{ext}"
+    try:
+        tg_file = await audio_obj.get_file()
+        await tg_file.download_to_drive(custom_path=str(audio_path))
+    except BadRequest as exc:
+        await dl_msg.edit_text(f"Không tải được file âm thanh: {exc}")
+        return
+
+    MANUAL_SESSIONS.pop(user.id, None)
+    src_path = Path(sess["video_path"])
+    prefs = _get_prefs(user.id)
+    custom_hook = sess.get("custom_hook", "")
+    manual_start = sess.get("manual_start")
+
+    if prefs["overlay_mode"] == "off":
+        plan = {
+            "hook_start": 0.0,
+            "main_start": 0.0,
+            "main_end": 0.0,
+            "hook_text": "(Không chèn lớp phủ - giọng đọc riêng)",
+            "voice_text": "",
+            "commentary": "",
+            "commentary_audio": str(audio_path),
+            "title_slug": "voice_reup_video",
+        }
+    elif manual_start is not None and custom_hook:
+        plan = {
+            "hook_start": manual_start,
+            "main_start": 0.0,
+            "main_end": 0.0,
+            "hook_text": custom_hook,
+            "voice_text": re.sub(r"[{}]", "", custom_hook),
+            "commentary": "",
+            "commentary_audio": str(audio_path),
+            "title_slug": "voice_custom_video",
+        }
+    else:
+        await dl_msg.edit_text("🤖 Đang phân tích điểm cao trào & tiêu đề Hook để ghép cùng giọng của bạn...")
+        plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), custom_hook, False)
+        if manual_start is not None:
+            plan["hook_start"] = manual_start
+        plan["commentary_audio"] = str(audio_path)
+
+    await dl_msg.delete()
+    await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True)
 
 
 async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -464,7 +702,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     hint, custom_hook, manual_start = _parse_caption_or_hook(msg.caption or "", prefs.get("pending_hook", ""))
     prefs["pending_hook"] = ""
 
-    # Manual interactive mode when workflow == "manual" and no inline caption hook provided
+    # 1. Manual workflow (when overlay != off and not already overridden by caption)
     if prefs["workflow"] == "manual" and prefs["overlay_mode"] != "off" and not custom_hook and manual_start is None:
         _clear_manual_session(user.id)
         dl_msg = await msg.reply_text("📥 Đang tải video để vào chế độ thủ công...")
@@ -480,6 +718,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             "video_path": str(src_path),
             "step": "wait_title",
             "custom_hook": "",
+            "manual_start": None,
         }
         markup = InlineKeyboardMarkup([
             [
@@ -488,15 +727,58 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             ]
         ])
         await dl_msg.edit_text(
-            "✍️ Chế độ Thủ công — Bước 1/2: Nhập tiêu đề Hook\n"
-            "Hãy nhắn tiêu đề bạn muốn hiện trên thẻ (đặt cụm nhấn màu xanh trong `{...}`, vd: `Bé gái {ném búa} xuống ao`).\n\n"
-            "💡 *Mẹo:* Gõ nhanh `10.8 | Tiêu đề {...}` để nhập cả giây + tiêu đề trong 1 tin nhắn!",
+            "✍️ Chế độ Thủ công — Bước 1: Nhập tiêu đề Hook\n"
+            "Hãy nhắn tiêu đề bạn muốn hiện trên thẻ (đặt cụm nhấn màu xanh trong {...}, vd: Bé gái {ném búa} xuống ao).\n\n"
+            "Mẹo: Gõ nhanh 10.8 | Tiêu đề {...} để nhập cả giây + tiêu đề trong 1 tin nhắn!",
             reply_markup=markup,
-            parse_mode="Markdown",
         )
         return
 
-    # Auto mode (or caption already provided)
+    # 2. Custom Voice/Audio mode (even in Auto workflow) -> stage video and ask for Voice Note / Audio
+    if prefs["commentary_mode"] == "voice":
+        _clear_manual_session(user.id)
+        dl_msg = await msg.reply_text("📥 Đang tải video, chuẩn bị nhận giọng đọc của bạn...")
+        src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+        try:
+            tg_file = await media.get_file()
+            await tg_file.download_to_drive(custom_path=str(src_path))
+        except BadRequest as exc:
+            await dl_msg.edit_text(f"Không tải được video: {exc}")
+            return
+        MANUAL_SESSIONS[user.id] = {
+            "video_path": str(src_path),
+            "step": "wait_commentary",
+            "custom_hook": custom_hook,
+            "manual_start": manual_start,
+            "hint": hint,
+        }
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Hủy", callback_data="man:cancel")]])
+        await dl_msg.edit_text(
+            "🎤 Đã nhận video!\n"
+            "Giờ bạn hãy tải file âm thanh giọng đọc (.mp3 / .m4a / .wav / .ogg) lên đây, bot sẽ tự căn khớp tốc độ video với giọng của bạn và ghép hoàn chỉnh!",
+            reply_markup=markup,
+        )
+        return
+
+    # 3. Commentary full-clip AI mode (funny or review5) -> AI analyzes & sends draft for user approval
+    if prefs["commentary_mode"] in {"full", "review5"}:
+        dl_msg = await msg.reply_text("🤖 Đang tải video và viết kịch bản bình luận để bạn duyệt...")
+        src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+        try:
+            tg_file = await media.get_file()
+            await tg_file.download_to_drive(custom_path=str(src_path))
+            c_style = "review5" if prefs["commentary_mode"] == "review5" else "funny"
+            plan = await asyncio.to_thread(analyze_video, src_path, hint, custom_hook, True, c_style)
+            if manual_start is not None:
+                plan["hook_start"] = manual_start
+            await dl_msg.delete()
+            await _send_review_prompt(msg, user.id, src_path, plan)
+        except Exception as exc:
+            src_path.unlink(missing_ok=True)
+            await dl_msg.edit_text(f"❌ Lỗi phân tích: {exc}")
+        return
+
+    # 3. Standard Auto mode (or overlay off)
     with tempfile.TemporaryDirectory() as tmp:
         src_path = Path(tmp) / "input.mp4"
         try:
@@ -505,7 +787,31 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         except BadRequest as exc:
             await msg.reply_text(f"Không tải được video: {exc}")
             return
-        await _enqueue_and_render(msg, user.id, src_path, hint, custom_hook, manual_start, cleanup_src=False)
+
+        if prefs["overlay_mode"] == "off":
+            plan = {
+                "hook_start": 0.0,
+                "main_start": 0.0,
+                "main_end": 0.0,
+                "hook_text": "(Không chèn lớp phủ - chỉ đổi màu reup)",
+                "voice_text": "",
+                "commentary": "",
+                "title_slug": "reup_color_only",
+            }
+        elif manual_start is not None and custom_hook:
+            plan = {
+                "hook_start": manual_start,
+                "main_start": 0.0,
+                "main_end": 0.0,
+                "hook_text": custom_hook,
+                "voice_text": re.sub(r"[{}]", "", custom_hook),
+                "commentary": "",
+                "title_slug": "custom_hook_video",
+            }
+        else:
+            plan = await asyncio.to_thread(analyze_video, src_path, hint, custom_hook, False)
+
+        await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False)
 
 
 def main() -> None:
@@ -535,8 +841,9 @@ def main() -> None:
     app.add_handler(CommandHandler("template", cmd_template))
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(MessageHandler(filters.VIDEO | filters.Document.VIDEO, handle_video))
+    app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.Document.AUDIO, handle_voice_or_audio))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_manual_text))
-    print("[*] Telegram Bot started (polling, Inline UI + Manual mode + Drive delivery)...")
+    print("[*] Telegram Bot started (polling, Inline UI + Manual + Commentary Approval + Drive)...")
     app.run_polling(drop_pending_updates=True)
 
 

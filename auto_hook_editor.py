@@ -172,8 +172,10 @@ def render_clean_reup_video(
     main_end: float = 0.0,
     use_lofi: bool = True,
     color_preset: str = "warm_gold",
+    commentary_mp3: Path | None = None,
+    commentary_orig_vol: float = 0.18,
 ) -> bool:
-    """Render full video with color grading & anti-detection only (no overlay, no TTS)."""
+    """Render full video with color grading & anti-detection (optional full-length commentary)."""
     info = probe_media(src_video)
     if not info or info["duration"] <= 0:
         raise RuntimeError(f"Không đọc được thông tin video: {src_video}")
@@ -182,7 +184,17 @@ def render_clean_reup_video(
     main_start = max(0.0, min(main_start, max(0.0, src_dur - 0.5)))
     effective_end = min(src_dur, main_end) if (main_end > main_start + 0.5) else src_dur
     main_src_dur = max(0.5, effective_end - main_start)
-    total_out_dur = main_src_dur / 1.04
+
+    v_tempo = 1.04
+    c_dur = 0.0
+    if commentary_mp3 and commentary_mp3.exists():
+        c_info = probe_media(commentary_mp3)
+        c_dur = c_info["duration"] if c_info else 0.0
+        if c_dur > (main_src_dur / 1.04):
+            # Sync video tempo to fit user's voice naturally at 1.0x speed
+            v_tempo = max(0.60, main_src_dur / c_dur)
+
+    total_out_dur = max(main_src_dur / v_tempo, c_dur)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
     visual_grade = (
@@ -192,19 +204,39 @@ def render_clean_reup_video(
     )
 
     cmd = ["ffmpeg", "-y", "-ss", f"{main_start:.3f}", "-t", f"{main_src_dur:.3f}", "-i", str(src_video)]
-    lofi_active = use_lofi and LOFI_PATH.exists()
-    if lofi_active:
+    next_idx = 1
+    lofi_idx = None
+    comm_idx = None
+    if use_lofi and LOFI_PATH.exists():
         cmd.extend(["-stream_loop", "-1", "-i", str(LOFI_PATH)])
+        lofi_idx = next_idx
+        next_idx += 1
+    if commentary_mp3 and commentary_mp3.exists():
+        cmd.extend(["-i", str(commentary_mp3)])
+        comm_idx = next_idx
+        next_idx += 1
 
-    filters = [f"[0:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vout];"]
+    orig_vol = commentary_orig_vol if comm_idx is not None else 1.0
+    filters = [f"[0:v]{visual_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30[vout];"]
     if info["has_audio"]:
-        filters.append("[0:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo=1.04,volume=1.0[aorig];")
+        rb_tempo = max(0.5, min(2.0, v_tempo))
+        filters.append(f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_vol:.2f}[aorig];")
     else:
         filters.append(f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{total_out_dur:.3f}[aorig];")
 
-    if lofi_active:
-        filters.append("[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[alofi];")
-        filters.append("[aorig][alofi]amix=inputs=2:duration=first:dropout_transition=0.5[aout]")
+    mix_tags = ["[aorig]"]
+    if lofi_idx is not None:
+        lofi_vol = 0.10 if comm_idx is not None else 0.12
+        filters.append(f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f}[alofi];")
+        mix_tags.append("[alofi]")
+    if comm_idx is not None:
+        c_tempo = min(1.28, c_dur / total_out_dur) if (c_dur > total_out_dur + 0.2 and total_out_dur > 1.0) else 1.0
+        c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
+        filters.append(f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}volume=2.2,apad[acomm];")
+        mix_tags.append("[acomm]")
+
+    if len(mix_tags) > 1:
+        filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5[aout]")
     else:
         filters.append("[aorig]acopy[aout]")
 
@@ -235,6 +267,8 @@ def render_hook_video(
     use_lofi: bool = True,
     color_preset: str = "warm_gold",
     overlay_mode: str = "hook_3s",
+    commentary_mp3: Path | None = None,
+    commentary_orig_vol: float = 0.18,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + clean main video + anti-detection filters."""
     info = probe_media(src_video)
@@ -248,7 +282,16 @@ def render_hook_video(
     effective_end = min(src_dur, main_end) if (main_end > main_start + 0.5) else src_dur
     main_src_dur = max(0.5, effective_end - main_start)
 
-    total_out_dur = actual_hook_dur + (main_src_dur / 1.04)
+    v_tempo = 1.04
+    c_dur = 0.0
+    if commentary_mp3 and commentary_mp3.exists():
+        c_info = probe_media(commentary_mp3)
+        c_dur = c_info["duration"] if c_info else 0.0
+        if c_dur > (main_src_dur / 1.04):
+            v_tempo = max(0.60, main_src_dur / c_dur)
+
+    main_out_dur = max(main_src_dur / v_tempo, c_dur)
+    total_out_dur = actual_hook_dur + main_out_dur
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
     voice_info = probe_media(voice_mp3)
@@ -273,13 +316,22 @@ def render_hook_video(
     ]
 
     lofi_active = use_lofi and LOFI_PATH.exists()
+    next_idx = 4
+    lofi_idx = None
+    comm_idx = None
     if lofi_active:
         cmd.extend(["-stream_loop", "-1", "-i", str(LOFI_PATH)])
+        lofi_idx = next_idx
+        next_idx += 1
+    if commentary_mp3 and commentary_mp3.exists():
+        cmd.extend(["-i", str(commentary_mp3)])
+        comm_idx = next_idx
+        next_idx += 1
 
     if overlay_mode == "full":
         filters = [
             f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
-            f"[1:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
+            f"[1:v]{visual_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
             "[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];",
             "[3:v]format=rgba[ov_full];",
             "[v_concat][ov_full]overlay=0:0:shortest=1[vout];",
@@ -289,14 +341,16 @@ def render_hook_video(
             f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
             f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
             "[vh_raw][ov_fade]overlay=0:0:shortest=1[vh];",
-            f"[1:v]{visual_grade},setpts=PTS/1.04,noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
+            f"[1:v]{visual_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
             "[vh][vm]concat=n=2:v=1:a=0[vout];",
         ]
 
+    orig_main_vol = commentary_orig_vol if comm_idx is not None else 1.0
     if info["has_audio"]:
+        rb_tempo = max(0.5, min(2.0, v_tempo))
         filters.extend([
             "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0[ah];",
-            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo=1.04,volume=1.0[am];",
+            f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_main_vol:.2f}[am];",
             "[ah][am]concat=n=2:v=0:a=1[aorig];",
         ])
     else:
@@ -307,15 +361,27 @@ def render_hook_video(
         f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=2.4,apad[avoice];"
     )
 
-    if lofi_active:
+    mix_tags = ["[aorig]", "[avoice]"]
+    if lofi_idx is not None:
         lofi_fade_st = max(0.0, actual_hook_dur - 0.4)
+        lofi_vol = 0.10 if comm_idx is not None else 0.12
         filters.append(
-            f"[4:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12,"
+            f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f},"
             f"afade=t=in:st={lofi_fade_st:.2f}:d=0.6[alofi];"
         )
-        filters.append("[aorig][avoice][alofi]amix=inputs=3:duration=first:dropout_transition=0.5[aout]")
-    else:
-        filters.append("[aorig][avoice]amix=inputs=2:duration=first:dropout_transition=0.5[aout]")
+        mix_tags.append("[alofi]")
+
+    if comm_idx is not None:
+        c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
+        c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
+        delay_ms = int(round(actual_hook_dur * 1000))
+        filters.append(
+            f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
+            f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
+        )
+        mix_tags.append("[acomm]")
+
+    filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5[aout]")
 
     cmd.extend([
         "-filter_complex", "".join(filters),
@@ -363,6 +429,9 @@ def main() -> int:
         help="Tông lớp phủ màu nhẹ lách reup (mặc định: warm_gold ngả vàng ấm)",
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
+    parser.add_argument("--commentary", default="", help="Lời bình luận xuyên suốt từ đầu tới hết video (tùy chọn)")
+    parser.add_argument("--commentary-audio", default="", help="Đường dẫn file thu âm / voice note bình luận riêng (bỏ qua TTS bình luận)")
+    parser.add_argument("--commentary-orig-vol", type=float, default=0.18, help="Âm lượng tiếng gốc nền khi có bình luận (mặc định: 0.18)")
     parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi")
     parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
     args = parser.parse_args()
@@ -383,6 +452,16 @@ def main() -> int:
         tmp_dir = Path(tmp)
         src_video = concatenate_clips(clips, tmp_dir / "merged.mp4")
 
+        commentary_mp3 = None
+        if args.commentary_audio.strip():
+            ca_path = Path(args.commentary_audio.strip())
+            if not ca_path.exists():
+                raise FileNotFoundError(f"Không tìm thấy file âm thanh bình luận: {ca_path}")
+            commentary_mp3 = ca_path
+        elif args.commentary.strip():
+            commentary_mp3 = tmp_dir / "commentary_voice.mp3"
+            generate_speech(args.commentary.strip(), commentary_mp3, voice=args.voice, rate=args.rate)
+
         if args.overlay_mode == "off":
             ok = render_clean_reup_video(
                 src_video=src_video,
@@ -391,6 +470,8 @@ def main() -> int:
                 main_end=args.main_end,
                 use_lofi=not args.no_lofi,
                 color_preset=args.color_preset,
+                commentary_mp3=commentary_mp3,
+                commentary_orig_vol=args.commentary_orig_vol,
             )
         else:
             if not args.hook_text.strip():
@@ -414,6 +495,8 @@ def main() -> int:
                 use_lofi=not args.no_lofi,
                 color_preset=args.color_preset,
                 overlay_mode=args.overlay_mode,
+                commentary_mp3=commentary_mp3,
+                commentary_orig_vol=args.commentary_orig_vol,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)
