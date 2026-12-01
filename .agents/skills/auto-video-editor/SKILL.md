@@ -50,7 +50,7 @@ description: >-
 - Video phát **full màn hình 1080x1920 tự nhiên**, không bị che chắn bởi bất kỳ banner nào (trừ khi dùng `--overlay-mode full`).
 - **Khung hình chuẩn:** Giữ góc nhìn rộng tự nhiên, **KHÔNG zoom cận mặt** quá đà làm mất nhân vật xung quanh.
 - Âm thanh gốc chân thực trở lại đầy đủ kết hợp nhạc nền Lo-fi ngầm 12%.
-- **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):** Nếu người dùng muốn bình luận từ đầu tới cuối, Agent xem contact sheet toàn clip và viết lời bình theo **Vibe Hài Hước** (cho clip giải trí) hoặc **Công thức Review Bán Hàng 5 Nhịp** (cho clip sản phẩm: *Hook khan hàng -> Giá ưu đãi -> Đặc điểm & chặn nghi ngờ -> Mẹo bảo quản -> Chốt đa dụng*, xưng *mình – mọi người*, không ghi giá cụ thể). Canh `~3.0–3.5 từ/giây`, truyền qua `--commentary "..."` (tiếng gốc tự động hạ xuống `18%` làm nền).
+- **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):** Nếu người dùng muốn bình luận từ đầu tới cuối, Agent xem kỹ từng cảnh trên contact sheet và viết lời bình bằng **văn nói đời thường tự nhiên** bám sát hình ảnh (tuyệt đối không rập khuôn văn mẫu cứng nhắc, không ghi giá cụ thể; linh hoạt giữa kể chuyện tự nhiên hoặc review chia sẻ thật). Canh `~3.0–3.5 từ/giây`, truyền qua `--commentary "..."` (tiếng gốc tự động hạ xuống `18%` làm nền).
 
 ---
 

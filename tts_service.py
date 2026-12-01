@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -104,6 +107,107 @@ def _first_audio_url(response: dict[str, Any]) -> str:
     raise RuntimeError(f"CapCut trả về task nhưng không có speech_url: {response}")
 
 
+def _clean_tts_text(text: str) -> str:
+    """Normalize whitespace and strip characters that can break CapCut TTS."""
+    text = re.sub(r"[{}\[\]\"*`]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _split_tts_chunks(text: str, max_chars: int = 180) -> list[str]:
+    """Split long commentary into sentence/clause chunks <= max_chars for CapCut TTS stability."""
+    cleaned = _clean_tts_text(text)
+    if len(cleaned) <= max_chars:
+        return [cleaned]
+
+    parts = re.split(r"(?<=[.!?;,])\s+", cleaned)
+    chunks: list[str] = []
+    cur = ""
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if len(part) > max_chars:
+            # Fallback split by words if a single clause exceeds max_chars
+            words = part.split()
+            for w in words:
+                if len(cur) + len(w) + 1 <= max_chars:
+                    cur = f"{cur} {w}".strip()
+                else:
+                    if cur:
+                        chunks.append(cur)
+                    cur = w
+        elif len(cur) + len(part) + 1 <= max_chars:
+            cur = f"{cur} {part}".strip()
+        else:
+            if cur:
+                chunks.append(cur)
+            cur = part
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def _generate_single_chunk(
+    client: Any,
+    text: str,
+    voice_info: dict[str, str],
+    rate: str,
+    output_file: Path,
+    timeout: float,
+    max_retries: int = 3,
+) -> None:
+    """Synthesize one TTS chunk with automatic retry on transient CapCut 231048/failed errors."""
+    import requests
+
+    last_err: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            created = client.generate_speech(
+                texts=text,
+                voice=voice_info["voice_type"],
+                resource_id=voice_info["resource_id"],
+                rate=rate,
+                wait=False,
+            )
+            tasks = ((created.get("data") or {}).get("tasks") or [])
+            if not tasks:
+                raise RuntimeError(f"CapCut không trả về task TTS: {created}")
+            task_id = tasks[0]["id"]
+            token = tasks[0]["token"]
+            deadline = time.monotonic() + timeout
+            response = None
+            while time.monotonic() < deadline:
+                response = client.query_tts_task(task_id, token)
+                query_tasks = ((response.get("data") or {}).get("tasks") or [])
+                status = query_tasks[0].get("status") if query_tasks else ""
+                if status in {"succeed", "success"}:
+                    break
+                if status in {"failed", "error"}:
+                    raise RuntimeError(f"CapCut TTS thất bại: {response}")
+                time.sleep(1.0)
+            else:
+                raise TimeoutError(f"CapCut TTS timeout sau {timeout}s: {response}")
+
+            speech_url = _first_audio_url(response)
+            output_file.parent.mkdir(parents=True, exist_ok=True)
+            with requests.get(speech_url, stream=True, timeout=60) as download:
+                download.raise_for_status()
+                with output_file.open("wb") as handle:
+                    for chunk in download.iter_content(chunk_size=1024 * 256):
+                        if chunk:
+                            handle.write(chunk)
+            if output_file.stat().st_size == 0:
+                raise RuntimeError(f"CapCut trả về file rỗng: {output_file}")
+            return
+        except Exception as exc:
+            last_err = exc
+            if attempt < max_retries - 1:
+                wait_s = 2 * (attempt + 1)
+                print(f"[WARN] CapCut TTS lỗi ({exc}), thử lại sau {wait_s}s ({attempt + 1}/{max_retries - 1})...")
+                time.sleep(wait_s)
+    raise RuntimeError(str(last_err))
+
+
 def generate_speech(
     text: str,
     output_path: str | Path,
@@ -111,7 +215,7 @@ def generate_speech(
     rate: str = "1.30",
     timeout: float = 120.0,
 ) -> Path:
-    """Generate one MP3 with the explicitly selected CapCut voice."""
+    """Generate one MP3 with the explicitly selected CapCut voice (auto-chunking long commentary)."""
     if not text.strip():
         raise ValueError("text không được rỗng")
     voice_info = VOICE_CATALOG.get(voice)
@@ -119,53 +223,38 @@ def generate_speech(
         valid = ", ".join(sorted(VOICE_CATALOG))
         raise ValueError(f"Voice không hợp lệ: {voice}. Chọn một trong: {valid}")
 
-    import requests
-
     client_cls = _load_client()
     client = client_cls()
-    print(f"[*] CapCut voice: {voice_info['name']} ({voice_info['voice_type']})")
+    chunks = _split_tts_chunks(text, max_chars=180)
+    print(f"[*] CapCut voice: {voice_info['name']} ({voice_info['voice_type']}) | chunks={len(chunks)}")
     print(f"[*] Text: {text}")
-    # Do the polling here instead of using the SDK convenience wrapper.  The
-    # current endpoint returns status="succeed" (not only "success"), which
-    # made the old wrapper wait until timeout even after audio was ready.
-    created = client.generate_speech(
-        texts=text,
-        voice=voice_info["voice_type"],
-        resource_id=voice_info["resource_id"],
-        rate=rate,
-        wait=False,
-    )
-    tasks = ((created.get("data") or {}).get("tasks") or [])
-    if not tasks:
-        raise RuntimeError(f"CapCut không trả về task TTS: {created}")
-    task_id = tasks[0]["id"]
-    token = tasks[0]["token"]
-    deadline = time.monotonic() + timeout
-    response = None
-    while time.monotonic() < deadline:
-        response = client.query_tts_task(task_id, token)
-        query_tasks = ((response.get("data") or {}).get("tasks") or [])
-        status = query_tasks[0].get("status") if query_tasks else ""
-        if status in {"succeed", "success"}:
-            break
-        if status in {"failed", "error"}:
-            raise RuntimeError(f"CapCut TTS thất bại: {response}")
-        time.sleep(1.0)
-    else:
-        raise TimeoutError(f"CapCut TTS timeout sau {timeout}s: {response}")
-
-    speech_url = _first_audio_url(response)
 
     output = Path(output_path).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    with requests.get(speech_url, stream=True, timeout=60) as download:
-        download.raise_for_status()
-        with output.open("wb") as handle:
-            for chunk in download.iter_content(chunk_size=1024 * 256):
-                if chunk:
-                    handle.write(chunk)
-    if output.stat().st_size == 0:
-        raise RuntimeError(f"CapCut trả về file rỗng: {output}")
+
+    if len(chunks) == 1:
+        _generate_single_chunk(client, chunks[0], voice_info, rate, output, timeout)
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            part_files: list[Path] = []
+            for idx, chunk_text in enumerate(chunks):
+                part_mp3 = tmp_dir / f"part_{idx:03d}.mp3"
+                _generate_single_chunk(client, chunk_text, voice_info, rate, part_mp3, timeout)
+                part_files.append(part_mp3)
+
+            cmd = ["ffmpeg", "-y"]
+            for pf in part_files:
+                cmd.extend(["-i", str(pf)])
+            inputs_tag = "".join(f"[{i}:a]" for i in range(len(part_files)))
+            cmd.extend([
+                "-filter_complex", f"{inputs_tag}concat=n={len(part_files)}:v=0:a=1[aout]",
+                "-map", "[aout]", "-c:a", "libmp3lame", "-b:a", "192k", str(output),
+            ])
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if res.returncode != 0 or not output.exists():
+                raise RuntimeError(f"Lỗi ghép các đoạn TTS: {res.stderr[-400:]}")
+
     print(f"[+] Đã lưu voiceover: {output}")
     return output
 

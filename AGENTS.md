@@ -30,14 +30,9 @@
   - **Khung hình 1080 tự nhiên:** Giữ góc rộng thấy trọn vẹn chủ thể/nhân vật, **tuyệt đối KHÔNG zoom cận mặt** quá mức.
   - Giữ nguyên vẹn âm thanh gốc chân thực kết hợp lớp nhạc nền Lo-fi ngầm 12%.
 - **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):**
-  - Khi người dùng yêu cầu bình luận / lồng tiếng từ đầu đến cuối video, Agent **xem toàn bộ diễn biến qua contact sheet** rồi tự viết kịch bản theo 1 trong 2 phong cách phù hợp nội dung (tránh văn mẫu cứng nhắc, tuyệt đối không đưa giá tiền cụ thể):
-    - **Vibe Hài Hước (cho video giải trí/tình huống):** Dí dỏm, bắt trend, ngôn ngữ tự nhiên như kể chuyện/tấu hài.
-    - **Công thức Review Bán Hàng 5 Nhịp (cho video sản phẩm/affiliate — giọng người dùng thật chia sẻ, xưng *mình – mọi người*):**
-      1. *Hook FOMO có lý do:* Lý do sản phẩm hay hết hàng / nhiều người săn.
-      2. *Tâm lý chốt sớm (ẩn giá):* Thấy đang giá ưu đãi thì săn luôn kẻo tăng giá.
-      3. *Đặc điểm + Chặn nghi ngờ:* Mô tả chất liệu/cấu tạo thật và giải thích trước điểm khách hay hiểu nhầm.
-      4. *Mẹo dùng / bảo quản:* 1 lời khuyên sử dụng cho bền (tạo uy tín người dùng thật).
-      5. *Chốt công năng:* Dễ dùng hằng ngày, hợp nhiều hoàn cảnh, ít lỗi thời.
+  - Khi người dùng yêu cầu bình luận / lồng tiếng từ đầu đến cuối video, Agent **xem kỹ từng khung hình trên contact sheet** để viết lời thoại **bám sát hành động/chi tiết thật đang diễn ra trên màn hình**, dùng **văn nói đời thường tự nhiên** (tuyệt đối **KHÔNG rập khuôn văn mẫu** như *"Mình biết lý do tại sao..."*, *"hạn chế tình trạng..."*, *"tính ứng dụng..."*, *"siêu phẩm..."* và **không đưa giá tiền cụ thể**):
+    - **Kể chuyện / Giải trí:** Tự nhiên, dí dỏm vừa phải như đang xem cùng bạn bè, câu ngắn gọn khớp nhịp chuyển cảnh.
+    - **Review Bán Hàng (nhịp người dùng thật chia sẻ, xưng *mình – mọi người*):** Dẫn vào tự nhiên từ chính sản phẩm trên hình -> cảm nhận thật khi cầm/mặc/dùng -> giải thích trước điểm khách dễ hiểu nhầm -> 1 mẹo nhỏ bảo quản/sử dụng -> chốt nhẹ nhàng. Linh hoạt thay đổi cách mở đầu theo từng sản phẩm, không copy nguyên khung cứng.
   - Canh độ dài lời bình khớp nhịp video chính (`~3.0 – 3.5 từ/giây`, ví dụ phần thân 18s viết khoảng `55–62 từ`) và truyền qua `--commentary "..."` (mặc định giữ tiếng gốc nhỏ `18%` làm nền qua `--commentary-orig-vol 0.18`).
 
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyze a video via contact sheet + Vision AI with rate-limit spacing, 429 retry, custom hook, and trim bounds."""
+"""Analyze a video like a human/agent: watch full MP4 (video+audio) via Gemini Files API + 2-step reasoning."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def _post_with_retry(url: str, *, headers: dict | None = None, payload: dict, ma
     """POST with automatic backoff on 429/503 rate limits."""
     backoff_schedule = [20, 40, 60]
     for attempt in range(max_retries + 1):
-        resp = requests.post(url, headers=headers, json=payload, timeout=90)
+        resp = requests.post(url, headers=headers, json=payload, timeout=120)
         if resp.status_code not in {429, 503} or attempt == max_retries:
             resp.raise_for_status()
             return resp
@@ -82,7 +82,7 @@ def probe_duration(video_path: Path) -> float:
 
 
 def extract_contact_sheet(video_path: Path, out_jpg: Path, max_tiles: int = 20) -> tuple[float, int]:
-    """Extract a 5x4 contact sheet and return (step_seconds, tile_count)."""
+    """Fallback high-res 5x4 contact sheet."""
     dur = probe_duration(video_path)
     if dur <= 0:
         raise RuntimeError(f"Cannot probe duration: {video_path}")
@@ -96,57 +96,115 @@ def extract_contact_sheet(video_path: Path, out_jpg: Path, max_tiles: int = 20) 
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(video_path),
-            "-vf", f"fps={fps:.4f},scale=320:-1,tile={cols}x{rows}",
-            "-frames:v", "1", "-q:v", "4", str(out_jpg),
+            "-vf", f"fps={fps:.4f},scale=480:-1,tile={cols}x{rows}",
+            "-frames:v", "1", "-q:v", "2", str(out_jpg),
         ],
         capture_output=True, text=True, check=True,
     )
     return step, tiles
 
 
+def _upload_video_gemini(video_path: Path, api_key: str) -> str:
+    """Upload MP4 to Gemini Files API so the model watches real video + audio, then wait until ACTIVE."""
+    file_size = video_path.stat().st_size
+    start_resp = requests.post(
+        f"https://generativelanguage.googleapis.com/upload/v1beta/files?key={api_key}",
+        headers={
+            "X-Goog-Upload-Protocol": "resumable",
+            "X-Goog-Upload-Command": "start",
+            "X-Goog-Upload-Header-Content-Length": str(file_size),
+            "X-Goog-Upload-Header-Content-Type": "video/mp4",
+            "Content-Type": "application/json",
+        },
+        json={"file": {"display_name": video_path.name}},
+        timeout=60,
+    )
+    start_resp.raise_for_status()
+    upload_url = start_resp.headers["X-Goog-Upload-URL"]
+
+    with video_path.open("rb") as f:
+        up_resp = requests.post(
+            upload_url,
+            headers={
+                "Content-Length": str(file_size),
+                "X-Goog-Upload-Offset": "0",
+                "X-Goog-Upload-Command": "upload, finalize",
+            },
+            data=f,
+            timeout=180,
+        )
+    up_resp.raise_for_status()
+    file_info = up_resp.json()["file"]
+    file_uri = file_info["uri"]
+    file_name = file_info["name"]
+
+    for _ in range(30):
+        state = file_info.get("state")
+        if state == "ACTIVE":
+            return file_uri
+        if state == "FAILED":
+            raise RuntimeError(f"Gemini file processing failed: {file_info}")
+        time.sleep(1.5)
+        chk = requests.get(f"https://generativelanguage.googleapis.com/v1beta/{file_name}?key={api_key}", timeout=30)
+        chk.raise_for_status()
+        file_info = chk.json()
+    raise TimeoutError("Gemini video file processing timeout")
+
+
 def _build_prompt(
     duration: float,
-    step: float,
-    tiles: int,
     hint: str = "",
     custom_hook: str = "",
     commentary_mode: bool = False,
     commentary_style: str = "funny",
+    is_contact_sheet: bool = False,
+    step: float = 1.0,
+    tiles: int = 1,
 ) -> str:
     min_start = round(min(3.5, max(1.0, duration * 0.25)), 1)
     max_start = round(max(min_start + 0.5, duration - 3.2), 1)
-    hint_line = f"Gợi ý ngữ cảnh từ người dùng: {hint}\n" if hint else ""
+    hint_line = f"Gợi ý từ người dùng: {hint}\n" if hint else ""
+    media_desc = (
+        f"Ảnh đính kèm là contact sheet của video dài {duration:.1f}s ({tiles} ô, mỗi ô cách {step:.2f}s)."
+        if is_contact_sheet
+        else f"Hãy xem kỹ cả hình ảnh lẫn âm thanh trong video dài {duration:.1f} giây này."
+    )
+
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
         if custom_hook
-        else '  "hook_text": "<tiêu đề tin tức tiếng Việt 12-20 từ, đặt 1 cụm từ đắt giá nhất trong cặp ngoặc {...} để tô màu nhấn, KHÔNG ghi giá tiền cụ thể>",\n'
+        else '  "hook_text": "<tiêu đề tin tức tiếng Việt 12-18 từ, đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
     )
+
     target_words = max(25, int(round(duration * 3.3)))
     if commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<kịch bản review 5 nhịp đúng giọng người dùng thật chia sẻ, tâm sự tự nhiên, KHÔNG cần hài hước, KHÔNG văn sáo rỗng, KHÔNG ghi giá tiền ({target_words - 10} đến {target_words + 15} từ, xưng mình-mọi người): '
-            '(1) Hook lý do bán chạy/phải chờ hàng; (2) Tâm lý chốt sớm khi giá còn ưu đãi; (3) Mô tả chất liệu/cấu tạo thật + chặn trước hiểu nhầm của khách; '
-            '(4) 1 mẹo dùng/bảo quản cho bền; (5) Chốt tính ứng dụng hằng ngày, ít lỗi thời>",\n'
+            f'  "commentary": "<lời nói tự nhiên như một người thật vừa cầm/dùng thử món đồ vừa kể lại cho bạn nghe ({target_words - 10} đến {target_words + 15} từ, KHÔNG ghi giá tiền). '
+            'Nói bám sát đúng những gì bạn nhìn thấy ở từng cảnh trong scenes ở trên (màu sắc, chất liệu, thao tác thật, điểm đáng chú ý). '
+            'Tuyệt đối tránh văn mẫu sáo rỗng, nói câu ngắn gọn đời thường>",\n'
         )
     elif commentary_mode:
         comm_rule = (
-            f'  "commentary": "<kịch bản bình luận suốt video từ đầu tới cuối theo VIBE HÀI HƯỚC, dí dỏm, bắt trend, kể chuyện tự nhiên, khoảng {target_words - 8} đến {target_words + 8} từ tiếng Việt khớp diễn biến từng cảnh, không ghi giá tiền>",\n'
+            f'  "commentary": "<lời bình luận tự nhiên suốt video ({target_words - 8} đến {target_words + 8} từ, KHÔNG ghi giá tiền) bám sát diễn biến vừa ghi ở scenes. '
+            'Nói như người thật đang ngồi xem cùng bạn bè và buột miệng nhận xét, câu ngắn gọn, không sáo rỗng>",\n'
         )
     else:
         comm_rule = ""
+
     return (
-        f"Ảnh đính kèm là bảng khung hình (contact sheet) của một video dài {duration:.1f} giây, "
-        f"gồm {tiles} ô xếp từ trái sang phải, trên xuống dưới; mỗi ô cách nhau {step:.2f} giây "
-        f"(ô 1 = 0.0s, ô 2 = {step:.2f}s, ô k = (k-1)*{step:.2f}s).\n"
+        f"{media_desc}\n"
         f"{hint_line}"
-        "Hãy xem diễn biến câu chuyện và trả về DUY NHẤT một JSON hợp lệ (không markdown, không giải thích) gồm:\n"
+        "Làm theo đúng 2 bước trong đầu rồi trả về DUY NHẤT một JSON hợp lệ (không markdown):\n"
+        "1. Quan sát & ghi ngắn gọn diễn biến thật từng cảnh vào trường `scenes`.\n"
+        "2. Dựa đúng vào `scenes` đó, chọn giây cao trào và viết lời thoại tự nhiên.\n\n"
         "{\n"
-        f'  "hook_start": <số thực từ {min_start} đến {max_start}, là giây bắt đầu đoạn cao trào/bất ngờ nhất ở giữa hoặc cuối video, TUYỆT ĐỐI KHÔNG chọn 0.0>,\n'
-        '  "main_start": <số thực >= 0.0, bỏ 1-2s mở đầu nếu thừa/logo/tĩnh, nếu vào thẳng nội dung thì để 0.0>,\n'
-        f'  "main_end": <số thực <= {duration:.1f}, cắt bỏ đoạn outro/logo TikTok ở cuối nếu có, nếu không thì để {duration:.1f}>,\n'
+        '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
+        f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'
+        '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
+        f'  "main_end": <số thực <= {duration:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {duration:.1f}>,\n'
         f"{hook_rule}"
         f"{comm_rule}"
-        '  "voice_text": "<câu đọc AI ngắn 10-15 từ đọc trọn vẹn trong 3 giây đầu, không có dấu {}>",\n'
+        '  "voice_text": "<câu đọc mở đầu ngắn 10-15 từ đọc trọn trong 3s, không dấu {}>",\n'
         '  "title_slug": "<ten_khong_dau_gach_duoi>"\n'
         "}"
     )
@@ -172,17 +230,6 @@ def analyze_video(
     dur = probe_duration(video_path)
     min_interval = float(os.getenv("GEMINI_MIN_INTERVAL_SEC", "15"))
 
-    with tempfile.TemporaryDirectory() as tmp:
-        contact_jpg = Path(tmp) / "contact.jpg"
-        step, tiles = extract_contact_sheet(video_path, contact_jpg)
-        img_b64 = base64.b64encode(contact_jpg.read_bytes()).decode("ascii")
-
-    prompt = _build_prompt(
-        dur, step, tiles,
-        hint=hint, custom_hook=custom_hook,
-        commentary_mode=commentary_mode, commentary_style=commentary_style,
-    )
-
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     vision_base = os.getenv("VISION_BASE_URL", "").strip().rstrip("/")
     vision_key = os.getenv("VISION_API_KEY", "").strip()
@@ -190,45 +237,75 @@ def analyze_video(
 
     _wait_rate_limit(min_interval)
 
-    if vision_base and vision_key:
-        resp = _post_with_retry(
-            f"{vision_base}/chat/completions",
-            headers={"Authorization": f"Bearer {vision_key}", "Content-Type": "application/json"},
-            payload={
-                "model": vision_model,
-                "temperature": 0.4,
-                "messages": [{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
-                    ],
-                }],
-            },
-        )
-        text = resp.json()["choices"][0]["message"]["content"]
-    elif gemini_key:
+    if gemini_key and not gemini_key.startswith("AQ.") and not (vision_base and vision_key):
         model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        if gemini_key.startswith("AQ."):
-            endpoint = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={gemini_key}"
-        else:
-            endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+        file_uri = _upload_video_gemini(video_path, gemini_key)
+        prompt = _build_prompt(
+            dur, hint=hint, custom_hook=custom_hook,
+            commentary_mode=commentary_mode, commentary_style=commentary_style,
+            is_contact_sheet=False,
+        )
         resp = _post_with_retry(
-            endpoint,
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}",
             payload={
                 "contents": [{
                     "role": "user",
                     "parts": [
+                        {"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}},
                         {"text": prompt},
-                        {"inline_data": {"mime_type": "image/jpeg", "data": img_b64}},
                     ],
                 }],
-                "generationConfig": {"temperature": 0.4},
+                "generationConfig": {"temperature": 0.75},
             },
         )
         text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
     else:
-        raise RuntimeError("Missing GEMINI_API_KEY or VISION_BASE_URL + VISION_API_KEY in .env")
+        with tempfile.TemporaryDirectory() as tmp:
+            contact_jpg = Path(tmp) / "contact.jpg"
+            step, tiles = extract_contact_sheet(video_path, contact_jpg)
+            img_b64 = base64.b64encode(contact_jpg.read_bytes()).decode("ascii")
+
+        prompt = _build_prompt(
+            dur, hint=hint, custom_hook=custom_hook,
+            commentary_mode=commentary_mode, commentary_style=commentary_style,
+            is_contact_sheet=True, step=step, tiles=tiles,
+        )
+        if vision_base and vision_key:
+            resp = _post_with_retry(
+                f"{vision_base}/chat/completions",
+                headers={"Authorization": f"Bearer {vision_key}", "Content-Type": "application/json"},
+                payload={
+                    "model": vision_model,
+                    "temperature": 0.75,
+                    "messages": [{
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
+                        ],
+                    }],
+                },
+            )
+            text = resp.json()["choices"][0]["message"]["content"]
+        elif gemini_key:
+            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+            endpoint = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={gemini_key}"
+            resp = _post_with_retry(
+                endpoint,
+                payload={
+                    "contents": [{
+                        "role": "user",
+                        "parts": [
+                            {"text": prompt},
+                            {"inline_data": {"mime_type": "image/jpeg", "data": img_b64}},
+                        ],
+                    }],
+                    "generationConfig": {"temperature": 0.75},
+                },
+            )
+            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        else:
+            raise RuntimeError("Missing GEMINI_API_KEY or VISION_BASE_URL + VISION_API_KEY in .env")
 
     data = _extract_json(text)
     hook_start = float(data.get("hook_start", max(3.5, dur * 0.5)))
@@ -245,6 +322,7 @@ def analyze_video(
 
     return {
         "duration": dur,
+        "scenes": str(data.get("scenes", "")).strip(),
         "hook_start": round(hook_start, 2),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
