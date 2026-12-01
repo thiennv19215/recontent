@@ -85,14 +85,19 @@ def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
         "voice": "Gửi giọng",
     }.get(cm, cm)
     ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Tắt phủ"}.get(ov, ov)
-    col_label = {"natural_warm": "Tự nhiên", "warm_gold": "Vàng ấm", "cool_shift": "Xanh mát"}.get(col, col)
+    col_label = {
+        "natural_warm": "Tự nhiên",
+        "dark_matte": "Đen mờ",
+        "warm_gold": "Vàng ấm",
+        "cool_shift": "Xanh mát",
+    }.get(col, col)
 
     text = (
         "Bảng điều khiển @Reuo1bot\n\n"
         f"• Luồng: {wf_label}  (Auto / Thủ công)\n"
         f"• Thoại: {cm_label}  (3s / Bình hài / Review 5 nhịp / Gửi giọng)\n"
         f"• Phủ: {ov_label}  (3.2s / Phủ hết / Tắt phủ)\n"
-        f"• Màu: {col_label}  (Tự nhiên / Vàng ấm / Xanh mát)\n"
+        f"• Màu: {col_label}  (Tự nhiên / Đen mờ / Vàng ấm / Xanh mát)\n"
         f"• Trả video: {drive_on}\n\n"
         "Bấm nút bên dưới để đổi, rồi gửi video vào đây:"
     )
@@ -188,8 +193,8 @@ async def cmd_preset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
     val = (context.args[0] if context.args else "").strip()
-    if val not in {"natural_warm", "fresh_day", "warm_gold", "amber_film", "cool_shift"}:
-        await update.message.reply_text("Chọn 1 trong: natural_warm, fresh_day, warm_gold, amber_film, cool_shift")
+    if val not in {"natural_warm", "dark_matte", "fresh_day", "warm_gold", "amber_film", "cool_shift"}:
+        await update.message.reply_text("Chọn 1 trong: natural_warm, dark_matte, fresh_day, warm_gold, amber_film, cool_shift")
         return
     _get_prefs(update.effective_user.id)["color_preset"] = val
     text, markup = _build_main_menu(_get_prefs(update.effective_user.id))
@@ -369,7 +374,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             text, markup = _build_main_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "cyc:col":
-            order = ["natural_warm", "warm_gold", "cool_shift"]
+            order = ["natural_warm", "dark_matte", "warm_gold", "cool_shift"]
             cur = prefs["color_preset"]
             prefs["color_preset"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "natural_warm"
             text, markup = _build_main_menu(prefs)
