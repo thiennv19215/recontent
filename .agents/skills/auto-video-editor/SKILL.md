@@ -34,8 +34,8 @@ description: >-
 - **Trích đoạn Hook Highlight lên đầu (0.0s – 3.2s):**
   - **Agent BẮT BUỘC xem video trước** (trích contact sheet `1fps` hoặc xem trực tiếp) để chọn **giây cao trào ở giữa hoặc cuối video** truyền vào `--hook-start <giây_cao_trào>`. **KHÔNG lấy từ giây `0.0`** để tránh trùng dấu vân tay frame mở đầu video gốc.
 - **Lớp Phủ Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, CHỈ HIỂN THỊ ĐÚNG 3.2S ĐẦU):**
-  - **Nền:** Dùng `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1040px` trong suốt, chuyển mờ gradient từ `Y=1040..1280` sang nền xanh bản đồ).
-  - **Thẻ tin tức trắng bo góc:** Nền trắng, viền đen mảnh, bóng đổ 3D lệch góc dưới phải màu xanh đồng bộ, thanh nhấn nhỏ góc trên phải (theo đúng mẫu `assets/templates/mau_1_xanh/reference_layout.jpg`; bản trống tại `blank_card.png`).
+  - **Nền:** Dùng `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1160px` trong suốt, chuyển mờ gradient từ `Y=1160..1380` sang nền xanh bản đồ).
+  - **Thẻ tin tức trắng bo góc:** Đặt tại `Y = 1200`, nền trắng, viền đen mảnh, bóng đổ 3D lệch góc dưới phải màu xanh đồng bộ, thanh nhấn nhỏ góc trên phải (đồng thời dịch video gốc lên `220px` ở đoạn có thẻ để không che sản phẩm).
   - **Chữ trên thẻ:** Font **BeVietnamPro Bold**, căn trái, chữ đen; cụm từ nhấn mạnh đặt trong `{...}` để tô màu xanh nhấn.
   - **Hiệu ứng biến mất:** Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
 - **Giọng đọc AI Nam Bản Tin (CapCut TTS API - `the_anh_28`):**
@@ -46,11 +46,12 @@ description: >-
 
 ---
 
-### 2. Phần Video Chính Sau 3.2s (Full Màn Hình 1080 Sạch Sẽ 100%)
-- Video phát **full màn hình 1080x1920 tự nhiên**, không bị che chắn bởi bất kỳ banner nào (trừ khi dùng `--overlay-mode full`).
+### 2. Phần Video Chính Sau 3.2s (Chuyển Cảnh Mượt & Full 1080 Sạch Sẽ)
+- **Hiệu ứng chuyển cảnh 3s (`--transition`):** Mặc định dùng `smoothleft` (0.40s) chuyển mượt từ Hook 3.2s sang video chính (tùy chọn `smoothleft`, `fade`, `zoomin`, `none`), sau đó video phát **full màn hình 1080x1920 tự nhiên**, không bị che chắn bởi bất kỳ banner nào (trừ khi dùng `--overlay-mode full`).
+- **Lật góc / Cắt cảnh không đổi nội dung (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn chữ), hoặc `split_flip` (lật trái ↔ phải luân phiên mỗi 4s để đổi bố cục liên tục mà vẫn giữ nguyên 100% nội dung).
 - **Khung hình chuẩn:** Giữ góc nhìn rộng tự nhiên, **KHÔNG zoom cận mặt** quá đà làm mất nhân vật xung quanh.
 - Âm thanh gốc chân thực trở lại đầy đủ kết hợp nhạc nền Lo-fi ngầm 12%.
-- **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):** Nếu người dùng muốn bình luận từ đầu tới cuối, Agent xem kỹ từng cảnh trên contact sheet và viết lời bình bằng **văn nói đời thường tự nhiên** bám sát hình ảnh (tuyệt đối không rập khuôn văn mẫu cứng nhắc, không ghi giá cụ thể; linh hoạt giữa kể chuyện tự nhiên hoặc review chia sẻ thật). Canh `~3.0–3.5 từ/giây`, truyền qua `--commentary "..."` (tiếng gốc tự động hạ xuống `18%` làm nền).
+- **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):** Nếu người dùng muốn bình luận từ đầu tới cuối, Agent xem kỹ từng cảnh trên contact sheet và viết lời bình bằng **văn nói đời thường tự nhiên** bám sát hình ảnh (hoặc **Viết Lại Nhẹ Theo Thoại Gốc**: bóc thoại gốc rồi paraphrase nhẹ ~20–30% từ ngữ nhưng giữ nguyên cấu trúc & thứ tự ý của bản gốc; tuyệt đối không rập khuôn văn mẫu cứng nhắc, không ghi giá cụ thể). Canh độ dài **đọc kín hết clip (`~3.9–4.6 từ/giây` ở tốc độ `1.30x`)** và **luôn có câu CTA rõ ràng ở cuối** (vd gắn giỏ hàng góc trái), truyền qua `--commentary "..."` (tiếng gốc tự động hạ xuống `18%` làm nền, hoặc tắt hẳn với `--mute-original`).
 
 ---
 

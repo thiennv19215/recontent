@@ -176,17 +176,28 @@ def _build_prompt(
         else '  "hook_text": "<tiêu đề tin tức tiếng Việt 12-18 từ, đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
     )
 
-    target_words = max(25, int(round(duration * 3.3)))
-    if commentary_mode and commentary_style == "review5":
+    # Rate 1.30x speaks ~4.0-4.5 Vietnamese words/sec; enforce full-clip coverage + clear CTA
+    min_words = max(35, int(round(duration * 3.9)))
+    max_words = max(min_words + 15, int(round(duration * 4.6)))
+    if commentary_mode and commentary_style == "rewrite":
         comm_rule = (
-            f'  "commentary": "<lời nói tự nhiên như một người thật vừa cầm/dùng thử món đồ vừa kể lại cho bạn nghe ({target_words - 10} đến {target_words + 15} từ, KHÔNG ghi giá tiền). '
-            'Nói bám sát đúng những gì bạn nhìn thấy ở từng cảnh trong scenes ở trên (màu sắc, chất liệu, thao tác thật, điểm đáng chú ý). '
-            'Tuyệt đối tránh văn mẫu sáo rỗng, nói câu ngắn gọn đời thường>",\n'
+            f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '
+            f'BẮT BUỘC giữ nguyên cấu trúc, thứ tự từng ý, tông giọng và viết ĐỦ DÀI ({min_words} đến {max_words} từ) để đọc kín tới hết clip (không để hụt trống cuối video). '
+            'Nếu cuối clip còn thiếu lời hoặc chưa có kêu gọi, kết thúc bằng 1 câu CTA tự nhiên hướng dẫn bấm giỏ hàng góc trái. KHÔNG ghi giá tiền cụ thể>",\n'
+        )
+    elif commentary_mode and commentary_style == "review5":
+        comm_rule = (
+            f'  "commentary": "<lời nói tự nhiên như người thật vừa cầm/dùng thử món đồ vừa kể cho bạn nghe. '
+            f'BẮT BUỘC viết ĐỦ DÀI từ {min_words} đến {max_words} từ để đọc KÍN HẾT từ đầu tới giây cuối của clip (tuyệt đối không viết ngắn bị hụt tiếng ở cuối). '
+            'Mở đầu vào thẳng cảm nhận thật (không chào hỏi sáo rỗng), bám sát chi tiết nhìn thấy trong scenes (chất liệu, màu sắc, thao tác thật, 1 điểm dễ hiểu nhầm), '
+            'dùng câu ngắn gọn đời thường có dấu phẩy ngắt nhịp, tránh văn mẫu AI (không dùng siêu phẩm, tính ứng dụng, hạn chế tình trạng, không ghi giá tiền). '
+            'BẮT BUỘC câu cuối là 1 lời CTA rõ ràng, tự nhiên (vd: Mình gắn sẵn ở giỏ hàng góc trái bên dưới, mọi người bấm vào xem đúng mẫu nhé)>",\n'
         )
     elif commentary_mode:
         comm_rule = (
-            f'  "commentary": "<lời bình luận tự nhiên suốt video ({target_words - 8} đến {target_words + 8} từ, KHÔNG ghi giá tiền) bám sát diễn biến vừa ghi ở scenes. '
-            'Nói như người thật đang ngồi xem cùng bạn bè và buột miệng nhận xét, câu ngắn gọn, không sáo rỗng>",\n'
+            f'  "commentary": "<lời bình luận tự nhiên suốt video, BẮT BUỘC viết ĐỦ DÀI từ {min_words} đến {max_words} từ để đọc KÍN HẾT tới giây cuối clip (không để hụt trống cuối video). '
+            'Bám sát diễn biến thật trong scenes, nói như người thật đang kể/nhận xét cùng bạn bè, câu ngắn gọn có ngắt nhịp, không sáo rỗng, KHÔNG ghi giá tiền, '
+            'và câu cuối có CTA rõ ràng (vd: bấm giỏ hàng góc trái hoặc theo dõi kênh)>",\n'
         )
     else:
         comm_rule = ""

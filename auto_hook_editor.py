@@ -163,11 +163,20 @@ COLOR_PRESETS = {
         "drawbox=x=0:y=0:w=iw:h=ih:color=#4FC3F7@0.05:t=fill"
     ),
     "dark_matte": (
-        "eq=contrast=1.08:brightness=-0.03:saturation=0.92:gamma=0.94,"
-        "colorbalance=rs=-0.02:gs=-0.02:bs=0.01:rm=-0.02:gm=-0.02:bm=0.01,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.12:t=fill"
+        "eq=contrast=1.06:brightness=-0.015:saturation=0.95:gamma=0.97,"
+        "colorbalance=rs=-0.015:gs=-0.015:bs=0.01:rm=-0.015:gm=-0.015:bm=0.01,"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.07:t=fill"
     ),
 }
+
+
+def _flip_filter(flip_mode: str, is_hook: bool = False) -> str:
+    """Return horizontal flip filter segment without altering story/audio order."""
+    if flip_mode == "hflip":
+        return "hflip,"
+    if flip_mode == "split_flip":
+        return "hflip," if is_hook else "hflip=enable='gte(mod(t,8),4)',"
+    return ""
 
 
 def render_clean_reup_video(
@@ -179,6 +188,8 @@ def render_clean_reup_video(
     color_preset: str = "warm_gold",
     commentary_mp3: Path | None = None,
     commentary_orig_vol: float = 0.18,
+    mute_original: bool = False,
+    flip_mode: str = "off",
 ) -> bool:
     """Render full video with color grading & anti-detection (optional full-length commentary)."""
     info = probe_media(src_video)
@@ -202,8 +213,10 @@ def render_clean_reup_video(
     total_out_dur = max(main_src_dur / v_tempo, c_dur)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
+    flip_f = _flip_filter(flip_mode, is_hook=False)
     visual_grade = (
-        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+        "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
+        f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_f}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
@@ -221,7 +234,7 @@ def render_clean_reup_video(
         comm_idx = next_idx
         next_idx += 1
 
-    orig_vol = commentary_orig_vol if comm_idx is not None else 1.0
+    orig_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
     filters = [f"[0:v]{visual_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30[vout];"]
     if info["has_audio"]:
         rb_tempo = max(0.5, min(2.0, v_tempo))
@@ -274,8 +287,11 @@ def render_hook_video(
     overlay_mode: str = "hook_3s",
     commentary_mp3: Path | None = None,
     commentary_orig_vol: float = 0.18,
+    mute_original: bool = False,
+    flip_mode: str = "off",
+    transition: str = "smoothleft",
 ) -> bool:
-    """Render final 1080x1920 video with 3.2s Hook + clean main video + anti-detection filters."""
+    """Render final 1080x1920 video with 3.2s Hook + transition + clean main video."""
     info = probe_media(src_video)
     if not info or info["duration"] <= 0:
         raise RuntimeError(f"Không đọc được thông tin video: {src_video}")
@@ -296,7 +312,10 @@ def render_hook_video(
             v_tempo = max(0.60, main_src_dur / c_dur)
 
     main_out_dur = max(main_src_dur / v_tempo, c_dur)
-    total_out_dur = actual_hook_dur + main_out_dur
+    use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
+    trans_dur = 0.40 if use_xfade else 0.0
+    trans_offset = max(0.1, actual_hook_dur - trans_dur)
+    total_out_dur = actual_hook_dur + main_out_dur - trans_dur
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
     voice_info = probe_media(voice_mp3)
@@ -306,8 +325,24 @@ def render_hook_video(
         voice_tempo = min(1.35, voice_dur / actual_hook_dur)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
-    visual_grade = (
-        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+    hook_flip = _flip_filter(flip_mode, is_hook=True)
+    main_flip = _flip_filter(flip_mode, is_hook=False)
+    visual_grade_full = (
+        "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
+        f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{main_flip}"
+        f"{color_filter},"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+    )
+    # Shift video up by 220px when overlay is visible so product/subject sits above Y=1080 card
+    visual_grade_shifted = (
+        "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
+        f"crop=1080:1360:x='20+18*sin(t*1.1)':y='220+15*cos(t*0.9)',pad=1080:1920:0:0,{hook_flip}"
+        f"{color_filter},"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+    )
+    visual_grade_shifted_main = (
+        "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
+        f"crop=1080:1360:x='20+18*sin(t*1.1)':y='220+15*cos(t*0.9)',pad=1080:1920:0:0,{main_flip}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
@@ -335,26 +370,35 @@ def render_hook_video(
 
     if overlay_mode == "full":
         filters = [
-            f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
-            f"[1:v]{visual_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
-            "[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];",
-            "[3:v]format=rgba[ov_full];",
-            "[v_concat][ov_full]overlay=0:0:shortest=1[vout];",
+            f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+            f"[1:v]{visual_grade_shifted_main},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];",
         ]
+        if use_xfade:
+            filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[v_concat];")
+        else:
+            filters.append("[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];")
+        filters.extend([
+            "[3:v]format=rgba,fade=t=in:st=0:d=0.12:alpha=1[ov_full];",
+            "[v_concat][ov_full]overlay=x=0:y='if(lt(t,0.28),pow(1-t/0.28,3)*260,0)':shortest=1[vout];",
+        ])
     else:
         filters = [
-            f"[0:v]{visual_grade},noise=alls=4:allf=t+u,setsar=1,fps=30[vh_raw];",
-            f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
-            "[vh_raw][ov_fade]overlay=0:0:shortest=1[vh];",
-            f"[1:v]{visual_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30[vm];",
-            "[vh][vm]concat=n=2:v=1:a=0[vout];",
+            f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p[vh_raw];",
+            f"[3:v]format=rgba,fade=t=in:st=0:d=0.12:alpha=1,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
+            "[vh_raw][ov_fade]overlay=x=0:y='if(lt(t,0.28),pow(1-t/0.28,3)*260,0)':shortest=1,format=yuv420p,settb=AVTB[vh];",
+            f"[1:v]{visual_grade_full},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];",
         ]
+        if use_xfade:
+            filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[vout];")
+        else:
+            filters.append("[vh][vm]concat=n=2:v=1:a=0[vout];")
 
-    orig_main_vol = commentary_orig_vol if comm_idx is not None else 1.0
+    orig_main_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
     if info["has_audio"]:
         rb_tempo = max(0.5, min(2.0, v_tempo))
+        ah_trim = f",atrim=0:{trans_offset:.3f}" if use_xfade else ""
         filters.extend([
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0[ah];",
+            f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0{ah_trim}[ah];",
             f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_main_vol:.2f}[am];",
             "[ah][am]concat=n=2:v=0:a=1[aorig];",
         ])
@@ -379,7 +423,7 @@ def render_hook_video(
     if comm_idx is not None:
         c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
         c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
-        delay_ms = int(round(actual_hook_dur * 1000))
+        delay_ms = int(round((trans_offset if use_xfade else actual_hook_dur) * 1000))
         filters.append(
             f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
             f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
@@ -434,9 +478,12 @@ def main() -> int:
         help="Tông lớp phủ màu nhẹ lách reup (mặc định: warm_gold ngả vàng ấm)",
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
+    parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip"), default="off", help="Lật trái/phải khung hình: off, hflip (toàn bộ), split_flip (đổi góc mỗi 4s)")
+    parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none"), default="smoothleft", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: smoothleft)")
     parser.add_argument("--commentary", default="", help="Lời bình luận xuyên suốt từ đầu tới hết video (tùy chọn)")
     parser.add_argument("--commentary-audio", default="", help="Đường dẫn file thu âm / voice note bình luận riêng (bỏ qua TTS bình luận)")
     parser.add_argument("--commentary-orig-vol", type=float, default=0.18, help="Âm lượng tiếng gốc nền khi có bình luận (mặc định: 0.18)")
+    parser.add_argument("--mute-original", action="store_true", help="Tắt 100%% âm thanh gốc của video suốt cả clip")
     parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi")
     parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
     args = parser.parse_args()
@@ -477,6 +524,8 @@ def main() -> int:
                 color_preset=args.color_preset,
                 commentary_mp3=commentary_mp3,
                 commentary_orig_vol=args.commentary_orig_vol,
+                mute_original=args.mute_original,
+                flip_mode=args.flip_mode,
             )
         else:
             if not args.hook_text.strip():
@@ -502,6 +551,9 @@ def main() -> int:
                 overlay_mode=args.overlay_mode,
                 commentary_mp3=commentary_mp3,
                 commentary_orig_vol=args.commentary_orig_vol,
+                mute_original=args.mute_original,
+                flip_mode=args.flip_mode,
+                transition=args.transition,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)

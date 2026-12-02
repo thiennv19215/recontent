@@ -16,9 +16,10 @@
   - **BẮT BUỘC Agent phải xem video trước** (xuất contact sheet 1fps hoặc xem trực tiếp) để tìm **đoạn cao trào / đắt giá nhất ở giữa hoặc cuối video** và truyền qua `--hook-start <giây_cao_trào>`. **Tuyệt đối KHÔNG lấy mặc định từ giây `0.0`** (tránh trùng fingerprint mở đầu video gốc và giảm Hook Rate).
   - **Lớp Phủ Hook Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, CHỈ HIỂN THỊ ĐÚNG 3.2S ĐẦU):**
     - **Mẫu layout tham chiếu bắt buộc:** `assets/templates/mau_1_xanh/reference_layout.jpg`.
-    - **Phôi nền màu chuẩn:** `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1040px` trong suốt 100%, chuyển mờ gradient từ `Y = 1040..1280` sang nền xanh bản đồ ở nửa dưới).
+    - **Phôi nền màu chuẩn:** `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1160px` trong suốt 100%, chuyển mờ gradient từ `Y = 1160..1380` sang nền xanh bản đồ ở nửa dưới).
     - **Mẫu thẻ trống sẵn sàng:** `assets/templates/mau_1_xanh/blank_card.png` (cấu hình màu tại `assets/templates/mau_1_xanh/config.json`).
-    - **Thẻ tin tức trắng bo góc:** Đặt tại vùng giữa-dưới (`Y = 1080`), nền trắng (`#FFFFFF`), viền đen mảnh (`4px`), có **bóng đổ 3D lệch góc dưới phải** màu xanh ngọc đồng bộ (`#0CA866`) và **thanh nhấn nhỏ góc trên phải**.
+    - **Thẻ tin tức trắng bo góc:** Đặt tại vùng dưới (`Y = 1200`), nền trắng (`#FFFFFF`), viền đen mảnh (`4px`), có **bóng đổ 3D lệch góc dưới phải** màu xanh ngọc đồng bộ (`#0CA866`) và **thanh nhấn nhỏ góc trên phải**.
+    - **Dịch khung hình khi có lớp phủ:** Tự động dịch video gốc lên `220px` (`crop=1080:1360:0:220,pad=1080:1920:0:0`) ở đoạn có thẻ để sản phẩm/chủ thể nằm trọn phía trên thẻ, không bị che khuất.
     - **Typography:** Font `assets/fonts/BeVietnamPro-Bold.ttf` căn trái, chữ đen (`#111111`), cụm từ nhấn mạnh đặt trong `{...}` để tự động tô màu xanh nhấn (`#06804C`). Tạo nhanh qua `python create_hook_overlay.py -o temp_overlay.png --template mau_1_xanh --text "..."`.
     - Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
   - **Giọng đọc AI Nam Bản Tin (CapCut TTS API - `the_anh_28`):**
@@ -26,14 +27,16 @@
     - **TẮT 100% ÂM THANH GỐC TRONG 3.2S ĐẦU (`volume=0.0`):** Triệt tiêu hoàn toàn hiện tượng chồng tiếng / lẫn tạp âm gốc.
     - Nhạc nền Lo-fi fade-in nhẹ từ giây 2.8s để làm cầu nối sang video chính.
 - **Phần Video chính (Từ 3.2s trở đi đến hết clip):**
-  - Video phát **full màn hình 1080x1920 hoàn toàn sạch sẽ, không có bất kỳ banner nào che chắn** (trừ khi dùng `--overlay-mode full`).
+  - **Chuyển cảnh tại mốc 3s (`--transition`):** Mặc định dùng `smoothleft` (`0.40s`, tùy chọn `smoothleft | fade | zoomin | none`) chuyển mượt từ Hook 3.2s sang video chính, rồi phát **full màn hình 1080x1920 hoàn toàn sạch sẽ, không có bất kỳ banner nào che chắn** (trừ khi dùng `--overlay-mode full`).
+  - **Lật góc / Cắt cảnh (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn thẻ), `split_flip` (lật trái ↔ phải luân phiên mỗi 4s, không đổi nội dung).
   - **Khung hình 1080 tự nhiên:** Giữ góc rộng thấy trọn vẹn chủ thể/nhân vật, **tuyệt đối KHÔNG zoom cận mặt** quá mức.
   - Giữ nguyên vẹn âm thanh gốc chân thực kết hợp lớp nhạc nền Lo-fi ngầm 12%.
 - **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):**
   - Khi người dùng yêu cầu bình luận / lồng tiếng từ đầu đến cuối video, Agent **xem kỹ từng khung hình trên contact sheet** để viết lời thoại **bám sát hành động/chi tiết thật đang diễn ra trên màn hình**, dùng **văn nói đời thường tự nhiên** (tuyệt đối **KHÔNG rập khuôn văn mẫu** như *"Mình biết lý do tại sao..."*, *"hạn chế tình trạng..."*, *"tính ứng dụng..."*, *"siêu phẩm..."* và **không đưa giá tiền cụ thể**):
     - **Kể chuyện / Giải trí:** Tự nhiên, dí dỏm vừa phải như đang xem cùng bạn bè, câu ngắn gọn khớp nhịp chuyển cảnh.
     - **Review Bán Hàng (nhịp người dùng thật chia sẻ, xưng *mình – mọi người*):** Dẫn vào tự nhiên từ chính sản phẩm trên hình -> cảm nhận thật khi cầm/mặc/dùng -> giải thích trước điểm khách dễ hiểu nhầm -> 1 mẹo nhỏ bảo quản/sử dụng -> chốt nhẹ nhàng. Linh hoạt thay đổi cách mở đầu theo từng sản phẩm, không copy nguyên khung cứng.
-  - Canh độ dài lời bình khớp nhịp video chính (`~3.0 – 3.5 từ/giây`, ví dụ phần thân 18s viết khoảng `55–62 từ`) và truyền qua `--commentary "..."` (mặc định giữ tiếng gốc nhỏ `18%` làm nền qua `--commentary-orig-vol 0.18`).
+    - **Viết Lại Nhẹ Theo Thoại Gốc (Light Rewrite):** Khi video nguồn đã có sẵn lời thoại hay, Agent nghe/bóc lại thoại gốc rồi **paraphrase nhẹ ~20–30% từ ngữ/cách diễn đạt** để tránh trùng lặp, **giữ nguyên cấu trúc, thứ tự ý và nhịp độ của bản gốc** (không tự ý bịa thêm hay đổi mạch chuyện).
+  - Canh độ dài lời bình **đọc kín hết clip** (`~3.9 – 4.6 từ/giây` ở tốc độ `1.30x`, ví dụ phần thân 18s viết khoảng `70–83 từ`) và **luôn có câu CTA rõ ràng ở cuối** (ví dụ gắn giỏ hàng góc trái bên dưới). Truyền qua `--commentary "..."` (mặc định giữ tiếng gốc nhỏ `18%` làm nền qua `--commentary-orig-vol 0.18`).
 
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)
 - **Bộ lọc màu phim ấm ngả vàng + Lớp phủ màu nhẹ (Reup Color Shift):**

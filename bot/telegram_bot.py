@@ -12,7 +12,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    ReplyKeyboardRemove,
+    Update,
+)
 from telegram.error import BadRequest
 from telegram.ext import (
     Application,
@@ -58,10 +63,14 @@ def _get_prefs(user_id: int) -> dict[str, str]:
     return USER_PREFS.setdefault(user_id, {
         "workflow": "auto",        # auto | manual
         "commentary_mode": "hook", # hook | full
+        "run_mode": "ask",         # ask | hook | full | rewrite | voice | color_only
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
-        "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "natural_warm"),
+        "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "dark_matte"),
         "voice": os.getenv("DEFAULT_VOICE", "the_anh_28"),
         "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "hook_3s"),
+        "mute_orig": os.getenv("DEFAULT_MUTE_ORIG", "true").strip().lower() in {"1", "true", "yes"},
+        "flip_mode": os.getenv("DEFAULT_FLIP_MODE", "off"),
+        "transition": os.getenv("DEFAULT_TRANSITION", "smoothleft"),
         "pending_hook": "",
     })
 
@@ -70,36 +79,252 @@ def _mark(active: bool, label: str) -> str:
     return f"✅ {label}" if active else label
 
 
-def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
-    wf = prefs["workflow"]
-    cm = prefs["commentary_mode"]
-    ov = prefs["overlay_mode"]
-    col = prefs["color_preset"]
-    drive_on = "Google Drive" if os.getenv("GDRIVE_FOLDER_ID", "").strip() else "Telegram"
-
-    wf_label = "Thủ công" if wf == "manual" else "Tự động AI"
-    cm_label = {
-        "hook": "Chỉ 3s đầu",
-        "full": "AI bình hài",
-        "review5": "AI review 5 nhịp",
-        "voice": "Gửi giọng",
-    }.get(cm, cm)
-    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Tắt phủ"}.get(ov, ov)
+def _build_video_card_text(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
+    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Không phủ"}.get(prefs["overlay_mode"], "")
     col_label = {
         "natural_warm": "Tự nhiên",
         "dark_matte": "Đen mờ",
         "warm_gold": "Vàng ấm",
         "cool_shift": "Xanh mát",
-    }.get(col, col)
+    }.get(prefs["color_preset"], prefs["color_preset"])
+    flip_label = {"off": "Giữ góc", "hflip": "Lật ngang", "split_flip": "Lật 4s"}.get(prefs.get("flip_mode", "off"), "Giữ góc")
+    trans_label = {"smoothleft": "Trượt 3s", "fade": "Mờ 3s", "zoomin": "Phóng 3s", "none": "Cắt thẳng"}.get(prefs.get("transition", "smoothleft"), "Trượt 3s")
 
     text = (
-        "Bảng điều khiển @Reuo1bot\n\n"
-        f"• Luồng: {wf_label}  (Auto / Thủ công)\n"
-        f"• Thoại: {cm_label}  (3s / Bình hài / Review 5 nhịp / Gửi giọng)\n"
-        f"• Phủ: {ov_label}  (3.2s / Phủ hết / Tắt phủ)\n"
-        f"• Màu: {col_label}  (Tự nhiên / Đen mờ / Vàng ấm / Xanh mát)\n"
-        f"• Trả video: {drive_on}\n\n"
-        "Bấm nút bên dưới để đổi, rồi gửi video vào đây:"
+        "Đã nhận video! Bấm chọn 1 kiểu bên dưới để chạy ngay:\n"
+        f"({col_label} | {ov_label} | {flip_label} | {trans_label})"
+    )
+    keyboard = [
+        [InlineKeyboardButton("1. Hook 3s tự động", callback_data="vid:hook_auto")],
+        [InlineKeyboardButton("2. AI Review 5 nhịp (duyệt trước)", callback_data="vid:ai_review")],
+        [InlineKeyboardButton("3. Viết lại nhẹ theo thoại gốc (duyệt)", callback_data="vid:ai_rewrite")],
+        [InlineKeyboardButton("4. Tự nhập Tiêu đề / Giọng riêng", callback_data="vid:manual")],
+        [InlineKeyboardButton("5. Chỉ đổi màu (Không phủ)", callback_data="vid:color_only")],
+        [
+            InlineKeyboardButton("⚙️ Cài đặt (Màu / Phủ / Tiếng)", callback_data="vid:settings"),
+            InlineKeyboardButton("Hủy", callback_data="man:cancel"),
+        ],
+    ]
+    return text, InlineKeyboardMarkup(keyboard)
+
+
+def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tuple[str, InlineKeyboardMarkup]:
+    rm = prefs.get("run_mode", "ask")
+    ov = prefs["overlay_mode"]
+    col = prefs["color_preset"]
+    flip = prefs.get("flip_mode", "off")
+    trans = prefs.get("transition", "smoothleft")
+
+    def _p(cond: bool, label: str) -> str:
+        return f"✓ {label}" if cond else label
+
+    rm_names = {
+        "ask": "Hỏi mỗi video",
+        "hook_auto": "1. Hook 3s",
+        "ai_review": "2. AI Review",
+        "ai_rewrite": "3. Viết lại thoại",
+        "manual": "4. Tự nhập/Giọng",
+        "color_only": "5. Chỉ đổi màu",
+    }
+    col_names = {
+        "dark_matte": "Đen mờ",
+        "natural_warm": "Tự nhiên",
+        "warm_gold": "Vàng ấm",
+        "cool_shift": "Xanh mát",
+    }
+    ov_names = {
+        "hook_3s": "Phủ 3.2s",
+        "full": "Phủ hết",
+        "off": "Không phủ",
+    }
+    flip_names = {
+        "off": "Giữ góc",
+        "hflip": "Lật ngang",
+        "split_flip": "Lật 4s luân phiên",
+    }
+    trans_names = {
+        "smoothleft": "Trượt 3s",
+        "fade": "Mờ dần",
+        "zoomin": "Phóng nhẹ",
+        "none": "Cắt thẳng",
+    }
+
+    if submenu == "rm":
+        text = "🎯 CHỌN KIỂU CHẠY MẶC ĐỊNH\n(Chọn xong gửi video là bot tự chạy luôn):"
+        keyboard = [
+            [
+                InlineKeyboardButton(_p(rm == "hook_auto", "1. Hook 3s tự động"), callback_data="vid:set_rm:hook_auto"),
+                InlineKeyboardButton(_p(rm == "ai_review", "2. AI Review 5 nhịp"), callback_data="vid:set_rm:ai_review"),
+            ],
+            [
+                InlineKeyboardButton(_p(rm == "ai_rewrite", "3. Viết lại thoại gốc"), callback_data="vid:set_rm:ai_rewrite"),
+                InlineKeyboardButton(_p(rm == "manual", "4. Tự nhập / Giọng riêng"), callback_data="vid:set_rm:manual"),
+            ],
+            [
+                InlineKeyboardButton(_p(rm == "color_only", "5. Chỉ đổi màu"), callback_data="vid:set_rm:color_only"),
+                InlineKeyboardButton(_p(rm == "ask", "Hỏi mỗi video"), callback_data="vid:set_rm:ask"),
+            ],
+            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
+
+    if submenu == "col":
+        text = "🎨 CHỌN TÔNG MÀU LỚP PHỦ:"
+        keyboard = [
+            [
+                InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ"), callback_data="vid:set_col:dark_matte"),
+                InlineKeyboardButton(_p(col == "natural_warm", "Tự nhiên"), callback_data="vid:set_col:natural_warm"),
+            ],
+            [
+                InlineKeyboardButton(_p(col == "warm_gold", "Vàng ấm"), callback_data="vid:set_col:warm_gold"),
+                InlineKeyboardButton(_p(col == "cool_shift", "Xanh mát"), callback_data="vid:set_col:cool_shift"),
+            ],
+            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
+
+    if submenu == "ov":
+        text = "🖼 CHỌN CHẾ ĐỘ THẺ PHỦ (OVERLAY):"
+        keyboard = [
+            [
+                InlineKeyboardButton(_p(ov == "hook_3s", "Phủ 3.2s"), callback_data="vid:set_ov:hook_3s"),
+                InlineKeyboardButton(_p(ov == "full", "Phủ hết"), callback_data="vid:set_ov:full"),
+                InlineKeyboardButton(_p(ov == "off", "Không phủ"), callback_data="vid:set_ov:off"),
+            ],
+            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
+
+    if submenu == "flip":
+        text = "🔄 CHỌN LẬT GÓC / CẮT CẢNH (KHÔNG ĐỔI NỘI DUNG):"
+        keyboard = [
+            [
+                InlineKeyboardButton(_p(flip == "off", "Giữ góc"), callback_data="vid:set_flip:off"),
+                InlineKeyboardButton(_p(flip == "hflip", "Lật ngang"), callback_data="vid:set_flip:hflip"),
+            ],
+            [InlineKeyboardButton(_p(flip == "split_flip", "Lật 4s luân phiên"), callback_data="vid:set_flip:split_flip")],
+            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
+
+    if submenu == "trans":
+        text = "✨ CHỌN HIỆU ỨNG CHUYỂN CẢNH TẠI MỐC 3S:"
+        keyboard = [
+            [
+                InlineKeyboardButton(_p(trans == "smoothleft", "Trượt 3s"), callback_data="vid:set_trans:smoothleft"),
+                InlineKeyboardButton(_p(trans == "fade", "Mờ dần"), callback_data="vid:set_trans:fade"),
+            ],
+            [
+                InlineKeyboardButton(_p(trans == "zoomin", "Phóng nhẹ"), callback_data="vid:set_trans:zoomin"),
+                InlineKeyboardButton(_p(trans == "none", "Cắt thẳng"), callback_data="vid:set_trans:none"),
+            ],
+            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
+
+    text = (
+        "⚙️ CÀI ĐẶT MẶC ĐỊNH (/menu)\n\n"
+        f"• Kiểu chạy: {rm_names.get(rm, rm)}\n"
+        f"• Màu sắc: {col_names.get(col, col)} | Phủ: {ov_names.get(ov, ov)}\n"
+        f"• Lật góc: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}\n\n"
+        "Bấm vào từng nhóm bên dưới để đổi:"
+    )
+    keyboard = [
+        [InlineKeyboardButton(f"🎯 Kiểu chạy: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
+        [
+            InlineKeyboardButton(f"🎨 Màu: {col_names.get(col, col)}", callback_data="vid:sub:col"),
+            InlineKeyboardButton(f"🖼 Phủ: {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
+        ],
+        [
+            InlineKeyboardButton(f"🔄 Lật: {flip_names.get(flip, flip)}", callback_data="vid:sub:flip"),
+            InlineKeyboardButton(f"✨ Chuyển: {trans_names.get(trans, trans)}", callback_data="vid:sub:trans"),
+        ],
+        [
+            InlineKeyboardButton("Reset mặc định", callback_data="act:reset"),
+            InlineKeyboardButton("✅ Xong", callback_data="vid:back"),
+        ],
+    ]
+    return text, InlineKeyboardMarkup(keyboard)
+def _active_preset_key(prefs: dict[str, str]) -> str:
+    wf = prefs["workflow"]
+    cm = prefs["commentary_mode"]
+    ov = prefs["overlay_mode"]
+    if ov == "off" and cm == "hook":
+        return "color_only"
+    if cm == "voice":
+        return "my_voice"
+    if cm == "review5":
+        return "ai_review"
+    if wf == "auto" and cm == "hook" and ov == "hook_3s":
+        return "hook_auto"
+    return "custom"
+
+
+def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
+    active = _active_preset_key(prefs)
+    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
+    col_label = {
+        "natural_warm": "Tự nhiên",
+        "dark_matte": "Đen mờ",
+        "warm_gold": "Vàng ấm",
+        "cool_shift": "Xanh mát",
+    }.get(prefs["color_preset"], prefs["color_preset"])
+    mute_label = "Tắt" if prefs.get("mute_orig") else "Bật"
+    wf_label = "Thủ công" if prefs["workflow"] == "manual" else "Auto AI"
+
+    cur_desc = {
+        "hook_auto": "Hook 3.2s Tự động (Thẻ Mẫu 1 + Giọng AI 3s)",
+        "ai_review": "AI Review suốt clip (Viết lời bình + Duyệt trước)",
+        "my_voice": "Ghép giọng riêng (Gửi video + Gửi file âm thanh)",
+        "color_only": "Chỉ đổi màu reup (Không thẻ, không AI)",
+        "custom": f"Tùy chỉnh ({wf_label} | {ov_label})",
+    }[active]
+
+    text = (
+        "CHỌN NHANH CHẾ ĐỘ LÀM VIDEO\n\n"
+        f"• Đang bật: {cur_desc}\n"
+        f"• Màu: {col_label} | Phủ: {ov_label} | Tiếng gốc: {mute_label}\n\n"
+        "Bấm 1 trong 4 kiểu bên dưới rồi gửi video vào đây:"
+    )
+
+    def _p(key: str, label: str) -> str:
+        return f"[Đang chọn] {label}" if active == key else label
+
+    keyboard = [
+        [InlineKeyboardButton(_p("hook_auto", "1. Hook 3s (Auto)"), callback_data="pre:hook_auto")],
+        [InlineKeyboardButton(_p("ai_review", "2. AI Review suốt clip"), callback_data="pre:ai_review")],
+        [InlineKeyboardButton(_p("my_voice", "3. Ghép giọng của tôi"), callback_data="pre:my_voice")],
+        [InlineKeyboardButton(_p("color_only", "4. Chỉ đổi màu (Không phủ)"), callback_data="pre:color_only")],
+        [
+            InlineKeyboardButton("Tùy chỉnh chi tiết", callback_data="act:adv"),
+            InlineKeyboardButton("Hướng dẫn", callback_data="act:help"),
+        ],
+    ]
+    return text, InlineKeyboardMarkup(keyboard)
+
+
+def _build_advanced_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
+    wf_label = "Thủ công" if prefs["workflow"] == "manual" else "Auto AI"
+    cm_label = {
+        "hook": "Chỉ 3s",
+        "full": "Bình hài",
+        "review5": "Review 5 nhịp",
+        "voice": "Gửi giọng",
+    }.get(prefs["commentary_mode"], prefs["commentary_mode"])
+    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
+    col_label = {
+        "natural_warm": "Tự nhiên",
+        "dark_matte": "Đen mờ",
+        "warm_gold": "Vàng ấm",
+        "cool_shift": "Xanh mát",
+    }.get(prefs["color_preset"], "")
+    mute_label = "Tắt" if prefs.get("mute_orig") else "Bật"
+
+    text = (
+        "TÙY CHỈNH CHI TIẾT\n\n"
+        f"• Luồng: {wf_label} | Thoại: {cm_label}\n"
+        f"• Phủ: {ov_label} | Màu: {col_label} | Tiếng gốc: {mute_label}\n\n"
+        "Bấm từng mục để xoay vòng tùy chọn:"
     )
     keyboard = [
         [
@@ -111,8 +336,11 @@ def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
             InlineKeyboardButton(f"Màu: {col_label}", callback_data="cyc:col"),
         ],
         [
-            InlineKeyboardButton("Hướng dẫn nhanh", callback_data="act:help"),
-            InlineKeyboardButton("Reset mặc định", callback_data="act:reset"),
+            InlineKeyboardButton(f"Tiếng gốc: {mute_label}", callback_data="cyc:mute"),
+            InlineKeyboardButton("Reset", callback_data="act:reset"),
+        ],
+        [
+            InlineKeyboardButton("<< Quay lại Menu chính", callback_data="act:back_main"),
         ],
     ]
     return text, InlineKeyboardMarkup(keyboard)
@@ -152,8 +380,20 @@ def _parse_caption_or_hook(caption: str, pending_hook: str) -> tuple[str, str, f
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
+    await update.message.reply_text(
+        "Cách dùng cực đơn giản:\n"
+        "1) Bấm /menu chọn sẵn kiểu chạy + màu + lớp phủ + tiếng gốc (chỉ cần chọn 1 lần).\n"
+        "2) Gửi thẳng video vào đây — bot tự chạy luôn theo cấu hình đó, không hỏi lại!\n\n"
+        "Mẹo: Gửi video kèm caption `{từ nhấn}` hoặc `10.8 | Tiêu đề {...}` để đặt tiêu đề nhanh.",
+        reply_markup=ReplyKeyboardRemove(),
+    )
+
+
+async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _is_authorized(update.effective_user.id if update.effective_user else None):
+        return
     prefs = _get_prefs(update.effective_user.id)
-    text, markup = _build_main_menu(prefs)
+    text, markup = _build_video_settings_card(prefs)
     await update.message.reply_text(text, reply_markup=markup)
 
 
@@ -229,11 +469,15 @@ def _render_from_plan_sync(src_path: Path, plan: dict, prefs: dict[str, str]) ->
         "--template", prefs["template"],
         "--color-preset", prefs["color_preset"],
         "--overlay-mode", prefs["overlay_mode"],
+        "--flip-mode", prefs.get("flip_mode", "off"),
+        "--transition", prefs.get("transition", "smoothleft"),
     ]
     if plan.get("commentary"):
         cmd.extend(["--commentary", plan["commentary"]])
     if plan.get("commentary_audio"):
         cmd.extend(["--commentary-audio", plan["commentary_audio"]])
+    if prefs.get("mute_orig"):
+        cmd.append("--mute-original")
 
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
@@ -332,7 +576,10 @@ async def _send_review_prompt(reply_target, user_id: int, src_path: Path, plan: 
         ],
         [InlineKeyboardButton("❌ Hủy", callback_data="rev:cancel")],
     ])
-    style_label = "Review 5 nhịp tự nhiên" if _get_prefs(user_id).get("commentary_mode") == "review5" else "Bình luận hài hước"
+    style_label = {
+        "review5": "Review 5 nhịp tự nhiên",
+        "rewrite": "Viết lại nhẹ theo thoại gốc",
+    }.get(_get_prefs(user_id).get("commentary_mode", ""), "Bình luận tự nhiên")
     await reply_target.reply_text(
         f"🎙️ BẢN NHÁP LỜI BÌNH ({style_label})\n\n"
         f"• Hook: {plan['hook_start']}s\n"
@@ -357,28 +604,157 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     prefs = _get_prefs(user.id)
 
     try:
-        if data == "cyc:wf":
-            prefs["workflow"] = "manual" if prefs["workflow"] == "auto" else "auto"
+        if data.startswith("pre:"):
+            key = data.split(":", 1)[1]
+            if key == "hook_auto":
+                prefs.update({"workflow": "auto", "commentary_mode": "hook", "overlay_mode": "hook_3s"})
+            elif key == "ai_review":
+                prefs.update({"workflow": "auto", "commentary_mode": "review5", "overlay_mode": "hook_3s"})
+            elif key == "my_voice":
+                prefs.update({"workflow": "auto", "commentary_mode": "voice", "overlay_mode": "hook_3s"})
+            elif key == "color_only":
+                prefs.update({"workflow": "auto", "commentary_mode": "hook", "overlay_mode": "off"})
             text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "act:adv":
+            text, markup = _build_advanced_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "act:back_main":
+            text, markup = _build_main_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data == "cyc:wf":
+            prefs["workflow"] = "manual" if prefs["workflow"] == "auto" else "auto"
+            text, markup = _build_advanced_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "cyc:cm":
             order = ["hook", "full", "review5", "voice"]
             cur = prefs["commentary_mode"]
             prefs["commentary_mode"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "hook"
-            text, markup = _build_main_menu(prefs)
+            text, markup = _build_advanced_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "cyc:ov":
             order = ["hook_3s", "full", "off"]
             cur = prefs["overlay_mode"]
             prefs["overlay_mode"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "hook_3s"
-            text, markup = _build_main_menu(prefs)
+            text, markup = _build_advanced_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "cyc:col":
             order = ["natural_warm", "dark_matte", "warm_gold", "cool_shift"]
             cur = prefs["color_preset"]
             prefs["color_preset"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "natural_warm"
-            text, markup = _build_main_menu(prefs)
+            text, markup = _build_advanced_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
+        elif data == "cyc:mute":
+            prefs["mute_orig"] = not prefs.get("mute_orig", False)
+            text, markup = _build_advanced_menu(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
+        elif data.startswith("vid:"):
+            action = data.split(":", 1)[1]
+            sess = MANUAL_SESSIONS.get(user.id)
+            if action == "settings":
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("sub:"):
+                sub = action.split(":", 1)[1]
+                t, m = _build_video_settings_card(prefs, submenu=sub)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "back":
+                if sess:
+                    t, m = _build_video_card_text(prefs)
+                    await query.edit_message_text(t, reply_markup=m)
+                else:
+                    await query.edit_message_text("Đã lưu cài đặt mặc định! Giờ bạn chỉ cần gửi video vào đây.")
+                return
+            if action.startswith("set_rm:"):
+                prefs["run_mode"] = action.split(":", 1)[1]
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("set_col:"):
+                prefs["color_preset"] = action.split(":", 1)[1]
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("set_ov:"):
+                prefs["overlay_mode"] = action.split(":", 1)[1]
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("set_flip:"):
+                prefs["flip_mode"] = action.split(":", 1)[1]
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("set_trans:"):
+                prefs["transition"] = action.split(":", 1)[1]
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("set_mute:"):
+                prefs["mute_orig"] = action.split(":", 1)[1] == "1"
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+
+            if not sess:
+                await query.edit_message_text("Video chờ đã hết hạn, bạn gửi lại video nhé.")
+                return
+
+            src_path = Path(sess["video_path"])
+            if action == "hook_auto":
+                MANUAL_SESSIONS.pop(user.id, None)
+                if prefs["overlay_mode"] == "off":
+                    prefs["overlay_mode"] = "hook_3s"
+                await query.edit_message_text("Đang phân tích & dựng Hook 3s tự động...")
+                plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), "", False)
+                await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True)
+            elif action == "ai_review":
+                MANUAL_SESSIONS.pop(user.id, None)
+                if prefs["overlay_mode"] == "off":
+                    prefs["overlay_mode"] = "hook_3s"
+                prefs["commentary_mode"] = "review5"
+                await query.edit_message_text("AI đang xem video & viết kịch bản Review 5 nhịp để bạn duyệt...")
+                plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), "", True, "review5")
+                await _send_review_prompt(query.message, user.id, src_path, plan)
+            elif action == "ai_rewrite":
+                MANUAL_SESSIONS.pop(user.id, None)
+                if prefs["overlay_mode"] == "off":
+                    prefs["overlay_mode"] = "hook_3s"
+                prefs["commentary_mode"] = "rewrite"
+                await query.edit_message_text("AI đang nghe thoại gốc & viết lại nhẹ giữ nguyên cấu trúc để bạn duyệt...")
+                plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), "", True, "rewrite")
+                await _send_review_prompt(query.message, user.id, src_path, plan)
+            elif action == "color_only":
+                MANUAL_SESSIONS.pop(user.id, None)
+                old_ov = prefs["overlay_mode"]
+                prefs["overlay_mode"] = "off"
+                await query.edit_message_text("Đang xử lý đổi màu reup (không phủ)...")
+                plan = {
+                    "hook_start": 0.0,
+                    "main_start": 0.0,
+                    "main_end": 0.0,
+                    "hook_text": "(Chỉ đổi màu reup - không phủ)",
+                    "voice_text": "",
+                    "commentary": "",
+                    "title_slug": "reup_color_only",
+                }
+                await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True)
+                prefs["overlay_mode"] = old_ov
+            elif action == "manual":
+                sess["step"] = "wait_title"
+                markup = InlineKeyboardMarkup([
+                    [
+                        InlineKeyboardButton("Để AI tự viết tiêu đề", callback_data="man:ai_title"),
+                        InlineKeyboardButton("Hủy", callback_data="man:cancel"),
+                    ]
+                ])
+                await query.edit_message_text(
+                    "Bước 1: Nhắn tiêu đề Hook (đặt cụm nhấn màu xanh trong {...}, vd: Bé gái {ném búa} xuống ao).\n\n"
+                    "Hoặc gõ nhanh: `10.8 | Tiêu đề {...}`",
+                    reply_markup=markup,
+                )
         elif data.startswith("wf:"):
             prefs["workflow"] = data.split(":", 1)[1]
             text, markup = _build_main_menu(prefs)
@@ -401,10 +777,9 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         elif data == "act:help":
             await query.message.reply_text(
                 "Hướng dẫn nhanh @Reuo1bot:\n"
-                "1) Tự động AI: gửi video là bot tự xem, chọn cao trào, dựng & trả link Drive.\n"
-                "2) Thủ công: chuyển Luồng -> Thủ công rồi gửi video, bot sẽ hỏi từng bước (Tiêu đề, Giây, Lời bình).\n"
-                "3) Gửi kèm caption: gõ `Tiêu đề {nhấn màu}` hoặc `10.8 | Tiêu đề {nhấn màu}` ngay lúc gửi video.\n"
-                "4) Gửi giọng riêng: chuyển Thoại -> Gửi giọng, gửi video rồi gửi file âm thanh (.mp3/.m4a/.ogg)."
+                "1) Bấm /menu chọn sẵn kiểu chạy (Hook 3s / AI Review / Viết lại thoại / Tự nhập / Chỉ đổi màu), sau đó cứ gửi video là tự chạy luôn.\n"
+                "2) Nếu muốn mỗi video chọn lại từ đầu, chọn nút `Hỏi mỗi video` trong /menu.\n"
+                "3) Gửi video kèm caption `Tiêu đề {nhấn màu}` hoặc `10.8 | Tiêu đề {nhấn màu}` để đặt tiêu đề nhanh."
             )
         elif data == "act:reset":
             _clear_manual_session(user.id)
@@ -526,6 +901,8 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
     txt = (update.message.text or "").strip()
     if not txt:
         return
+
+    prefs = _get_prefs(user.id)
 
     # 1. Editing commentary in review mode
     rev = REVIEW_SESSIONS.get(user.id)
@@ -716,37 +1093,92 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     hint, custom_hook, manual_start = _parse_caption_or_hook(msg.caption or "", prefs.get("pending_hook", ""))
     prefs["pending_hook"] = ""
 
-    # 1. Manual workflow (when overlay != off and not already overridden by caption)
-    if prefs["workflow"] == "manual" and prefs["overlay_mode"] != "off" and not custom_hook and manual_start is None:
-        _clear_manual_session(user.id)
-        dl_msg = await msg.reply_text("📥 Đang tải video để vào chế độ thủ công...")
-        src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
-        try:
-            tg_file = await media.get_file()
-            await tg_file.download_to_drive(custom_path=str(src_path))
-        except BadRequest as exc:
-            await dl_msg.edit_text(f"Không tải được video: {exc}")
-            return
+    # Run directly if user already configured a default run_mode in /menu (no nagging!)
+    run_mode = prefs.get("run_mode", "ask")
+    if not custom_hook and manual_start is None:
+        if run_mode == "ask":
+            _clear_manual_session(user.id)
+            dl_msg = await msg.reply_text("📥 Đang nhận video...")
+            src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+            try:
+                tg_file = await media.get_file()
+                await tg_file.download_to_drive(custom_path=str(src_path))
+            except BadRequest as exc:
+                await dl_msg.edit_text(f"Không tải được video: {exc}")
+                return
 
-        MANUAL_SESSIONS[user.id] = {
-            "video_path": str(src_path),
-            "step": "wait_title",
-            "custom_hook": "",
-            "manual_start": None,
-        }
-        markup = InlineKeyboardMarkup([
-            [
-                InlineKeyboardButton("✨ Để AI tự viết tiêu đề", callback_data="man:ai_title"),
-                InlineKeyboardButton("❌ Hủy", callback_data="man:cancel"),
-            ]
-        ])
-        await dl_msg.edit_text(
-            "✍️ Chế độ Thủ công — Bước 1: Nhập tiêu đề Hook\n"
-            "Hãy nhắn tiêu đề bạn muốn hiện trên thẻ (đặt cụm nhấn màu xanh trong {...}, vd: Bé gái {ném búa} xuống ao).\n\n"
-            "Mẹo: Gõ nhanh 10.8 | Tiêu đề {...} để nhập cả giây + tiêu đề trong 1 tin nhắn!",
-            reply_markup=markup,
-        )
-        return
+            MANUAL_SESSIONS[user.id] = {
+                "video_path": str(src_path),
+                "step": "wait_choice",
+                "custom_hook": "",
+                "manual_start": None,
+                "hint": hint,
+            }
+            text, markup = _build_video_card_text(prefs)
+            await dl_msg.edit_text(text, reply_markup=markup)
+            return
+        if run_mode == "manual":
+            _clear_manual_session(user.id)
+            dl_msg = await msg.reply_text("📥 Đang tải video để nhập tiêu đề / giọng riêng...")
+            src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+            try:
+                tg_file = await media.get_file()
+                await tg_file.download_to_drive(custom_path=str(src_path))
+            except BadRequest as exc:
+                await dl_msg.edit_text(f"Không tải được video: {exc}")
+                return
+            MANUAL_SESSIONS[user.id] = {
+                "video_path": str(src_path),
+                "step": "wait_title",
+                "custom_hook": "",
+                "manual_start": None,
+                "hint": hint,
+            }
+            markup = InlineKeyboardMarkup([[
+                InlineKeyboardButton("Để AI tự viết tiêu đề", callback_data="man:ai_title"),
+                InlineKeyboardButton("Hủy", callback_data="man:cancel"),
+            ]])
+            await dl_msg.edit_text(
+                "Bước 1: Nhắn tiêu đề Hook (đặt cụm nhấn màu xanh trong {...}, vd: Bé gái {ném búa} xuống ao).\n\n"
+                "Hoặc gõ nhanh: 10.8 | Tiêu đề {...}",
+                reply_markup=markup,
+            )
+            return
+        if run_mode in {"ai_review", "ai_rewrite"}:
+            c_style = "rewrite" if run_mode == "ai_rewrite" else "review5"
+            prefs["commentary_mode"] = c_style
+            dl_msg = await msg.reply_text("🤖 Đang tải video & viết kịch bản để bạn duyệt...")
+            src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+            try:
+                tg_file = await media.get_file()
+                await tg_file.download_to_drive(custom_path=str(src_path))
+                plan = await asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style)
+                await dl_msg.delete()
+                await _send_review_prompt(msg, user.id, src_path, plan)
+            except Exception as exc:
+                src_path.unlink(missing_ok=True)
+                await dl_msg.edit_text(f"❌ Lỗi phân tích: {exc}")
+            return
+        if run_mode == "color_only":
+            with tempfile.TemporaryDirectory() as tmp:
+                src_path = Path(tmp) / "input.mp4"
+                try:
+                    tg_file = await media.get_file()
+                    await tg_file.download_to_drive(custom_path=str(src_path))
+                except BadRequest as exc:
+                    await msg.reply_text(f"Không tải được video: {exc}")
+                    return
+                old_ov = prefs["overlay_mode"]
+                prefs["overlay_mode"] = "off"
+                plan = {
+                    "hook_start": 0.0, "main_start": 0.0, "main_end": 0.0,
+                    "hook_text": "(Chỉ đổi màu reup - không phủ)", "voice_text": "", "commentary": "",
+                    "title_slug": "reup_color_only",
+                }
+                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False)
+                prefs["overlay_mode"] = old_ov
+            return
+        # run_mode == "hook_auto" falls through to Standard Auto mode below!
 
     # 2. Custom Voice/Audio mode (even in Auto workflow) -> stage video and ask for Voice Note / Audio
     if prefs["commentary_mode"] == "voice":
@@ -846,7 +1278,7 @@ def main() -> None:
         .build()
     )
     app.add_handler(CommandHandler("start", cmd_start))
-    app.add_handler(CommandHandler("menu", cmd_start))
+    app.add_handler(CommandHandler("menu", cmd_menu))
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("myid", cmd_myid))
     app.add_handler(CommandHandler("mode", cmd_mode))
