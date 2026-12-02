@@ -95,12 +95,29 @@ ffmpeg -y -i input_videos/<video>.mp4 -vf "fps=1,scale=360:-1,tile=4x4" -frames:
 Sau đó đọc `temp_contact.jpg` để chọn `--hook-start` (ví dụ `10.5` hoặc `14.0`, tránh `0.0`) và viết `--hook-text` đúng ngữ cảnh cao trào.
 
 ### Bước 1: Chạy Pipeline Chuẩn 1 Lệnh (`auto_hook_editor.py`)
+
+**1) Dạng Giải trí / Tin tức (Hook 3.2s đầu):**
 ```bash
 python auto_hook_editor.py \
   --hook-start <giây_cao_trào> \
+  --cut-points "5.5,10.2,15.0" \
   --hook-text "Câu mở đầu {cụm từ nhấn mạnh} phần nội dung còn lại"
 ```
-*(Script tự động tạo lớp phủ Mẫu 1 Màu Xanh, gọi CapCut TTS `the_anh_28`, render FFmpeg 1 bước với `warm_gold` + lách Content ID, xuất `thumbnail.jpg` tại `1.8s` và xóa file nguồn.)*
+
+**2) Dạng Bán hàng / Review Thương mại (Phủ full, Đen mờ, Tắt tiếng gốc, Remix `1.18x–1.30x` + Thoại 25–35s có CTA):**
+```bash
+python auto_hook_editor.py \
+  --hook-start <giây_cao_trào> \
+  --cut-points "5.5,10.2,15.0" \
+  --overlay-mode full \
+  --color-preset dark_matte \
+  --transition zoomin \
+  --mute-original \
+  --remix \
+  --hook-text "Câu mở đầu {cụm từ nhấn mạnh} phần nội dung" \
+  --commentary "<Lời bình tự nhiên 100-145 từ (~25-35s), bám sát hình ảnh, kết thúc bằng CTA bấm giỏ hàng góc trái>"
+```
+*(Script tự động tạo lớp phủ Mẫu 1 Màu Xanh, gọi CapCut TTS `the_anh_28`, chuyển cảnh `zoomin`, render FFmpeg 1 bước lách Content ID, xuất `thumbnail.jpg` tại `1.8s` và xóa file nguồn.)*
 
 *(Hoặc nếu cần dựng riêng từng bước thủ công:)*
 ```bash
