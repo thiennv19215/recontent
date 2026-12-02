@@ -263,19 +263,33 @@ def analyze_video(
             commentary_mode=commentary_mode, commentary_style=commentary_style,
             is_contact_sheet=False,
         )
-        resp = _post_with_retry(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}",
-            payload={
-                "contents": [{
-                    "role": "user",
-                    "parts": [
-                        {"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}},
-                        {"text": prompt},
-                    ],
-                }],
-                "generationConfig": {"temperature": 0.75},
-            },
-        )
+        payload = {
+            "contents": [{
+                "role": "user",
+                "parts": [
+                    {"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}},
+                    {"text": prompt},
+                ],
+            }],
+            "generationConfig": {"temperature": 0.75},
+        }
+        try:
+            resp = _post_with_retry(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}",
+                payload=payload,
+            )
+        except requests.HTTPError as exc:
+            status_code = exc.response.status_code if exc.response is not None else 0
+            fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite").strip()
+            if status_code in {429, 503} and fallback_model and fallback_model != model:
+                print(f"[FALLBACK] {model} lỗi HTTP {status_code}, chuyển sang {fallback_model}...", flush=True)
+                resp = _post_with_retry(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{fallback_model}:generateContent?key={gemini_key}",
+                    payload=payload,
+                    max_retries=1,
+                )
+            else:
+                raise
         text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
     else:
         with tempfile.TemporaryDirectory() as tmp:

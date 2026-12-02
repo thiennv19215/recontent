@@ -389,168 +389,179 @@ def render_hook_video(
         cmd.extend(["-i", str(commentary_mp3)])
         comm_idx = next_idx
         next_idx += 1
-    extra_src_idx = None
-    if remix_needed or valid_cuts:
-        cmd.extend(["-i", str(src_video)])
-        extra_src_idx = next_idx
-        next_idx += 1
+    with tempfile.TemporaryDirectory() as seg_tmp_dir:
+        seg_tmp_path = Path(seg_tmp_dir)
+        seg_input_indices: list[int] = []
+        segs: list[tuple[float, float, float, bool]] = []
 
-    def _build_main_vm_filters(base_grade: str, shifted: bool) -> list[str]:
-        if not remix_needed and not valid_cuts:
-            return [
-                f"[1:v]{base_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];"
-            ]
-
-        def _seg_grade(do_flip: bool) -> str:
-            flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
-            if shifted:
+        if remix_needed or valid_cuts:
+            def _seg_grade(do_flip: bool, shifted: bool) -> str:
+                flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
+                if shifted:
+                    return (
+                        "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
+                        f"crop=1080:1360:x='20+18*sin(t*1.1)':y='220+15*cos(t*0.9)',pad=1080:1920:0:0,{flip_part}"
+                        f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+                    )
                 return (
-                    "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
-                    f"crop=1080:1360:x='20+18*sin(t*1.1)':y='220+15*cos(t*0.9)',pad=1080:1920:0:0,{flip_part}"
+                    "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
+                    f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_part}"
                     f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
                 )
-            return (
-                "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
-                f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_part}"
-                f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
-            )
 
-        # Build list of (src_start, src_len, tempo, do_flip)
-        segs: list[tuple[float, float, float, bool]] = []
-        bounds = [main_start] + valid_cuts + [effective_end]
-        for idx_b in range(len(bounds) - 1):
-            s0, s1 = bounds[idx_b], bounds[idx_b + 1]
-            if s1 - s0 >= 0.6:
-                segs.append((s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (idx_b % 2 == 1)))
+            bounds = [main_start] + valid_cuts + [effective_end]
+            for idx_b in range(len(bounds) - 1):
+                s0, s1 = bounds[idx_b], bounds[idx_b + 1]
+                if s1 - s0 >= 0.6:
+                    segs.append((s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (idx_b % 2 == 1)))
 
-        if not segs:
-            segs.append((main_start, main_src_dur, v_tempo, False))
+            if not segs:
+                segs.append((main_start, main_src_dur, v_tempo, False))
 
-        # Estimate covered duration after xfade overlaps
-        covered = sum(s_len / s_tp for _, s_len, s_tp, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
+            covered = sum(s_len / s_tp for _, s_len, s_tp, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
+            if remix_needed:
+                hl_start = hook_start if (src_dur - hook_start) >= 2.5 else max(0.0, src_dur * 0.30)
+                hl_src_len = min(src_dur - hl_start, 6.0)
+                k = 1
+                while covered < main_out_dur - 0.15 and len(segs) < 8:
+                    if k % 2 == 1:
+                        s_start, s_len, s_tempo, do_flip = hl_start, hl_src_len, 1.30, True
+                    else:
+                        s_start, s_len, s_tempo, do_flip = main_start, main_src_dur, 1.22, False
+                    segs.append((s_start, s_len, s_tempo, do_flip))
+                    overlap = sub_trans_dur if transition != "none" else 0.0
+                    covered += (s_len / s_tempo) - overlap
+                    k += 1
 
-        if remix_needed:
-            hl_start = hook_start if (src_dur - hook_start) >= 2.5 else max(0.0, src_dur * 0.30)
-            hl_src_len = min(src_dur - hl_start, 6.0)
-            k = 1
-            while covered < main_out_dur - 0.15 and len(segs) < 10:
-                if k % 2 == 1:
-                    s_start, s_len, s_tempo, do_flip = hl_start, hl_src_len, 1.30, True
+            is_shifted_main = (overlay_mode == "full")
+            for idx_s, (s_start, s_len, s_tempo, do_flip) in enumerate(segs):
+                seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
+                grade = _seg_grade(do_flip, is_shifted_main)
+                seg_cmd = [
+                    "ffmpeg", "-y", "-threads", "2",
+                    "-ss", f"{s_start:.3f}", "-t", f"{s_len:.3f}", "-i", str(src_video),
+                    "-vf", f"{grade},setpts=PTS/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p",
+                    "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+                    str(seg_file),
+                ]
+                ok_seg, _ = run_cmd(seg_cmd)
+                if not ok_seg or not seg_file.exists():
+                    raise RuntimeError(f"Lỗi tạo phân đoạn {idx_s}")
+                cmd.extend(["-i", str(seg_file)])
+                seg_input_indices.append(next_idx)
+                next_idx += 1
+
+        def _build_main_vm_filters(base_grade: str) -> list[str]:
+            if not seg_input_indices:
+                return [
+                    f"[1:v]{base_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];"
+                ]
+
+            vm_filters: list[str] = []
+            for idx_s, in_idx in enumerate(seg_input_indices):
+                vm_filters.append(f"[{in_idx}:v]fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
+
+            sub_transitions = ("zoomin", "fade", "smoothleft")
+            cur_tag = "[vm0]"
+            cum_dur = segs[0][1] / segs[0][2]
+            for idx_s in range(1, len(segs)):
+                seg_dur = segs[idx_s][1] / segs[idx_s][2]
+                if transition != "none" and cum_dur > 0.6 and seg_dur > 0.6:
+                    st_name = sub_transitions[(idx_s - 1) % 3]
+                    offset = cum_dur - sub_trans_dur
+                    vm_filters.append(
+                        f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={sub_trans_dur:.2f}:offset={offset:.3f}[vmx{idx_s}];"
+                    )
+                    cur_tag = f"[vmx{idx_s}]"
+                    cum_dur = offset + seg_dur
                 else:
-                    s_start, s_len, s_tempo, do_flip = main_start, main_src_dur, 1.22, False
-                segs.append((s_start, s_len, s_tempo, do_flip))
-                overlap = sub_trans_dur if transition != "none" else 0.0
-                covered += (s_len / s_tempo) - overlap
-                k += 1
+                    vm_filters.append(f"{cur_tag}[vm{idx_s}]concat=n=2:v=1:a=0[vmx{idx_s}];")
+                    cur_tag = f"[vmx{idx_s}]"
+                    cum_dur += seg_dur
 
-        vm_filters: list[str] = []
-        for idx_s, (s_start, s_len, s_tempo, do_flip) in enumerate(segs):
-            grade = _seg_grade(do_flip)
             vm_filters.append(
-                f"[{extra_src_idx}:v]trim=start={s_start:.3f}:duration={s_len:.3f},setpts=PTS-STARTPTS,"
-                f"{grade},setpts=PTS/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];"
+                f"{cur_tag}trim=0:{main_out_dur:.3f},setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm];"
             )
+            return vm_filters
 
-        sub_transitions = ("zoomin", "fade", "smoothleft")
-        cur_tag = "[vm0]"
-        cum_dur = segs[0][1] / segs[0][2]
-        for idx_s in range(1, len(segs)):
-            seg_dur = segs[idx_s][1] / segs[idx_s][2]
-            if transition != "none" and cum_dur > 0.6 and seg_dur > 0.6:
-                st_name = sub_transitions[(idx_s - 1) % 3]
-                offset = cum_dur - sub_trans_dur
-                vm_filters.append(
-                    f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={sub_trans_dur:.2f}:offset={offset:.3f}[vmx{idx_s}];"
-                )
-                cur_tag = f"[vmx{idx_s}]"
-                cum_dur = offset + seg_dur
+        if overlay_mode == "full":
+            filters = [
+                f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+            ] + _build_main_vm_filters(visual_grade_shifted_main)
+            if use_xfade:
+                filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[v_concat];")
             else:
-                vm_filters.append(f"{cur_tag}[vm{idx_s}]concat=n=2:v=1:a=0[vmx{idx_s}];")
-                cur_tag = f"[vmx{idx_s}]"
-                cum_dur += seg_dur
-
-        vm_filters.append(
-            f"{cur_tag}trim=0:{main_out_dur:.3f},setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm];"
-        )
-        return vm_filters
-
-    if overlay_mode == "full":
-        filters = [
-            f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
-        ] + _build_main_vm_filters(visual_grade_shifted_main, shifted=True)
-        if use_xfade:
-            filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[v_concat];")
+                filters.append("[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];")
+            filters.extend([
+                "[3:v]format=rgba[ov_full];",
+                "[v_concat][ov_full]overlay=0:0:shortest=1[vout];",
+            ])
         else:
-            filters.append("[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];")
-        filters.extend([
-            "[3:v]format=rgba[ov_full];",
-            "[v_concat][ov_full]overlay=0:0:shortest=1[vout];",
-        ])
-    else:
-        filters = [
-            f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p[vh_raw];",
-            f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
-            "[vh_raw][ov_fade]overlay=0:0:shortest=1,format=yuv420p,settb=AVTB[vh];",
-        ] + _build_main_vm_filters(visual_grade_full, shifted=False)
-        if use_xfade:
-            filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[vout];")
+            filters = [
+                f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p[vh_raw];",
+                f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
+                "[vh_raw][ov_fade]overlay=0:0:shortest=1,format=yuv420p,settb=AVTB[vh];",
+            ] + _build_main_vm_filters(visual_grade_full)
+            if use_xfade:
+                filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[vout];")
+            else:
+                filters.append("[vh][vm]concat=n=2:v=1:a=0[vout];")
+
+        orig_main_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
+        if info["has_audio"]:
+            rb_tempo = max(0.5, min(2.0, v_tempo))
+            ah_trim = f",atrim=0:{trans_offset:.3f}" if use_xfade else ""
+            am_pad = f",apad,atrim=0:{main_out_dur:.3f}" if remix_needed else ""
+            filters.extend([
+                f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0{ah_trim}[ah];",
+                f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_main_vol:.2f}{am_pad}[am];",
+                "[ah][am]concat=n=2:v=0:a=1[aorig];",
+            ])
         else:
-            filters.append("[vh][vm]concat=n=2:v=1:a=0[vout];")
+            filters.append(f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{total_out_dur:.3f}[aorig];")
 
-    orig_main_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
-    if info["has_audio"]:
-        rb_tempo = max(0.5, min(2.0, v_tempo))
-        ah_trim = f",atrim=0:{trans_offset:.3f}" if use_xfade else ""
-        am_pad = f",apad,atrim=0:{main_out_dur:.3f}" if remix_needed else ""
-        filters.extend([
-            f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0{ah_trim}[ah];",
-            f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_main_vol:.2f}{am_pad}[am];",
-            "[ah][am]concat=n=2:v=0:a=1[aorig];",
+        voice_tempo_filter = f"atempo={voice_tempo:.3f}," if voice_tempo > 1.01 else ""
+        filters.append(
+            f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=2.4,apad[avoice];"
+        )
+
+        mix_tags = ["[aorig]", "[avoice]"]
+        if lofi_idx is not None:
+            lofi_fade_st = max(0.0, actual_hook_dur - 0.4)
+            lofi_vol = 0.10 if comm_idx is not None else 0.12
+            filters.append(
+                f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f},"
+                f"afade=t=in:st={lofi_fade_st:.2f}:d=0.6[alofi];"
+            )
+            mix_tags.append("[alofi]")
+
+        if comm_idx is not None:
+            c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
+            c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
+            delay_ms = int(round((trans_offset if use_xfade else actual_hook_dur) * 1000))
+            filters.append(
+                f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
+                f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
+            )
+            mix_tags.append("[acomm]")
+
+        filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5[aout]")
+
+        cmd.extend([
+            "-threads", "2",
+            "-filter_complex", "".join(filters),
+            "-map", "[vout]", "-map", "[aout]",
+            "-t", f"{total_out_dur:.3f}",
+            "-map_metadata", "-1", "-map_chapters", "-1",
+            "-c:v", "libx264", "-crf", "22", "-preset", "fast",
+            "-maxrate", "6000k", "-bufsize", "12000k",
+            "-c:a", "aac", "-b:a", "192k",
+            str(output_mp4),
         ])
-    else:
-        filters.append(f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{total_out_dur:.3f}[aorig];")
 
-    voice_tempo_filter = f"atempo={voice_tempo:.3f}," if voice_tempo > 1.01 else ""
-    filters.append(
-        f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=2.4,apad[avoice];"
-    )
-
-    mix_tags = ["[aorig]", "[avoice]"]
-    if lofi_idx is not None:
-        lofi_fade_st = max(0.0, actual_hook_dur - 0.4)
-        lofi_vol = 0.10 if comm_idx is not None else 0.12
-        filters.append(
-            f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f},"
-            f"afade=t=in:st={lofi_fade_st:.2f}:d=0.6[alofi];"
-        )
-        mix_tags.append("[alofi]")
-
-    if comm_idx is not None:
-        c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
-        c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
-        delay_ms = int(round((trans_offset if use_xfade else actual_hook_dur) * 1000))
-        filters.append(
-            f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
-            f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
-        )
-        mix_tags.append("[acomm]")
-
-    filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5[aout]")
-
-    cmd.extend([
-        "-filter_complex", "".join(filters),
-        "-map", "[vout]", "-map", "[aout]",
-        "-t", f"{total_out_dur:.3f}",
-        "-map_metadata", "-1", "-map_chapters", "-1",
-        "-c:v", "libx264", "-crf", "22", "-preset", "fast",
-        "-maxrate", "6000k", "-bufsize", "12000k",
-        "-c:a", "aac", "-b:a", "192k",
-        str(output_mp4),
-    ])
-
-    print(f"[*] Rendering {output_mp4.name} ({total_out_dur:.2f}s)...")
-    ok, _ = run_cmd(cmd)
-    return ok and output_mp4.exists()
+        print(f"[*] Rendering {output_mp4.name} ({total_out_dur:.2f}s)...")
+        ok, _ = run_cmd(cmd)
+        return ok and output_mp4.exists()
 
 
 def extract_thumbnail(video_mp4: Path, thumb_jpg: Path, timestamp: float = 1.8) -> bool:
