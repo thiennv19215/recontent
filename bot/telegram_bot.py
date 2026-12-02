@@ -62,15 +62,15 @@ def _is_authorized(user_id: int | None) -> bool:
 def _get_prefs(user_id: int) -> dict[str, str]:
     return USER_PREFS.setdefault(user_id, {
         "workflow": "auto",        # auto | manual
-        "commentary_mode": "hook", # hook | full
-        "run_mode": "ask",         # ask | hook | full | rewrite | voice | color_only
+        "commentary_mode": "review5", # hook | review5 | rewrite
+        "run_mode": "ai_review",   # hook_auto | ai_review | ai_rewrite | manual | color_only
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
         "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "dark_matte"),
         "voice": os.getenv("DEFAULT_VOICE", "the_anh_28"),
-        "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "hook_3s"),
+        "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "full"),
         "mute_orig": os.getenv("DEFAULT_MUTE_ORIG", "true").strip().lower() in {"1", "true", "yes"},
         "flip_mode": os.getenv("DEFAULT_FLIP_MODE", "off"),
-        "transition": os.getenv("DEFAULT_TRANSITION", "smoothleft"),
+        "transition": os.getenv("DEFAULT_TRANSITION", "zoomin"),
         "pending_hook": "",
     })
 
@@ -119,7 +119,6 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return f"✓ {label}" if cond else label
 
     rm_names = {
-        "ask": "Hỏi mỗi video",
         "hook_auto": "1. Hook 3s",
         "ai_review": "2. AI Review",
         "ai_rewrite": "3. Viết lại thoại",
@@ -162,7 +161,6 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
             ],
             [
                 InlineKeyboardButton(_p(rm == "color_only", "5. Chỉ đổi màu"), callback_data="vid:set_rm:color_only"),
-                InlineKeyboardButton(_p(rm == "ask", "Hỏi mỗi video"), callback_data="vid:set_rm:ask"),
             ],
             [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
         ]
@@ -472,10 +470,12 @@ def _render_from_plan_sync(src_path: Path, plan: dict, prefs: dict[str, str]) ->
         "--flip-mode", prefs.get("flip_mode", "off"),
         "--transition", prefs.get("transition", "smoothleft"),
     ]
+    if plan.get("cut_points"):
+        cmd.extend(["--cut-points", ",".join(str(x) for x in plan["cut_points"])])
     if plan.get("commentary"):
-        cmd.extend(["--commentary", plan["commentary"]])
+        cmd.extend(["--commentary", plan["commentary"], "--remix"])
     if plan.get("commentary_audio"):
-        cmd.extend(["--commentary-audio", plan["commentary_audio"]])
+        cmd.extend(["--commentary-audio", plan["commentary_audio"], "--remix"])
     if prefs.get("mute_orig"):
         cmd.append("--mute-original")
 
@@ -1093,30 +1093,9 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     hint, custom_hook, manual_start = _parse_caption_or_hook(msg.caption or "", prefs.get("pending_hook", ""))
     prefs["pending_hook"] = ""
 
-    # Run directly if user already configured a default run_mode in /menu (no nagging!)
-    run_mode = prefs.get("run_mode", "ask")
+    # Run directly using configured run_mode in /menu (default: ai_review)
+    run_mode = prefs.get("run_mode", "ai_review")
     if not custom_hook and manual_start is None:
-        if run_mode == "ask":
-            _clear_manual_session(user.id)
-            dl_msg = await msg.reply_text("📥 Đang nhận video...")
-            src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
-            try:
-                tg_file = await media.get_file()
-                await tg_file.download_to_drive(custom_path=str(src_path))
-            except BadRequest as exc:
-                await dl_msg.edit_text(f"Không tải được video: {exc}")
-                return
-
-            MANUAL_SESSIONS[user.id] = {
-                "video_path": str(src_path),
-                "step": "wait_choice",
-                "custom_hook": "",
-                "manual_start": None,
-                "hint": hint,
-            }
-            text, markup = _build_video_card_text(prefs)
-            await dl_msg.edit_text(text, reply_markup=markup)
-            return
         if run_mode == "manual":
             _clear_manual_session(user.id)
             dl_msg = await msg.reply_text("📥 Đang tải video để nhập tiêu đề / giọng riêng...")
@@ -1147,14 +1126,16 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if run_mode in {"ai_review", "ai_rewrite"}:
             c_style = "rewrite" if run_mode == "ai_rewrite" else "review5"
             prefs["commentary_mode"] = c_style
-            dl_msg = await msg.reply_text("🤖 Đang tải video & viết kịch bản để bạn duyệt...")
+            if prefs["overlay_mode"] == "off":
+                prefs["overlay_mode"] = "hook_3s"
+            dl_msg = await msg.reply_text("🤖 Đang tải video, viết kịch bản & render tự động...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:
                 tg_file = await media.get_file()
                 await tg_file.download_to_drive(custom_path=str(src_path))
                 plan = await asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style)
                 await dl_msg.delete()
-                await _send_review_prompt(msg, user.id, src_path, plan)
+                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True)
             except Exception as exc:
                 src_path.unlink(missing_ok=True)
                 await dl_msg.edit_text(f"❌ Lỗi phân tích: {exc}")

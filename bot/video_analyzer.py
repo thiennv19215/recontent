@@ -177,8 +177,14 @@ def _build_prompt(
     )
 
     # Rate 1.30x speaks ~4.0-4.5 Vietnamese words/sec; enforce full-clip coverage + clear CTA
-    min_words = max(35, int(round(duration * 3.9)))
-    max_words = max(min_words + 15, int(round(duration * 4.6)))
+    if commentary_mode and commentary_style == "review5":
+        # Commercial review sweet spot: 25-35s (~100-145 words) even if raw clip is shorter (video will remix/loop highlights)
+        target_sec = max(25.0, min(35.0, max(duration, 27.0)))
+        min_words = int(round(target_sec * 3.9))
+        max_words = int(round(target_sec * 4.4))
+    else:
+        min_words = max(35, int(round(duration * 3.9)))
+        max_words = max(min_words + 15, int(round(duration * 4.6)))
     if commentary_mode and commentary_style == "rewrite":
         comm_rule = (
             f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '
@@ -213,6 +219,7 @@ def _build_prompt(
         f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'
         '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
         f'  "main_end": <số thực <= {duration:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {duration:.1f}>,\n'
+        '  "cut_points": [<2 đến 5 mốc giây tăng dần trong phần chính (cách nhau 3.5-5.5s, tránh cắt ngang thao tác) để chèn chuyển cảnh tự nhiên lúc đổi góc/chuyển ý>],\n'
         f"{hook_rule}"
         f"{comm_rule}"
         '  "voice_text": "<câu đọc mở đầu ngắn 10-15 từ đọc trọn trong 3s, không dấu {}>",\n'
@@ -327,6 +334,21 @@ def analyze_video(
     if main_end - main_start < 4.0:
         main_start, main_end = 0.0, dur
 
+    raw_cuts = data.get("cut_points") or []
+    cut_points: list[float] = []
+    if isinstance(raw_cuts, list):
+        last_cp = main_start
+        for item in raw_cuts:
+            try:
+                cp = float(item)
+            except (TypeError, ValueError):
+                continue
+            if cp >= last_cp + 3.0 and cp <= main_end - 2.0:
+                cut_points.append(round(cp, 2))
+                last_cp = cp
+            if len(cut_points) >= 5:
+                break
+
     hook_text = custom_hook.strip() if custom_hook.strip() else str(data.get("hook_text", "")).strip()
     voice_text = re.sub(r"[{}]", "", hook_text) if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or re.sub(r"[{}]", "", hook_text))
     title_slug = str(data.get("title_slug", "video_auto")).strip()
@@ -337,6 +359,7 @@ def analyze_video(
         "hook_start": round(hook_start, 2),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
+        "cut_points": cut_points,
         "hook_text": hook_text,
         "voice_text": voice_text,
         "commentary": str(data.get("commentary", "")).strip(),

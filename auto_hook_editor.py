@@ -289,9 +289,11 @@ def render_hook_video(
     commentary_orig_vol: float = 0.18,
     mute_original: bool = False,
     flip_mode: str = "off",
-    transition: str = "smoothleft",
+    transition: str = "zoomin",
+    remix: bool = False,
+    cut_points: list[float] | None = None,
 ) -> bool:
-    """Render final 1080x1920 video with 3.2s Hook + transition + clean main video."""
+    """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
     info = probe_media(src_video)
     if not info or info["duration"] <= 0:
         raise RuntimeError(f"Không đọc được thông tin video: {src_video}")
@@ -303,15 +305,35 @@ def render_hook_video(
     effective_end = min(src_dur, main_end) if (main_end > main_start + 0.5) else src_dur
     main_src_dur = max(0.5, effective_end - main_start)
 
-    v_tempo = 1.04
+    valid_cuts: list[float] = []
+    if transition != "none" and cut_points:
+        last_cp = main_start
+        for cp in sorted(cut_points):
+            if cp >= last_cp + 2.5 and cp <= effective_end - 1.5:
+                valid_cuts.append(cp)
+                last_cp = cp
+            if len(valid_cuts) >= 5:
+                break
+
     c_dur = 0.0
     if commentary_mp3 and commentary_mp3.exists():
         c_info = probe_media(commentary_mp3)
         c_dur = c_info["duration"] if c_info else 0.0
-        if c_dur > (main_src_dur / 1.04):
-            v_tempo = max(0.60, main_src_dur / c_dur)
 
-    main_out_dur = max(main_src_dur / v_tempo, c_dur)
+    sub_trans_dur = 0.25
+    pass1_overlap = len(valid_cuts) * sub_trans_dur if valid_cuts else 0.0
+    remix_needed = False
+    if remix:
+        v_tempo = 1.18
+        pass1_dur = max(0.5, main_src_dur / v_tempo - pass1_overlap)
+        main_out_dur = max(pass1_dur, c_dur)
+        if main_out_dur > pass1_dur + 0.35:
+            remix_needed = True
+    else:
+        v_tempo = 1.04
+        if c_dur > (main_src_dur / 1.04 - pass1_overlap):
+            v_tempo = max(0.60, main_src_dur / (c_dur + pass1_overlap))
+        main_out_dur = max(main_src_dur / v_tempo - pass1_overlap, c_dur)
     use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
     trans_dur = 0.40 if use_xfade else 0.0
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
@@ -367,27 +389,109 @@ def render_hook_video(
         cmd.extend(["-i", str(commentary_mp3)])
         comm_idx = next_idx
         next_idx += 1
+    extra_src_idx = None
+    if remix_needed or valid_cuts:
+        cmd.extend(["-i", str(src_video)])
+        extra_src_idx = next_idx
+        next_idx += 1
+
+    def _build_main_vm_filters(base_grade: str, shifted: bool) -> list[str]:
+        if not remix_needed and not valid_cuts:
+            return [
+                f"[1:v]{base_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];"
+            ]
+
+        def _seg_grade(do_flip: bool) -> str:
+            flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
+            if shifted:
+                return (
+                    "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
+                    f"crop=1080:1360:x='20+18*sin(t*1.1)':y='220+15*cos(t*0.9)',pad=1080:1920:0:0,{flip_part}"
+                    f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+                )
+            return (
+                "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
+                f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_part}"
+                f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+            )
+
+        # Build list of (src_start, src_len, tempo, do_flip)
+        segs: list[tuple[float, float, float, bool]] = []
+        bounds = [main_start] + valid_cuts + [effective_end]
+        for idx_b in range(len(bounds) - 1):
+            s0, s1 = bounds[idx_b], bounds[idx_b + 1]
+            if s1 - s0 >= 0.6:
+                segs.append((s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (idx_b % 2 == 1)))
+
+        if not segs:
+            segs.append((main_start, main_src_dur, v_tempo, False))
+
+        # Estimate covered duration after xfade overlaps
+        covered = sum(s_len / s_tp for _, s_len, s_tp, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
+
+        if remix_needed:
+            hl_start = hook_start if (src_dur - hook_start) >= 2.5 else max(0.0, src_dur * 0.30)
+            hl_src_len = min(src_dur - hl_start, 6.0)
+            k = 1
+            while covered < main_out_dur - 0.15 and len(segs) < 10:
+                if k % 2 == 1:
+                    s_start, s_len, s_tempo, do_flip = hl_start, hl_src_len, 1.30, True
+                else:
+                    s_start, s_len, s_tempo, do_flip = main_start, main_src_dur, 1.22, False
+                segs.append((s_start, s_len, s_tempo, do_flip))
+                overlap = sub_trans_dur if transition != "none" else 0.0
+                covered += (s_len / s_tempo) - overlap
+                k += 1
+
+        vm_filters: list[str] = []
+        for idx_s, (s_start, s_len, s_tempo, do_flip) in enumerate(segs):
+            grade = _seg_grade(do_flip)
+            vm_filters.append(
+                f"[{extra_src_idx}:v]trim=start={s_start:.3f}:duration={s_len:.3f},setpts=PTS-STARTPTS,"
+                f"{grade},setpts=PTS/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];"
+            )
+
+        sub_transitions = ("zoomin", "fade", "smoothleft")
+        cur_tag = "[vm0]"
+        cum_dur = segs[0][1] / segs[0][2]
+        for idx_s in range(1, len(segs)):
+            seg_dur = segs[idx_s][1] / segs[idx_s][2]
+            if transition != "none" and cum_dur > 0.6 and seg_dur > 0.6:
+                st_name = sub_transitions[(idx_s - 1) % 3]
+                offset = cum_dur - sub_trans_dur
+                vm_filters.append(
+                    f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={sub_trans_dur:.2f}:offset={offset:.3f}[vmx{idx_s}];"
+                )
+                cur_tag = f"[vmx{idx_s}]"
+                cum_dur = offset + seg_dur
+            else:
+                vm_filters.append(f"{cur_tag}[vm{idx_s}]concat=n=2:v=1:a=0[vmx{idx_s}];")
+                cur_tag = f"[vmx{idx_s}]"
+                cum_dur += seg_dur
+
+        vm_filters.append(
+            f"{cur_tag}trim=0:{main_out_dur:.3f},setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm];"
+        )
+        return vm_filters
 
     if overlay_mode == "full":
         filters = [
             f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
-            f"[1:v]{visual_grade_shifted_main},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];",
-        ]
+        ] + _build_main_vm_filters(visual_grade_shifted_main, shifted=True)
         if use_xfade:
             filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[v_concat];")
         else:
             filters.append("[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];")
         filters.extend([
-            "[3:v]format=rgba,fade=t=in:st=0:d=0.12:alpha=1[ov_full];",
-            "[v_concat][ov_full]overlay=x=0:y='if(lt(t,0.28),pow(1-t/0.28,3)*260,0)':shortest=1[vout];",
+            "[3:v]format=rgba[ov_full];",
+            "[v_concat][ov_full]overlay=0:0:shortest=1[vout];",
         ])
     else:
         filters = [
             f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p[vh_raw];",
-            f"[3:v]format=rgba,fade=t=in:st=0:d=0.12:alpha=1,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
-            "[vh_raw][ov_fade]overlay=x=0:y='if(lt(t,0.28),pow(1-t/0.28,3)*260,0)':shortest=1,format=yuv420p,settb=AVTB[vh];",
-            f"[1:v]{visual_grade_full},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];",
-        ]
+            f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
+            "[vh_raw][ov_fade]overlay=0:0:shortest=1,format=yuv420p,settb=AVTB[vh];",
+        ] + _build_main_vm_filters(visual_grade_full, shifted=False)
         if use_xfade:
             filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[vout];")
         else:
@@ -397,9 +501,10 @@ def render_hook_video(
     if info["has_audio"]:
         rb_tempo = max(0.5, min(2.0, v_tempo))
         ah_trim = f",atrim=0:{trans_offset:.3f}" if use_xfade else ""
+        am_pad = f",apad,atrim=0:{main_out_dur:.3f}" if remix_needed else ""
         filters.extend([
             f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0{ah_trim}[ah];",
-            f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_main_vol:.2f}[am];",
+            f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_main_vol:.2f}{am_pad}[am];",
             "[ah][am]concat=n=2:v=0:a=1[aorig];",
         ])
     else:
@@ -479,7 +584,9 @@ def main() -> int:
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
     parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip"), default="off", help="Lật trái/phải khung hình: off, hflip (toàn bộ), split_flip (đổi góc mỗi 4s)")
-    parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none"), default="smoothleft", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: smoothleft)")
+    parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none"), default="zoomin", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: zoomin)")
+    parser.add_argument("--remix", action="store_true", help="Chế độ edit bán hàng: tăng nhịp 1.18x-1.30x và tự lồng lặp đoạn hay 2 lần (đảo góc) cho đủ thời lượng thoại")
+    parser.add_argument("--cut-points", default="", help="Các mốc giây chuyển cảnh trong phần chính (cách nhau dấu phẩy, vd: 5.5,10.2,15.0)")
     parser.add_argument("--commentary", default="", help="Lời bình luận xuyên suốt từ đầu tới hết video (tùy chọn)")
     parser.add_argument("--commentary-audio", default="", help="Đường dẫn file thu âm / voice note bình luận riêng (bỏ qua TTS bình luận)")
     parser.add_argument("--commentary-orig-vol", type=float, default=0.18, help="Âm lượng tiếng gốc nền khi có bình luận (mặc định: 0.18)")
@@ -537,6 +644,11 @@ def main() -> int:
             tts_text = args.voice_text or strip_highlight_braces(args.hook_text)
             generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
 
+            parsed_cuts = [
+                float(x.strip()) for x in args.cut_points.split(",")
+                if x.strip()
+            ] if args.cut_points.strip() else None
+
             ok = render_hook_video(
                 src_video=src_video,
                 overlay_png=overlay_png,
@@ -554,6 +666,8 @@ def main() -> int:
                 mute_original=args.mute_original,
                 flip_mode=args.flip_mode,
                 transition=args.transition,
+                remix=args.remix,
+                cut_points=parsed_cuts,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)

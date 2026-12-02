@@ -27,7 +27,8 @@
     - **TẮT 100% ÂM THANH GỐC TRONG 3.2S ĐẦU (`volume=0.0`):** Triệt tiêu hoàn toàn hiện tượng chồng tiếng / lẫn tạp âm gốc.
     - Nhạc nền Lo-fi fade-in nhẹ từ giây 2.8s để làm cầu nối sang video chính.
 - **Phần Video chính (Từ 3.2s trở đi đến hết clip):**
-  - **Chuyển cảnh tại mốc 3s (`--transition`):** Mặc định dùng `smoothleft` (`0.40s`, tùy chọn `smoothleft | fade | zoomin | none`) chuyển mượt từ Hook 3.2s sang video chính, rồi phát **full màn hình 1080x1920 hoàn toàn sạch sẽ, không có bất kỳ banner nào che chắn** (trừ khi dùng `--overlay-mode full`).
+  - **Chuyển cảnh tại mốc 3s (`--transition`) & Các mốc chuyển cảnh do AI/Agent chọn (`--cut-points`):** Mặc định dùng `zoomin` (`0.40s`, tùy chọn `zoomin | smoothleft | fade | none`) tại mốc 3.2s; đồng thời Agent xem video/contact sheet để chọn **2–5 mốc chuyển ý/đổi góc tự nhiên** (cách nhau `3.5–5.5s`, tránh cắt ngang thao tác) truyền qua `--cut-points "5.2,9.8,14.5"` để tự động chèn `xfade` `0.25s` xen kẽ mượt mà.
+  - **Chế độ edit bán hàng (`--remix`):** Khi chạy thoại review/bán hàng thương mại, bật `--remix` để giữ nhịp nhanh cuốn hút (`1.18x–1.30x`), tự động lồng lặp đoạn hay 2 lần (kèm `hflip` đảo góc) đủ thời lượng thoại `25–35s` mà không làm chậm video.
   - **Lật góc / Cắt cảnh (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn thẻ), `split_flip` (lật trái ↔ phải luân phiên mỗi 4s, không đổi nội dung).
   - **Khung hình 1080 tự nhiên:** Giữ góc rộng thấy trọn vẹn chủ thể/nhân vật, **tuyệt đối KHÔNG zoom cận mặt** quá mức.
   - Giữ nguyên vẹn âm thanh gốc chân thực kết hợp lớp nhạc nền Lo-fi ngầm 12%.

@@ -47,7 +47,8 @@ description: >-
 ---
 
 ### 2. Phần Video Chính Sau 3.2s (Chuyển Cảnh Mượt & Full 1080 Sạch Sẽ)
-- **Hiệu ứng chuyển cảnh 3s (`--transition`):** Mặc định dùng `smoothleft` (0.40s) chuyển mượt từ Hook 3.2s sang video chính (tùy chọn `smoothleft`, `fade`, `zoomin`, `none`), sau đó video phát **full màn hình 1080x1920 tự nhiên**, không bị che chắn bởi bất kỳ banner nào (trừ khi dùng `--overlay-mode full`).
+- **Hiệu ứng chuyển cảnh 3s (`--transition`) & Mốc chuyển cảnh tự nhiên (`--cut-points`):** Mặc định dùng `zoomin` (0.40s) chuyển mượt từ Hook 3.2s sang video chính (tùy chọn `zoomin`, `smoothleft`, `fade`, `none`). Ngoài ra Agent xem video để chọn **2–5 mốc đổi cảnh/đổi thao tác tay tự nhiên** (cách nhau `3.5–5.5s`) truyền qua `--cut-points "5.2,9.8,14.5"` để chèn `xfade` `0.25s` mượt mà.
+- **Chế độ edit bán hàng (`--remix`):** Khi lồng tiếng review bán hàng 25–35s, bật `--remix` để giữ nhịp `1.18x–1.30x` và tự lồng lặp đoạn hay 2 lần (đảo góc `hflip`) cho đủ thời lượng thoại.
 - **Lật góc / Cắt cảnh không đổi nội dung (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn chữ), hoặc `split_flip` (lật trái ↔ phải luân phiên mỗi 4s để đổi bố cục liên tục mà vẫn giữ nguyên 100% nội dung).
 - **Khung hình chuẩn:** Giữ góc nhìn rộng tự nhiên, **KHÔNG zoom cận mặt** quá đà làm mất nhân vật xung quanh.
 - Âm thanh gốc chân thực trở lại đầy đủ kết hợp nhạc nền Lo-fi ngầm 12%.
