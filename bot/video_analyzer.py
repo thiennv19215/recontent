@@ -213,7 +213,7 @@ def _build_prompt(
         f"{hint_line}"
         "Làm theo đúng 2 bước trong đầu rồi trả về DUY NHẤT một JSON hợp lệ (không markdown):\n"
         "1. Quan sát & ghi ngắn gọn diễn biến thật từng cảnh vào trường `scenes`.\n"
-        "2. Dựa đúng vào `scenes` đó, chọn giây cao trào và viết lời thoại tự nhiên.\n\n"
+        "2. Dựa đúng vào `scenes` đó, chọn giây cao trào và viết lời thoại 100% tiếng Việt thuần Việt để giọng đọc AI không bị ngọng hay đọc sang tiếng Anh (KHÔNG dùng từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tương đương hoặc phiên âm tiếng Việt; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị như phần trăm).\n\n"
         "{\n"
         '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
         f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'

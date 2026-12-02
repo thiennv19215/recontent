@@ -40,6 +40,7 @@ description: >-
   - **Hiệu ứng biến mất:** Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
 - **Giọng đọc AI Nam Bản Tin (CapCut TTS API - `the_anh_28`):**
   - Giọng đọc dứt khoát, to rõ (`volume=2.4`), hoàn tất trong khoảng 3.0s – 3.2s.
+  - **Viết thoại 100% thuần Việt chuẩn TTS (tránh ngọng / đọc tiếng Anh):** Không dùng từ tiếng Anh (`combo, review, form, size, video, clip, sale, ship, ok...`) hay viết tắt (`ko, đc, mn, sp`) trong `--voice-text` và `--commentary`; thay bằng từ tiếng Việt tự nhiên hoặc phiên âm tiếng Việt. (`tts_service.py` cũng tự chuẩn hóa bổ sung).
 - **Chống Chồng Tiếng Tuyệt Đối:**
   - Trong 3.2s đầu, **TẮT 100% ÂM THANH GỐC (`volume=0.0`)**. Chỉ có duy nhất tiếng giọng đọc AI Nam Bản Tin vang lên đanh gọn, không bị tạp âm hay tiếng gốc lẫn vào.
   - Nhạc nền Lo-fi chỉ **fade-in nhẹ từ giây 2.8s** trở đi để làm cầu nối chuyển sang video chính.

@@ -107,9 +107,70 @@ def _first_audio_url(response: dict[str, Any]) -> str:
     raise RuntimeError(f"CapCut trả về task nhưng không có speech_url: {response}")
 
 
+_TTS_VI_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    # Abbreviations & internet slang
+    (r"\bko\b", "không"),
+    (r"\bk\b", "không"),
+    (r"\bđc\b", "được"),
+    (r"\bmn\b", "mọi người"),
+    (r"\bsp\b", "sản phẩm"),
+    (r"\bae\b", "anh em"),
+    (r"\bvs\b", "với"),
+    (r"\bib\b", "nhắn tin"),
+    (r"\bcmts?\b", "bình luận"),
+    (r"\bvid\b", "vi đê ô"),
+    # Common English loanwords in TikTok/sales -> natural Vietnamese or phonetic
+    (r"\bfreesize\b", "phờ ri sai"),
+    (r"\bfreeship\b", "miễn phí vận chuyển"),
+    (r"\bfeedback\b", "phản hồi"),
+    (r"\breview\b", "đánh giá"),
+    (r"\bcombo\b", "com bô"),
+    (r"\bform\b", "phom"),
+    (r"\bsize\b", "sai"),
+    (r"\bship\b", "xíp"),
+    (r"\bshop\b", "xốp"),
+    (r"\bsale\b", "xêu"),
+    (r"\bdeal\b", "điu"),
+    (r"\bset\b", "xét"),
+    (r"\bmix\b", "phối"),
+    (r"\btrend\b", "xu hướng"),
+    (r"\bhot\b", "hót"),
+    (r"\bchill\b", "chiu"),
+    (r"\bcrush\b", "cờ rớt"),
+    (r"\bvideo\b", "vi đê ô"),
+    (r"\bclip\b", "cờ líp"),
+    (r"\blink\b", "linh"),
+    (r"\bfull\b", "phun"),
+    (r"\bbasic\b", "cơ bản"),
+    (r"\boutfit\b", "bộ đồ"),
+    (r"\btest\b", "thử"),
+    (r"\bcheck\b", "kiểm tra"),
+    (r"\border\b", "đặt hàng"),
+    (r"\bbill\b", "hóa đơn"),
+    (r"\bfollow\b", "theo dõi"),
+    (r"\blike\b", "thích"),
+    (r"\bshare\b", "chia sẻ"),
+    (r"\btiktok\b", "tích tóc"),
+    (r"\bdubai\b", "đu bai"),
+    (r"\bcotton\b", "cốt tông"),
+    (r"\bmini\b", "mi ni"),
+    (r"\boke?y?\b", "ô kê"),
+    (r"\bvip\b", "víp"),
+    (r"\bled\b", "lét"),
+    (r"\busb\b", "u ét bê"),
+    (r"\buv\b", "u vê"),
+    (r"\bAI\b", "ây ai"),
+)
+
+
 def _clean_tts_text(text: str) -> str:
-    """Normalize whitespace and strip characters that can break CapCut TTS."""
-    text = re.sub(r"[{}\[\]\"*`]", "", text)
+    """Normalize text for Vietnamese CapCut TTS so multilingual models don't switch to English."""
+    text = re.sub(r"[{}\[\]\"*`#_~]", "", text)
+    text = text.replace("%", " phần trăm ").replace("&", " và ").replace("/", " ")
+    for pattern, repl in _TTS_VI_REPLACEMENTS:
+        flags = 0 if pattern == r"\bAI\b" else re.IGNORECASE
+        text = re.sub(pattern, repl, text, flags=flags)
+    text = re.sub(r"\s+([,.!?;:])", r"\1", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
