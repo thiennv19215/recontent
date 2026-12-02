@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from telegram import (
@@ -40,7 +42,58 @@ if not Path(PYTHON_BIN).exists():
 MANUAL_STAGING_DIR = Path("/tmp/editbancontent_manual")
 MANUAL_STAGING_DIR.mkdir(parents=True, exist_ok=True)
 
-USER_PREFS: dict[int, dict[str, str]] = {}
+USER_PREFS_FILE = Path(__file__).resolve().parent / "user_prefs.json"
+
+
+def _load_prefs() -> dict[int, dict[str, str]]:
+    if not USER_PREFS_FILE.exists():
+        return {}
+    try:
+        raw = json.loads(USER_PREFS_FILE.read_text(encoding="utf-8"))
+        return {int(k): v for k, v in raw.items() if isinstance(v, dict)}
+    except Exception:
+        return {}
+
+
+def _save_prefs() -> None:
+    try:
+        USER_PREFS_FILE.write_text(
+            json.dumps({str(k): v for k, v in USER_PREFS.items()}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
+def _cleanup_stale_files() -> None:
+    """Remove leftover output_videos > 24h and staging files > 6h to prevent disk bloat."""
+    now = time.time()
+    out_root = ROOT / "output_videos"
+    if out_root.exists():
+        for day_dir in out_root.iterdir():
+            if not day_dir.is_dir():
+                continue
+            for item in day_dir.iterdir():
+                try:
+                    if now - item.stat().st_mtime > 86400:
+                        shutil.rmtree(item, ignore_errors=True)
+                except Exception:
+                    pass
+            try:
+                if not any(day_dir.iterdir()):
+                    day_dir.rmdir()
+            except Exception:
+                pass
+    if MANUAL_STAGING_DIR.exists():
+        for f in MANUAL_STAGING_DIR.iterdir():
+            try:
+                if f.is_file() and (now - f.stat().st_mtime > 21600):
+                    f.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
+USER_PREFS: dict[int, dict[str, str]] = _load_prefs()
 MANUAL_SESSIONS: dict[int, dict] = {}
 REVIEW_SESSIONS: dict[int, dict] = {}
 PROCESS_LOCK = asyncio.Lock()
@@ -450,10 +503,16 @@ async def cmd_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(f"Đã đổi template thành: {val}")
 
 
-def _render_from_plan_sync(src_path: Path, plan: dict, prefs: dict[str, str]) -> tuple[Path, Path, dict | None]:
+def _render_from_plan_sync(
+    src_path: Path,
+    plan: dict,
+    prefs: dict[str, str],
+    progress_cb=None,
+) -> tuple[Path, Path, dict | None]:
     out_root = ROOT / "output_videos"
     cmd = [
         PYTHON_BIN,
+        "-u",
         str(ROOT / "auto_hook_editor.py"),
         "-i", str(src_path),
         "-o", str(out_root),
@@ -468,7 +527,7 @@ def _render_from_plan_sync(src_path: Path, plan: dict, prefs: dict[str, str]) ->
         "--color-preset", prefs["color_preset"],
         "--overlay-mode", prefs["overlay_mode"],
         "--flip-mode", prefs.get("flip_mode", "off"),
-        "--transition", prefs.get("transition", "smoothleft"),
+        "--transition", prefs.get("transition", "zoomin"),
     ]
     if plan.get("cut_points"):
         cmd.extend(["--cut-points", ",".join(str(x) for x in plan["cut_points"])])
@@ -479,13 +538,32 @@ def _render_from_plan_sync(src_path: Path, plan: dict, prefs: dict[str, str]) ->
     if prefs.get("mute_orig"):
         cmd.append("--mute-original")
 
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if res.returncode != 0:
-        raise RuntimeError(f"Render error:\n{res.stderr[-800:]}")
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    out_lines: list[str] = []
+    if proc.stdout:
+        for raw_line in proc.stdout:
+            line = raw_line.strip()
+            if not line:
+                continue
+            out_lines.append(line)
+            if line.startswith("[PROGRESS] ") and progress_cb is not None:
+                progress_cb(line.replace("[PROGRESS] ", "", 1).strip())
+    rc = proc.wait()
+    if rc != 0:
+        tail = "\n".join(out_lines[-20:])
+        raise RuntimeError(f"Render error:\n{tail[-800:]}")
 
     mp4_path = None
     thumb_path = None
-    for line in res.stdout.splitlines():
+    for line in out_lines:
         if line.startswith("[DONE] "):
             mp4_path = Path(line.replace("[DONE] ", "", 1).strip())
         elif line.startswith("[THUMB] "):
@@ -496,6 +574,8 @@ def _render_from_plan_sync(src_path: Path, plan: dict, prefs: dict[str, str]) ->
     drive_info = None
     folder_id = os.getenv("GDRIVE_FOLDER_ID", "").strip()
     if folder_id:
+        if progress_cb is not None:
+            progress_cb("Đang tải video lên Google Drive...")
         public_link = os.getenv("GDRIVE_PUBLIC_LINK", "true").strip().lower() in {"1", "true", "yes"}
         drive_info = upload_to_drive(mp4_path, folder_id, public_link=public_link)
 
@@ -517,12 +597,33 @@ async def _enqueue_render_plan(
     if PROCESS_LOCK.locked():
         status = await reply_target.reply_text(f"⏳ Đã xếp hàng render (vị trí #{pos})...")
     else:
-        status = await reply_target.reply_text("🎬 Đang render video & đẩy lên Drive...")
+        status = await reply_target.reply_text("🎬 Đang chuẩn bị giọng đọc & bắt đầu render...")
+
+    loop = asyncio.get_running_loop()
+    last_edit_ts = 0.0
+    last_label = ""
+
+    async def _safe_edit(txt: str) -> None:
+        try:
+            await status.edit_text(txt)
+        except Exception:
+            pass
+
+    def _on_progress(label: str) -> None:
+        nonlocal last_edit_ts, last_label
+        now = time.monotonic()
+        if label == last_label:
+            return
+        if now - last_edit_ts < 4.0 and "100%" not in label and "Drive" not in label:
+            return
+        last_edit_ts = now
+        last_label = label
+        asyncio.run_coroutine_threadsafe(_safe_edit(f"⏳ Đang render: {label}"), loop)
 
     try:
         async with PROCESS_LOCK:
             mp4_path, thumb_path, drive_info = await asyncio.to_thread(
-                _render_from_plan_sync, src_path, plan, prefs
+                _render_from_plan_sync, src_path, plan, prefs, _on_progress
             )
             size_mb = mp4_path.stat().st_size / (1024 * 1024)
             caption = (
@@ -541,6 +642,22 @@ async def _enqueue_render_plan(
                 else:
                     await reply_target.reply_text(caption, reply_markup=menu_markup)
             else:
+                if size_mb > 48.0:
+                    await status.edit_text(f"File {size_mb:.1f}MB vượt 48MB, đang nén nhẹ để gửi Telegram...")
+                    slim_mp4 = mp4_path.with_name(f"{mp4_path.stem}_tg.mp4")
+                    cmp_res = await asyncio.to_thread(
+                        subprocess.run,
+                        [
+                            "ffmpeg", "-y", "-threads", "2", "-i", str(mp4_path),
+                            "-c:v", "libx264", "-crf", "26", "-preset", "veryfast",
+                            "-maxrate", "3500k", "-bufsize", "7000k",
+                            "-c:a", "aac", "-b:a", "128k", str(slim_mp4),
+                        ],
+                        capture_output=True, text=True, check=False,
+                    )
+                    if cmp_res.returncode == 0 and slim_mp4.exists():
+                        mp4_path = slim_mp4
+                        size_mb = mp4_path.stat().st_size / (1024 * 1024)
                 await status.edit_text(f"Đã dựng xong ({size_mb:.1f}MB)! Đang gửi video lên Telegram...")
                 if thumb_path and thumb_path.exists():
                     with thumb_path.open("rb") as tf:
@@ -549,6 +666,7 @@ async def _enqueue_render_plan(
                     await reply_target.reply_video(video=vf, caption=caption[:1024], supports_streaming=True, reply_markup=menu_markup)
 
             shutil.rmtree(mp4_path.parent, ignore_errors=True)
+            _cleanup_stale_files()
             await status.delete()
     except Exception as exc:
         import traceback
@@ -669,31 +787,37 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 return
             if action.startswith("set_rm:"):
                 prefs["run_mode"] = action.split(":", 1)[1]
+                _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_col:"):
                 prefs["color_preset"] = action.split(":", 1)[1]
+                _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_ov:"):
                 prefs["overlay_mode"] = action.split(":", 1)[1]
+                _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_flip:"):
                 prefs["flip_mode"] = action.split(":", 1)[1]
+                _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_trans:"):
                 prefs["transition"] = action.split(":", 1)[1]
+                _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_mute:"):
                 prefs["mute_orig"] = action.split(":", 1)[1] == "1"
+                _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
@@ -785,6 +909,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             _clear_manual_session(user.id)
             _clear_review_session(user.id)
             USER_PREFS.pop(user.id, None)
+            _save_prefs()
             text, markup = _build_main_menu(_get_prefs(user.id))
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "man:cancel":

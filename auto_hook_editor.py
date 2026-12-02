@@ -65,6 +65,42 @@ def run_cmd(cmd: list[str]) -> tuple[bool, str]:
     return True, result.stdout
 
 
+def _run_ffmpeg_with_progress(cmd: list[str], total_dur: float) -> bool:
+    """Run ffmpeg with `-progress pipe:1` and emit `[PROGRESS]` lines every >= 5%."""
+    prog_cmd = [cmd[0], "-loglevel", "error", "-progress", "pipe:1", "-nostats"] + cmd[1:]
+    proc = subprocess.Popen(
+        prog_cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    last_pct = -5
+    err_lines: list[str] = []
+    if proc.stdout:
+        for line in proc.stdout:
+            line = line.strip()
+            if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
+                val = line.split("=", 1)[1].strip()
+                if val.isdigit() and total_dur > 0.1:
+                    cur_s = int(val) / 1_000_000.0
+                    pct = max(0, min(99, int(round((cur_s / total_dur) * 100))))
+                    if pct >= last_pct + 5:
+                        last_pct = pct
+                        print(f"[PROGRESS] {pct}% ({cur_s:.1f}s / {total_dur:.1f}s)", flush=True)
+            elif line == "progress=end":
+                print(f"[PROGRESS] 100% ({total_dur:.1f}s / {total_dur:.1f}s)", flush=True)
+            elif line and "=" not in line:
+                err_lines.append(line)
+    rc = proc.wait()
+    if rc != 0:
+        print(f"[ERROR] Command failed: {' '.join(cmd)}\n" + "\n".join(err_lines[-20:]), file=sys.stderr)
+        return False
+    return True
+
+
 def probe_media(file_path: Path) -> dict | None:
     """Probe video/audio metadata via ffprobe."""
     ok, out = run_cmd([
@@ -259,17 +295,18 @@ def render_clean_reup_video(
         filters.append("[aorig]acopy[aout]")
 
     cmd.extend([
+        "-threads", "2",
         "-filter_complex", "".join(filters),
         "-map", "[vout]", "-map", "[aout]",
         "-t", f"{total_out_dur:.3f}",
         "-map_metadata", "-1", "-map_chapters", "-1",
-        "-c:v", "libx264", "-crf", "22", "-preset", "fast",
+        "-c:v", "libx264", "-crf", "22", "-preset", "veryfast",
         "-maxrate", "6000k", "-bufsize", "12000k",
         "-c:a", "aac", "-b:a", "192k",
         str(output_mp4),
     ])
-    print(f"[*] Rendering clean reup {output_mp4.name} ({total_out_dur:.2f}s)...")
-    ok, _ = run_cmd(cmd)
+    print(f"[*] Rendering clean reup {output_mp4.name} ({total_out_dur:.2f}s)...", flush=True)
+    ok = _run_ffmpeg_with_progress(cmd, total_out_dur)
     return ok and output_mp4.exists()
 
 
@@ -435,6 +472,7 @@ def render_hook_video(
 
             is_shifted_main = (overlay_mode == "full")
             for idx_s, (s_start, s_len, s_tempo, do_flip) in enumerate(segs):
+                print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
                 grade = _seg_grade(do_flip, is_shifted_main)
                 seg_cmd = [
@@ -553,14 +591,14 @@ def render_hook_video(
             "-map", "[vout]", "-map", "[aout]",
             "-t", f"{total_out_dur:.3f}",
             "-map_metadata", "-1", "-map_chapters", "-1",
-            "-c:v", "libx264", "-crf", "22", "-preset", "fast",
+            "-c:v", "libx264", "-crf", "22", "-preset", "veryfast",
             "-maxrate", "6000k", "-bufsize", "12000k",
             "-c:a", "aac", "-b:a", "192k",
             str(output_mp4),
         ])
 
-        print(f"[*] Rendering {output_mp4.name} ({total_out_dur:.2f}s)...")
-        ok, _ = run_cmd(cmd)
+        print(f"[*] Rendering {output_mp4.name} ({total_out_dur:.2f}s)...", flush=True)
+        ok = _run_ffmpeg_with_progress(cmd, total_out_dur)
         return ok and output_mp4.exists()
 
 

@@ -4,3 +4,5 @@ input_videos/
 output_videos/
 capcut_tts_api_repo/
 temp_*
+bot/user_prefs.json
+bot/.env
