@@ -7,7 +7,7 @@ description: >-
 # Auto Video Editor (Chuẩn Bán Content Hook 3s Vàng & Lách Thuật Toán)
 
 > [!IMPORTANT]
-> **Quy chuẩn Workspace & Tách biệt Agent / Script:** Skill này chỉ lưu và sử dụng trong repo hiện tại (`editbancontent`), tuyệt đối không lưu ra bộ nhớ chung (`~/.gemini/config/`). Khi Agent xử lý trực tiếp theo yêu cầu người dùng, **bỏ qua hoàn toàn thư mục `bot/`** (chỉ dùng cho script Telegram/VPS chạy nền), chỉ thực hiện quy trình chuẩn bên dưới với `auto_hook_editor.py`.
+> **Quy chuẩn Workspace & Tách biệt Agent / Script:** Skill này chỉ lưu và sử dụng trong repo hiện tại (`editbancontent`), tuyệt đối không lưu ra bộ nhớ chung (`~/.gemini/config/`). Khi Agent xử lý trực tiếp theo yêu cầu người dùng, **Agent KHÔNG dùng script** — không chạy `auto_hook_editor.py`, `create_hook_overlay.py`, `tts_service.py` hay bất kỳ script nào khác. Agent tự thực hiện trực tiếp theo quy trình chuẩn bên dưới, các lệnh script trong skill này chỉ là tham khảo / chạy tay. Agent cũng **bỏ qua hoàn toàn thư mục `bot/`** (chỉ dùng cho script Telegram/VPS chạy nền).
 
 ---
 
@@ -24,7 +24,7 @@ description: >-
   - **Font Chữ:**
     - Thẻ tin tức mặc định: `assets/fonts/BeVietnamPro-Bold.ttf`
     - Layout banner phụ: `assets/fonts/Anton-Regular.ttf`
-  - **Giọng đọc:** Agent tự tạo giọng / dùng giọng riêng (không bắt buộc CapCut). Chỉ dùng CapCut TTS qua `tts_service.py` (`--voice the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut.
+  - **Giọng đọc:** Agent tự tạo giọng / dùng giọng riêng (không bắt buộc CapCut, không chạy script TTS). Chỉ dùng CapCut TTS (`--voice the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut.
 
 ---
 
@@ -40,7 +40,7 @@ description: >-
   - **Hiệu ứng biến mất:** Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
 - **Giọng đọc AI Nam Bản Tin (Agent tự tạo giọng, KHÔNG bắt buộc CapCut):**
   - Khi dùng với Agent, **không bắt buộc dùng giọng CapCut / CapCut TTS API**. Agent có thể tự tạo giọng đọc bằng khả năng tạo giọng của chính Agent, hoặc dùng giọng riêng / TTS khác mà Agent có. Giọng đọc dứt khoát, to rõ (`volume=2.4`), hoàn tất trong khoảng 3.0s – 3.2s.
-  - Chỉ dùng CapCut TTS (`the_anh_28`, qua `tts_service.py`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc.
+  - Chỉ dùng CapCut TTS (`the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc, và Agent cũng không chạy script để gọi nó.
   - **Viết thoại 100% thuần Việt chuẩn TTS (tránh ngọng / đọc tiếng Anh):** Không dùng từ tiếng Anh (`combo, review, form, size, video, clip, sale, ship, ok...`) hay viết tắt (`ko, đc, mn, sp`) trong `--voice-text` và `--commentary`; thay bằng từ tiếng Việt tự nhiên hoặc phiên âm tiếng Việt.
 - **Chống Chồng Tiếng Tuyệt Đối:**
   - Trong 3.2s đầu, **TẮT 100% ÂM THANH GỐC (`volume=0.0`)**. Chỉ có duy nhất tiếng giọng đọc AI Nam Bản Tin vang lên đanh gọn, không bị tạp âm hay tiếng gốc lẫn vào.
@@ -96,7 +96,8 @@ ffmpeg -y -i input_videos/<video>.mp4 -vf "fps=1,scale=360:-1,tile=4x4" -frames:
 ```
 Sau đó đọc `temp_contact.jpg` để chọn `--hook-start` (ví dụ `10.5` hoặc `14.0`, tránh `0.0`) và viết `--hook-text` đúng ngữ cảnh cao trào.
 
-### Bước 1: Chạy Pipeline Chuẩn 1 Lệnh (`auto_hook_editor.py`)
+### Bước 1: Thực hiện Pipeline Chuẩn (Agent tự làm trực tiếp, KHÔNG chạy script)
+Các lệnh `auto_hook_editor.py` dưới đây chỉ là tham khảo / chạy tay — Agent không chạy script, Agent tự thực hiện từng bước theo đúng tham số đó.
 
 **1) Dạng Giải trí / Tin tức (Hook 3.2s đầu):**
 ```bash
@@ -126,8 +127,8 @@ python auto_hook_editor.py \
 python create_hook_overlay.py -o temp_overlay.png --template mau_1_xanh --text "Câu mở đầu {cụm từ nhấn mạnh} phần nội dung còn lại"
 ```
 
-### Bước 2: Tạo Giọng Đọc AI Nam Bản Tin (Agent tự tạo giọng, không bắt buộc CapCut)
-Agent tự tạo giọng đọc và lưu thành `temp_voice.mp3`. Chỉ dùng lệnh dưới đây khi người dùng yêu cầu riêng dùng CapCut:
+### Bước 2: Tạo Giọng Đọc AI Nam Bản Tin (Agent tự tạo giọng, không bắt buộc CapCut, không chạy script)
+Agent tự tạo giọng đọc và lưu thành `temp_voice.mp3`. Lệnh dưới đây chỉ để chạy tay khi người dùng yêu cầu riêng dùng CapCut:
 ```bash
 python tts_service.py --text "<Câu giật tít 3s>" --voice the_anh_28 -o temp_voice.mp3
 ```

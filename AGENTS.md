@@ -3,8 +3,9 @@
 ## 🔒 Quy chuẩn Phân lập Bộ nhớ & Phạm vi Agent (Isolated Workspace Policy)
 - **Agent độc lập cho mỗi Repo:** Mỗi repository là một Agent riêng biệt với nhiệm vụ, bộ nhớ và quy tắc độc lập.
 - **Không dùng bộ nhớ chung (No Global Memory Pollution):** Tuyệt đối không lưu cấu hình, quy tắc hay logic của repo này vào bộ nhớ dùng chung của máy (`~/.gemini/config/`). Mọi thiết lập chỉ nằm trọn vẹn trong workspace repo hiện tại.
+- **Agent KHÔNG dùng script:** Khi dùng với Agent, Agent **không chạy script** (`auto_hook_editor.py`, `create_hook_overlay.py`, `tts_service.py` hay bất kỳ script nào khác). Agent tự thực hiện trực tiếp bằng khả năng của chính Agent (tự xem video, tự tạo giọng, tự dựng overlay, tự render / xử lý video), chỉ dùng `assets/`, `input_videos/`, `output_videos/` và các tham số / công thức trong `AGENTS.md` / `SKILL.md` làm chuẩn. Các script ở thư mục gốc chỉ là tham khảo / chạy tay khi người dùng tự chạy, không phải công cụ của Agent.
 - **Tách biệt rõ phạm vi Agent và Script Bot (`bot/`):**
-  - **Phần dành cho Agent (thư mục gốc):** `auto_hook_editor.py`, `create_hook_overlay.py`, `tts_service.py`, `assets/`, `input_videos/`, `output_videos/`. Khi Agent nhận lệnh trực tiếp từ người dùng trong repo, **chỉ dùng bộ công cụ này** theo đúng quy trình trong `AGENTS.md` / `SKILL.md`.
+  - **Phần dành cho Agent:** `assets/`, `input_videos/`, `output_videos/`.
   - **Phần dành cho Script chạy nền / Telegram Bot (`bot/`):** `bot/telegram_bot.py`, `bot/video_analyzer.py`, `bot/drive_uploader.py`, `bot/.env.example`. Agent **BỎ QUA hoàn toàn thư mục `bot/`** trừ khi người dùng yêu cầu sửa hoặc deploy bot.
 
 ---
@@ -20,11 +21,11 @@
     - **Mẫu thẻ trống sẵn sàng:** `assets/templates/mau_1_xanh/blank_card.png` (cấu hình màu tại `assets/templates/mau_1_xanh/config.json`).
     - **Thẻ tin tức trắng bo góc:** Đặt tại vùng dưới (`Y = 1200`), nền trắng (`#FFFFFF`), viền đen mảnh (`4px`), có **bóng đổ 3D lệch góc dưới phải** màu xanh ngọc đồng bộ (`#0CA866`) và **thanh nhấn nhỏ góc trên phải**.
     - **Dịch khung hình khi có lớp phủ:** Tự động dịch video gốc lên `220px` (`crop=1080:1360:0:220,pad=1080:1920:0:0`) ở đoạn có thẻ để sản phẩm/chủ thể nằm trọn phía trên thẻ, không bị che khuất.
-    - **Typography:** Font `assets/fonts/BeVietnamPro-Bold.ttf` căn trái, chữ đen (`#111111`), cụm từ nhấn mạnh đặt trong `{...}` để tự động tô màu xanh nhấn (`#06804C`). Tạo nhanh qua `python create_hook_overlay.py -o temp_overlay.png --template mau_1_xanh --text "..."`.
+    - **Typography:** Font `assets/fonts/BeVietnamPro-Bold.ttf` căn trái, chữ đen (`#111111`), cụm từ nhấn mạnh đặt trong `{...}` để tự động tô màu xanh nhấn (`#06804C`). (Script `create_hook_overlay.py` chỉ để chạy tay, Agent tự dựng overlay trực tiếp theo đúng mẫu này, không chạy script.)
     - Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
   - **Giọng đọc AI (Agent tự tạo giọng, KHÔNG bắt buộc dùng CapCut):**
     - Khi dùng với Agent, **không bắt buộc dùng giọng CapCut / CapCut TTS API**. Agent có thể tự tạo giọng đọc bằng khả năng tạo giọng của chính Agent, hoặc dùng giọng riêng / TTS khác mà Agent có, miễn là giọng nam bản tin, đọc câu giật tít to, dứt khoát, âm lượng lớn (`volume=2.4`).
-    - Chỉ dùng CapCut TTS (`the_anh_28`, qua `tts_service.py`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc.
+    - Chỉ dùng CapCut TTS (`the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc, và Agent cũng không chạy script `tts_service.py` để gọi nó.
     - **Quy chuẩn viết thoại thuần Việt chuẩn TTS (tránh đọc ngọng / đọc sang tiếng Anh):** Khi viết `--voice-text` hoặc `--commentary`, dùng **100% tiếng Việt thuần Việt**, tránh chèn từ tiếng Anh (`combo, review, form, size, video, clip, sale, deal, ship, ok...` -> thay bằng tiếng Việt tự nhiên hoặc phiên âm), không viết tắt (`ko, đc, mn, sp, ib`), viết rõ đơn vị (`phần trăm`).
     - **TẮT 100% ÂM THANH GỐC TRONG 3.2S ĐẦU (`volume=0.0`):** Triệt tiêu hoàn toàn hiện tượng chồng tiếng / lẫn tạp âm gốc.
     - Nhạc nền Lo-fi fade-in nhẹ từ giây 2.8s để làm cầu nối sang video chính.
@@ -85,7 +86,7 @@
 ## 🧩 Mẫu layout tham chiếu
 - **Mẫu 1 — Màu Xanh Bản Đồ (Mặc định cho mọi agent):**
   - Thư mục chuẩn: `assets/templates/mau_1_xanh/` (`bg_overlay.png`, `blank_card.png`, `reference_layout.jpg`, `config.json`)
-  - Script dựng chuẩn: `create_hook_overlay.py --template mau_1_xanh`
+  - Agent tự dựng overlay trực tiếp theo mẫu này, không chạy script. Script `create_hook_overlay.py --template mau_1_xanh` chỉ để chạy tay.
 - **Mẫu phụ 28 Entertainment (chỉ dùng khi được yêu cầu riêng):**
   - Xem `assets/templates/reference_layout_28_entertainment.png` và hướng dẫn tại `assets/templates/reference_layout_28_entertainment.md`.
   - Font tiêu đề gần nhất với ảnh mẫu là **Oswald Variable Bold (weight 700–800)**; có thể thử **Anton** nếu cần nét dày hơn. Đây là nhận định từ ảnh raster, không phải xác nhận font gốc.
