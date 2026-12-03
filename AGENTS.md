@@ -15,14 +15,14 @@
 ### 1. Cấu trúc Video Hook 3s Vàng (The 3-Second Golden Hook Formula)
 - **Trích đoạn Hook 3.2s cao trào lên đầu (0.0s – 3.2s):**
   - **BẮT BUỘC Agent phải xem video trước** (xuất contact sheet 1fps hoặc xem trực tiếp) để tìm **đoạn cao trào / đắt giá nhất ở giữa hoặc cuối video** và truyền qua `--hook-start <giây_cao_trào>`. **Tuyệt đối KHÔNG lấy mặc định từ giây `0.0`** (tránh trùng fingerprint mở đầu video gốc và giảm Hook Rate).
-  - **Lớp Phủ Hook Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, CHỈ HIỂN THỊ ĐÚNG 3.2S ĐẦU):**
+  - **Lớp Phủ Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, người dùng chọn: 3.2s hoặc Full):**
     - **Mẫu layout tham chiếu bắt buộc:** `assets/templates/mau_1_xanh/reference_layout.jpg`.
     - **Phôi nền màu chuẩn:** `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1160px` trong suốt 100%, chuyển mờ gradient từ `Y = 1160..1380` sang nền xanh bản đồ ở nửa dưới).
     - **Mẫu thẻ trống sẵn sàng:** `assets/templates/mau_1_xanh/blank_card.png` (cấu hình màu tại `assets/templates/mau_1_xanh/config.json`).
     - **Thẻ tin tức trắng bo góc:** Đặt tại vùng dưới (`Y = 1200`), nền trắng (`#FFFFFF`), viền đen mảnh (`4px`), có **bóng đổ 3D lệch góc dưới phải** màu xanh ngọc đồng bộ (`#0CA866`) và **thanh nhấn nhỏ góc trên phải**.
-    - **Dịch khung hình khi có lớp phủ:** Tự động dịch video gốc lên `220px` (`crop=1080:1360:0:220,pad=1080:1920:0:0`) ở đoạn có thẻ để sản phẩm/chủ thể nằm trọn phía trên thẻ, không bị che khuất.
+    - **Dịch khung hình khi có lớp phủ:** Tự động dịch video gốc lên `220px` (`crop=1080:1360:0:220,pad=1080:1920:0:0`) ở đoạn có thẻ để sản phẩm/chủ thể nằm trọn phía trên thẻ, không bị che khuất — nếu chọn full thì dịch suốt video.
     - **Typography:** Font `assets/fonts/BeVietnamPro-Bold.ttf` căn trái, chữ đen (`#111111`), cụm từ nhấn mạnh đặt trong `{...}` để tự động tô màu xanh nhấn (`#06804C`). (Script `create_hook_overlay.py` chỉ để chạy tay, Agent tự dựng overlay trực tiếp theo đúng mẫu này, không chạy script.)
-    - Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
+    - **Người dùng chọn khi yêu cầu với Agent:** Mặc định là **3.2s đầu** — tại mốc 2.7s – 3.2s, lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**. Nếu người dùng yêu cầu **full** thì lớp phủ hiện **full suốt video, không fade out, không biến mất**. Agent làm theo đúng lựa chọn của người dùng trong từng yêu cầu.
   - **Giọng đọc AI (Agent tự tạo giọng, KHÔNG bắt buộc dùng CapCut):**
     - Khi dùng với Agent, **không bắt buộc dùng giọng CapCut / CapCut TTS API**. Agent có thể tự tạo giọng đọc bằng khả năng tạo giọng của chính Agent, hoặc dùng giọng riêng / TTS khác mà Agent có, miễn là giọng nam bản tin, đọc câu giật tít to, dứt khoát, âm lượng lớn (`volume=2.4`).
     - Chỉ dùng CapCut TTS (`the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc, và Agent cũng không chạy script `tts_service.py` để gọi nó.
@@ -30,7 +30,7 @@
     - **TẮT 100% ÂM THANH GỐC TRONG 3.2S ĐẦU (`volume=0.0`):** Triệt tiêu hoàn toàn hiện tượng chồng tiếng / lẫn tạp âm gốc.
     - Nhạc nền Lo-fi fade-in nhẹ từ giây 2.8s để làm cầu nối sang video chính.
 - **Phần Video chính (Từ 3.2s trở đi đến hết clip):**
-  - **Chuyển cảnh tại mốc 3s (`--transition`) & Các mốc chuyển cảnh do AI/Agent chọn (`--cut-points`):** Mặc định dùng `zoomin` (`0.40s`, tùy chọn `zoomin | smoothleft | fade | none`) tại mốc 3.2s; đồng thời Agent xem video/contact sheet để chọn **2–5 mốc chuyển ý/đổi góc tự nhiên** (cách nhau `3.5–5.5s`, tránh cắt ngang thao tác) truyền qua `--cut-points "5.2,9.8,14.5"` để tự động chèn `xfade` `0.25s` xen kẽ mượt mà.
+  - **Chuyển cảnh tại mốc 3s (`--transition`) & Các mốc chuyển cảnh do AI/Agent chọn (`--cut-points`):** Mặc định dùng `zoomin` (`0.80s`, tùy chọn `zoomin | smoothleft | fade | none`) tại mốc 3.2s — **không dùng 0.40s nữa, vì 0.40s quá nhẹ, gần như không thấy khi cảnh hook và cảnh chính giống nhau** (đã kiểm tra ở video 1 vỏ gối, 2026-12-03); đồng thời Agent xem video/contact sheet để chọn **2–5 mốc chuyển ý/đổi góc tự nhiên** (cách nhau `3.5–5.5s`, tránh cắt ngang thao tác) truyền qua `--cut-points "5.2,9.8,14.5"` để tự động chèn `xfade` `zoomin` `0.40s` xen kẽ mượt mà.
   - **Chế độ edit bán hàng (`--remix`):** Khi chạy thoại review/bán hàng thương mại, bật `--remix` để giữ nhịp nhanh cuốn hút (`1.18x–1.30x`), tự động lồng lặp đoạn hay 2 lần (kèm `hflip` đảo góc) đủ thời lượng thoại `25–35s` mà không làm chậm video.
   - **Lật góc / Cắt cảnh (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn thẻ), `split_flip` (lật trái ↔ phải luân phiên mỗi 4s, không đổi nội dung).
   - **Khung hình 1080 tự nhiên:** Giữ góc rộng thấy trọn vẹn chủ thể/nhân vật, **tuyệt đối KHÔNG zoom cận mặt** quá mức.
@@ -66,6 +66,7 @@
 ### 4. Quy chuẩn Kỹ thuật FFmpeg & Dung Lượng File
 - **Khóa thời lượng cứng (`-t <duration>`):** Luôn chỉ định `-t` bằng tổng thời lượng clip ở đầu ra FFmpeg để tránh lỗi render vòng lặp vô tận.
 - **Tối ưu dung lượng siêu nhẹ:** Dùng `-c:v libx264 -crf 22 -preset fast -maxrate 6000k -bufsize 12000k` để file video 1080p luôn đạt mức dung lượng chuẩn **10 – 15 MB** (nhẹ, mở mượt mà, tải TikTok tức thì).
+- **BẮT BUỘC định dạng màu `yuv420p`:** Luôn thêm `format=yuv420p` sau `xfade` / `overlay` và `-pix_fmt yuv420p` ở đầu ra. **Không để ra `yuv444p`** — điện thoại và TikTok không xem được file `yuv444p` (đã gặp ở video 1 vỏ gối, 2026-12-03).
 
 ---
 

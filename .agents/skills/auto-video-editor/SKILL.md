@@ -33,11 +33,11 @@ description: >-
 ### 1. Cấu trúc Hook 3 Giây Vàng (0.0s – 3.2s)
 - **Trích đoạn Hook Highlight lên đầu (0.0s – 3.2s):**
   - **Agent BẮT BUỘC xem video trước** (trích contact sheet `1fps` hoặc xem trực tiếp) để chọn **giây cao trào ở giữa hoặc cuối video** truyền vào `--hook-start <giây_cao_trào>`. **KHÔNG lấy từ giây `0.0`** để tránh trùng dấu vân tay frame mở đầu video gốc.
-- **Lớp Phủ Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, CHỈ HIỂN THỊ ĐÚNG 3.2S ĐẦU):**
+- **Lớp Phủ Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, người dùng chọn: 3.2s hoặc Full):**
   - **Nền:** Dùng `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1160px` trong suốt, chuyển mờ gradient từ `Y=1160..1380` sang nền xanh bản đồ).
-  - **Thẻ tin tức trắng bo góc:** Đặt tại `Y = 1200`, nền trắng, viền đen mảnh, bóng đổ 3D lệch góc dưới phải màu xanh đồng bộ, thanh nhấn nhỏ góc trên phải (đồng thời dịch video gốc lên `220px` ở đoạn có thẻ để không che sản phẩm).
+  - **Thẻ tin tức trắng bo góc:** Đặt tại `Y = 1200`, nền trắng, viền đen mảnh, bóng đổ 3D lệch góc dưới phải màu xanh đồng bộ, thanh nhấn nhỏ góc trên phải (đồng thời dịch video gốc lên `220px` ở đoạn có thẻ để không che sản phẩm — nếu chọn full thì dịch suốt video).
   - **Chữ trên thẻ:** Font **BeVietnamPro Bold**, căn trái, chữ đen; cụm từ nhấn mạnh đặt trong `{...}` để tô màu xanh nhấn.
-  - **Hiệu ứng biến mất:** Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
+  - **Người dùng chọn khi yêu cầu với Agent:** Mặc định là **3.2s đầu** — tại mốc 2.7s – 3.2s, lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**. Nếu người dùng yêu cầu **full** thì lớp phủ hiện **full suốt video, không fade out, không biến mất**. Agent làm theo đúng lựa chọn của người dùng trong từng yêu cầu.
 - **Giọng đọc AI Nam Bản Tin (Agent tự tạo giọng, KHÔNG bắt buộc CapCut):**
   - Khi dùng với Agent, **không bắt buộc dùng giọng CapCut / CapCut TTS API**. Agent có thể tự tạo giọng đọc bằng khả năng tạo giọng của chính Agent, hoặc dùng giọng riêng / TTS khác mà Agent có. Giọng đọc dứt khoát, to rõ (`volume=2.4`), hoàn tất trong khoảng 3.0s – 3.2s.
   - Chỉ dùng CapCut TTS (`the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc, và Agent cũng không chạy script để gọi nó.
@@ -49,7 +49,7 @@ description: >-
 ---
 
 ### 2. Phần Video Chính Sau 3.2s (Chuyển Cảnh Mượt & Full 1080 Sạch Sẽ)
-- **Hiệu ứng chuyển cảnh 3s (`--transition`) & Mốc chuyển cảnh tự nhiên (`--cut-points`):** Mặc định dùng `zoomin` (0.40s) chuyển mượt từ Hook 3.2s sang video chính (tùy chọn `zoomin`, `smoothleft`, `fade`, `none`). Ngoài ra Agent xem video để chọn **2–5 mốc đổi cảnh/đổi thao tác tay tự nhiên** (cách nhau `3.5–5.5s`) truyền qua `--cut-points "5.2,9.8,14.5"` để chèn `xfade` `0.25s` mượt mà.
+- **Hiệu ứng chuyển cảnh 3s (`--transition`) & Mốc chuyển cảnh tự nhiên (`--cut-points`):** Mặc định dùng `zoomin` (0.80s) chuyển từ Hook 3.2s sang video chính (tùy chọn `zoomin`, `smoothleft`, `fade`, `none`) — **không dùng 0.40s nữa, vì 0.40s quá nhẹ, gần như không thấy khi cảnh hook và cảnh chính giống nhau** (đã kiểm tra ở video 1 vỏ gối, 2026-12-03). Ngoài ra Agent xem video để chọn **2–5 mốc đổi cảnh/đổi thao tác tay tự nhiên** (cách nhau `3.5–5.5s`) truyền qua `--cut-points "5.2,9.8,14.5"` để chèn `xfade` `zoomin` `0.40s` mượt mà.
 - **Chế độ edit bán hàng (`--remix`):** Khi lồng tiếng review bán hàng 25–35s, bật `--remix` để giữ nhịp `1.18x–1.30x` và tự lồng lặp đoạn hay 2 lần (đảo góc `hflip`) cho đủ thời lượng thoại.
 - **Lật góc / Cắt cảnh không đổi nội dung (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn chữ), hoặc `split_flip` (lật trái ↔ phải luân phiên mỗi 4s để đổi bố cục liên tục mà vẫn giữ nguyên 100% nội dung).
 - **Khung hình chuẩn:** Giữ góc nhìn rộng tự nhiên, **KHÔNG zoom cận mặt** quá đà làm mất nhân vật xung quanh.
@@ -84,6 +84,7 @@ description: >-
 ### 4. Quy chuẩn Dung Lượng & Thời Lượng (Tránh Vòng Lặp Vô Tận)
 - **Khóa thời lượng cứng (`-t <duration>`):** Luôn chỉ định tham số `-t` chính xác bằng tổng thời lượng clip (ví dụ: `-t 21.47`) ở đầu ra FFmpeg để triệt tiêu lỗi render vô tận do các lớp lặp (`-loop 1`, `-stream_loop -1`).
 - **Chuẩn nén tối ưu:** Dùng `-c:v libx264 -crf 22 -preset fast -maxrate 6000k -bufsize 12000k` để file thành phẩm xuất ra luôn nhẹ chuẩn **10 – 15 MB** cho video 20-30s.
+- **BẮT BUỘC định dạng màu `yuv420p`:** Luôn thêm `format=yuv420p` sau `xfade` / `overlay` và `-pix_fmt yuv420p` ở đầu ra. **Không để ra `yuv444p`** — điện thoại và TikTok không xem được file `yuv444p` (đã gặp ở video 1 vỏ gối, 2026-12-03).
 
 ---
 
