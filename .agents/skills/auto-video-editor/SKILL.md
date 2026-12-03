@@ -1,7 +1,7 @@
 ---
 name: auto-video-editor
 description: >-
-  Biên tập video ngắn TikTok/Reels/Shorts chuẩn cấu trúc Hook 3s Vàng Bán Content (Lớp phủ nền chuyển sắc xanh ngọc Kênh 1 tối giản, Giọng đọc AI Nam Bản Tin do Agent tự tạo - không bắt buộc CapCut TTS, Tắt tiếng gốc 3s chống chồng tiếng, Video sau 3s sạch 100% full 1080), lách thuật toán Content ID & AI (bộ lọc màu phim ấm, pitch shift +4.5%, film grain, 30 FPS, tối ưu file nhẹ ~10MB), xuất bản theo Ngày/Video và tự động dọn dẹp file nguồn.
+  Biên tập video ngắn TikTok/Reels/Shorts chuẩn cấu trúc Hook 3s Vàng Bán Content (Lớp phủ nền chuyển sắc xanh ngọc Kênh 1 tối giản, Giọng đọc AI Nam Bản Tin do Agent tự tạo - không bắt buộc CapCut TTS, Tắt toàn bộ tiếng gốc suốt video, Video sạch 100% full 1080), lách thuật toán Content ID & AI (bộ lọc màu phim ấm, pitch shift +4.5%, film grain, 30 FPS, tối ưu file nhẹ ~10MB), xuất bản theo Ngày/Video và tự động dọn dẹp file nguồn.
 ---
 
 # Auto Video Editor (Chuẩn Bán Content Hook 3s Vàng & Lách Thuật Toán)
@@ -43,7 +43,7 @@ description: >-
   - Chỉ dùng CapCut TTS (`the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc, và Agent cũng không chạy script để gọi nó.
   - **Viết thoại 100% thuần Việt chuẩn TTS (tránh ngọng / đọc tiếng Anh):** Không dùng từ tiếng Anh (`combo, review, form, size, video, clip, sale, ship, ok...`) hay viết tắt (`ko, đc, mn, sp`) trong `--voice-text` và `--commentary`; thay bằng từ tiếng Việt tự nhiên hoặc phiên âm tiếng Việt.
 - **Chống Chồng Tiếng Tuyệt Đối:**
-  - Trong 3.2s đầu, **TẮT 100% ÂM THANH GỐC (`volume=0.0`)**. Chỉ có duy nhất tiếng giọng đọc AI Nam Bản Tin vang lên đanh gọn, không bị tạp âm hay tiếng gốc lẫn vào.
+  - Suốt video, **TẮT 100% ÂM THANH GỐC (`volume=0.0`)**. Chỉ có duy nhất tiếng giọng đọc vang lên đanh gọn, không bị tạp âm hay tiếng gốc lẫn vào.
   - Nhạc nền Lo-fi chỉ **fade-in nhẹ từ giây 2.8s** trở đi để làm cầu nối chuyển sang video chính.
 
 ---
@@ -54,7 +54,7 @@ description: >-
 - **Lật góc / Cắt cảnh không đổi nội dung (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn chữ), hoặc `split_flip` (lật trái ↔ phải luân phiên mỗi 4s để đổi bố cục liên tục mà vẫn giữ nguyên 100% nội dung).
 - **Khung hình chuẩn:** Giữ góc nhìn rộng tự nhiên, **KHÔNG zoom cận mặt** quá đà làm mất nhân vật xung quanh.
 - Âm thanh gốc chân thực trở lại đầy đủ kết hợp nhạc nền Lo-fi ngầm 12%.
-- **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):** Nếu người dùng muốn bình luận từ đầu tới cuối, Agent xem kỹ từng cảnh trên contact sheet và viết lời bình bằng **văn nói đời thường tự nhiên** bám sát hình ảnh (hoặc **Viết Lại Nhẹ Theo Thoại Gốc**: bóc thoại gốc rồi paraphrase nhẹ ~20–30% từ ngữ nhưng giữ nguyên cấu trúc & thứ tự ý của bản gốc; tuyệt đối không rập khuôn văn mẫu cứng nhắc, không ghi giá cụ thể). Canh độ dài **đọc kín hết clip (`~3.9–4.6 từ/giây` ở tốc độ `1.30x`)** và **luôn có câu CTA rõ ràng ở cuối** (vd gắn giỏ hàng góc trái), truyền qua `--commentary "..."` (tiếng gốc tự động hạ xuống `18%` làm nền, hoặc tắt hẳn với `--mute-original`).
+- **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):** Nếu người dùng muốn bình luận từ đầu tới cuối, Agent xem kỹ từng cảnh trên contact sheet và viết lời bình bằng **văn nói đời thường tự nhiên** bám sát hình ảnh (hoặc **Viết Lại Nhẹ Theo Thoại Gốc**: bóc thoại gốc rồi paraphrase nhẹ ~20–30% từ ngữ nhưng giữ nguyên cấu trúc & thứ tự ý của bản gốc; tuyệt đối không rập khuôn văn mẫu cứng nhắc, không ghi giá cụ thể). Canh độ dài **đọc kín hết clip (`~3.9–4.6 từ/giây` ở tốc độ `1.30x`)** và **luôn có câu CTA rõ ràng ở cuối** (vd gắn giỏ hàng góc trái), truyền qua `--commentary "..."` (luôn tắt toàn bộ tiếng gốc với `--mute-original`, không giữ `18%` làm nền nữa).
 - **Học kịch bản Beaubybim (@beaubybim, Bim Beauty) cho video bán hàng:** Hook là **tên sản phẩm + 1 điểm nổi bật nhất, 5–8 từ, nói tự nhiên như chia sẻ** (“kẹp tóc nơ công chúa siêu xinh”, “kem đánh răng thơm mùi hoa nhài”, “mua 1 mà có cả 3 cặp tai nghe... quá là tiện”), không chào hỏi, không viết hoa toàn bộ kiểu tin tức. Sau hook là **demo ngay**: cầm / dùng thử, cận cảnh chất liệu / kết quả, 2–3 ý cảm nhận thật, mỗi ý gắn với một cảnh. Kết chốt nhẹ, **không đưa giá**, chỉ “bấm giỏ hàng góc trái xem thử nhé” / “đồ ở trong video có hết ở dưới”. Video ngắn 23–29 giây.
 
 ---

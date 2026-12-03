@@ -36,13 +36,13 @@
   - **Chế độ edit bán hàng (`--remix`):** Khi chạy thoại review/bán hàng thương mại, bật `--remix` để giữ nhịp nhanh cuốn hút (`1.18x–1.30x`), tự động lồng lặp đoạn hay 2 lần (kèm `hflip` đảo góc) đủ thời lượng thoại `25–35s` mà không làm chậm video.
   - **Lật góc / Cắt cảnh (`--flip-mode`):** Hỗ trợ `off` (giữ nguyên), `hflip` (lật ngang toàn bộ trước khi chèn thẻ), `split_flip` (lật trái ↔ phải luân phiên mỗi 4s, không đổi nội dung).
   - **Khung hình 1080 tự nhiên:** Giữ góc rộng thấy trọn vẹn chủ thể/nhân vật, **tuyệt đối KHÔNG zoom cận mặt** quá mức.
-  - Giữ nguyên vẹn âm thanh gốc chân thực kết hợp lớp nhạc nền Lo-fi ngầm 12%.
+  - Bỏ toàn bộ âm thanh gốc (tắt 100% suốt video, `volume=0.0`), chỉ còn giọng đọc + nhạc nền Lo-fi ngầm 12%.
 - **Chế độ Thoại Bình Luận Xuyên Suốt (`--commentary`):**
   - Khi người dùng yêu cầu bình luận / lồng tiếng từ đầu đến cuối video, Agent **xem kỹ từng khung hình trên contact sheet** để viết lời thoại **bám sát hành động/chi tiết thật đang diễn ra trên màn hình**, dùng **văn nói đời thường tự nhiên** (tuyệt đối **KHÔNG rập khuôn văn mẫu** như *"Mình biết lý do tại sao..."*, *"hạn chế tình trạng..."*, *"tính ứng dụng..."*, *"siêu phẩm..."* và **không đưa giá tiền cụ thể**):
     - **Kể chuyện / Giải trí:** Tự nhiên, dí dỏm vừa phải như đang xem cùng bạn bè, câu ngắn gọn khớp nhịp chuyển cảnh.
     - **Review Bán Hàng (nhịp người dùng thật chia sẻ, xưng *mình – mọi người*):** Dẫn vào tự nhiên từ chính sản phẩm trên hình -> cảm nhận thật khi cầm/mặc/dùng -> giải thích trước điểm khách dễ hiểu nhầm -> 1 mẹo nhỏ bảo quản/sử dụng -> chốt nhẹ nhàng. Linh hoạt thay đổi cách mở đầu theo từng sản phẩm, không copy nguyên khung cứng.
     - **Viết Lại Nhẹ Theo Thoại Gốc (Light Rewrite):** Khi video nguồn đã có sẵn lời thoại hay, Agent nghe/bóc lại thoại gốc rồi **paraphrase nhẹ ~20–30% từ ngữ/cách diễn đạt** để tránh trùng lặp, **giữ nguyên cấu trúc, thứ tự ý và nhịp độ của bản gốc** (không tự ý bịa thêm hay đổi mạch chuyện).
-  - Canh độ dài lời bình **đọc kín hết clip** (`~3.9 – 4.6 từ/giây` ở tốc độ `1.30x`, ví dụ phần thân 18s viết khoảng `70–83 từ`) và **luôn có câu CTA rõ ràng ở cuối** (ví dụ gắn giỏ hàng góc trái bên dưới). Truyền qua `--commentary "..."` (mặc định giữ tiếng gốc nhỏ `18%` làm nền qua `--commentary-orig-vol 0.18`).
+  - Canh độ dài lời bình **đọc kín hết clip** (`~3.9 – 4.6 từ/giây` ở tốc độ `1.30x`, ví dụ phần thân 18s viết khoảng `70–83 từ`) và **luôn có câu CTA rõ ràng ở cuối** (ví dụ gắn giỏ hàng góc trái bên dưới). Truyền qua `--commentary "..."` (luôn tắt toàn bộ tiếng gốc với `--mute-original`, không giữ `18%` làm nền nữa).
 
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)
 - **Bộ lọc màu phim ấm ngả vàng + Lớp phủ màu nhẹ (Reup Color Shift):**
