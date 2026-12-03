@@ -90,12 +90,13 @@ description: >-
 
 ## 🛠️ Quy Trình Lệnh Chuẩn Thực Thi
 
-### Bước 0: Xem Video & Chọn Điểm Cao Trào (`--hook-start`)
+### Bước 0: Xem Video & Chọn Điểm Cao Trào (`--hook-start`) — Agent vào vai chuyên gia edit
 Agent phải kiểm tra nội dung video nguồn (ví dụ xuất contact sheet 1fps) để xác định chính xác giây cao trào ở **giữa hoặc cuối video**:
 ```bash
 ffmpeg -y -i input_videos/<video>.mp4 -vf "fps=1,scale=360:-1,tile=4x4" -frames:v 1 temp_contact.jpg
 ```
 Sau đó đọc `temp_contact.jpg` để chọn `--hook-start` (ví dụ `10.5` hoặc `14.0`, tránh `0.0`) và viết `--hook-text` đúng ngữ cảnh cao trào.
+**Chuyên gia edit:** Agent xem kỹ toàn bộ video, đánh giá từng đoạn — đoạn nào **đắt giá thì giữ lại** (cao trào, sản phẩm rõ, tay thao tác đẹp, chi tiết bán hàng), đoạn nào **không hay thì cắt nhẹ đi** (rung, mờ, lặp lại, khoảng lặng, thao tác thừa, đoạn lan man). Cắt nhẹ, không cắt quá tay, giữ nhịp tự nhiên và đủ thời lượng cho lời bình, không cắt mất đoạn đắt giá hay đoạn demo sản phẩm.
 
 ### Bước 1: Thực hiện Pipeline Chuẩn (Agent tự làm trực tiếp, KHÔNG chạy script)
 Các lệnh `auto_hook_editor.py` dưới đây chỉ là tham khảo / chạy tay — Agent không chạy script, Agent tự thực hiện từng bước theo đúng tham số đó.
