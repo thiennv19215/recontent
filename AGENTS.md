@@ -22,9 +22,10 @@
     - **Dịch khung hình khi có lớp phủ:** Tự động dịch video gốc lên `220px` (`crop=1080:1360:0:220,pad=1080:1920:0:0`) ở đoạn có thẻ để sản phẩm/chủ thể nằm trọn phía trên thẻ, không bị che khuất.
     - **Typography:** Font `assets/fonts/BeVietnamPro-Bold.ttf` căn trái, chữ đen (`#111111`), cụm từ nhấn mạnh đặt trong `{...}` để tự động tô màu xanh nhấn (`#06804C`). Tạo nhanh qua `python create_hook_overlay.py -o temp_overlay.png --template mau_1_xanh --text "..."`.
     - Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
-  - **Giọng đọc AI Nam Bản Tin (CapCut TTS API - `the_anh_28`):**
-    - Lồng tiếng giọng Nam Bản Tin đọc câu giật tít to, dứt khoát, âm lượng lớn (`volume=2.4`).
-    - **Quy chuẩn viết thoại thuần Việt chuẩn TTS (tránh đọc ngọng / đọc sang tiếng Anh):** Khi viết `--voice-text` hoặc `--commentary`, dùng **100% tiếng Việt thuần Việt**, tránh chèn từ tiếng Anh (`combo, review, form, size, video, clip, sale, deal, ship, ok...` -> thay bằng tiếng Việt tự nhiên hoặc phiên âm), không viết tắt (`ko, đc, mn, sp, ib`), viết rõ đơn vị (`phần trăm`). (`tts_service.py` cũng tự chuẩn hóa bổ sung trước khi gọi API).
+  - **Giọng đọc AI (Agent tự tạo giọng, KHÔNG bắt buộc dùng CapCut):**
+    - Khi dùng với Agent, **không bắt buộc dùng giọng CapCut / CapCut TTS API**. Agent có thể tự tạo giọng đọc bằng khả năng tạo giọng của chính Agent, hoặc dùng giọng riêng / TTS khác mà Agent có, miễn là giọng nam bản tin, đọc câu giật tít to, dứt khoát, âm lượng lớn (`volume=2.4`).
+    - Chỉ dùng CapCut TTS (`the_anh_28`, qua `tts_service.py`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc.
+    - **Quy chuẩn viết thoại thuần Việt chuẩn TTS (tránh đọc ngọng / đọc sang tiếng Anh):** Khi viết `--voice-text` hoặc `--commentary`, dùng **100% tiếng Việt thuần Việt**, tránh chèn từ tiếng Anh (`combo, review, form, size, video, clip, sale, deal, ship, ok...` -> thay bằng tiếng Việt tự nhiên hoặc phiên âm), không viết tắt (`ko, đc, mn, sp, ib`), viết rõ đơn vị (`phần trăm`).
     - **TẮT 100% ÂM THANH GỐC TRONG 3.2S ĐẦU (`volume=0.0`):** Triệt tiêu hoàn toàn hiện tượng chồng tiếng / lẫn tạp âm gốc.
     - Nhạc nền Lo-fi fade-in nhẹ từ giây 2.8s để làm cầu nối sang video chính.
 - **Phần Video chính (Từ 3.2s trở đi đến hết clip):**

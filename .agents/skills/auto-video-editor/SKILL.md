@@ -1,7 +1,7 @@
 ---
 name: auto-video-editor
 description: >-
-  Biên tập video ngắn TikTok/Reels/Shorts chuẩn cấu trúc Hook 3s Vàng Bán Content (Lớp phủ nền chuyển sắc xanh ngọc Kênh 1 tối giản, Giọng đọc AI Nam Bản Tin CapCut TTS, Tắt tiếng gốc 3s chống chồng tiếng, Video sau 3s sạch 100% full 1080), lách thuật toán Content ID & AI (bộ lọc màu phim ấm, pitch shift +4.5%, film grain, 30 FPS, tối ưu file nhẹ ~10MB), xuất bản theo Ngày/Video và tự động dọn dẹp file nguồn.
+  Biên tập video ngắn TikTok/Reels/Shorts chuẩn cấu trúc Hook 3s Vàng Bán Content (Lớp phủ nền chuyển sắc xanh ngọc Kênh 1 tối giản, Giọng đọc AI Nam Bản Tin do Agent tự tạo - không bắt buộc CapCut TTS, Tắt tiếng gốc 3s chống chồng tiếng, Video sau 3s sạch 100% full 1080), lách thuật toán Content ID & AI (bộ lọc màu phim ấm, pitch shift +4.5%, film grain, 30 FPS, tối ưu file nhẹ ~10MB), xuất bản theo Ngày/Video và tự động dọn dẹp file nguồn.
 ---
 
 # Auto Video Editor (Chuẩn Bán Content Hook 3s Vàng & Lách Thuật Toán)
@@ -24,7 +24,7 @@ description: >-
   - **Font Chữ:**
     - Thẻ tin tức mặc định: `assets/fonts/BeVietnamPro-Bold.ttf`
     - Layout banner phụ: `assets/fonts/Anton-Regular.ttf`
-  - **Dịch vụ TTS:** `tts_service.py` (Giọng Nam Bản Tin Thế Anh 28: `--voice the_anh_28`)
+  - **Giọng đọc:** Agent tự tạo giọng / dùng giọng riêng (không bắt buộc CapCut). Chỉ dùng CapCut TTS qua `tts_service.py` (`--voice the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut.
 
 ---
 
@@ -38,9 +38,10 @@ description: >-
   - **Thẻ tin tức trắng bo góc:** Đặt tại `Y = 1200`, nền trắng, viền đen mảnh, bóng đổ 3D lệch góc dưới phải màu xanh đồng bộ, thanh nhấn nhỏ góc trên phải (đồng thời dịch video gốc lên `220px` ở đoạn có thẻ để không che sản phẩm).
   - **Chữ trên thẻ:** Font **BeVietnamPro Bold**, căn trái, chữ đen; cụm từ nhấn mạnh đặt trong `{...}` để tô màu xanh nhấn.
   - **Hiệu ứng biến mất:** Tại mốc 2.7s – 3.2s, Lớp phủ mờ dần (Fade out 0.5s) và **biến mất hoàn toàn**.
-- **Giọng đọc AI Nam Bản Tin (CapCut TTS API - `the_anh_28`):**
-  - Giọng đọc dứt khoát, to rõ (`volume=2.4`), hoàn tất trong khoảng 3.0s – 3.2s.
-  - **Viết thoại 100% thuần Việt chuẩn TTS (tránh ngọng / đọc tiếng Anh):** Không dùng từ tiếng Anh (`combo, review, form, size, video, clip, sale, ship, ok...`) hay viết tắt (`ko, đc, mn, sp`) trong `--voice-text` và `--commentary`; thay bằng từ tiếng Việt tự nhiên hoặc phiên âm tiếng Việt. (`tts_service.py` cũng tự chuẩn hóa bổ sung).
+- **Giọng đọc AI Nam Bản Tin (Agent tự tạo giọng, KHÔNG bắt buộc CapCut):**
+  - Khi dùng với Agent, **không bắt buộc dùng giọng CapCut / CapCut TTS API**. Agent có thể tự tạo giọng đọc bằng khả năng tạo giọng của chính Agent, hoặc dùng giọng riêng / TTS khác mà Agent có. Giọng đọc dứt khoát, to rõ (`volume=2.4`), hoàn tất trong khoảng 3.0s – 3.2s.
+  - Chỉ dùng CapCut TTS (`the_anh_28`, qua `tts_service.py`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc.
+  - **Viết thoại 100% thuần Việt chuẩn TTS (tránh ngọng / đọc tiếng Anh):** Không dùng từ tiếng Anh (`combo, review, form, size, video, clip, sale, ship, ok...`) hay viết tắt (`ko, đc, mn, sp`) trong `--voice-text` và `--commentary`; thay bằng từ tiếng Việt tự nhiên hoặc phiên âm tiếng Việt.
 - **Chống Chồng Tiếng Tuyệt Đối:**
   - Trong 3.2s đầu, **TẮT 100% ÂM THANH GỐC (`volume=0.0`)**. Chỉ có duy nhất tiếng giọng đọc AI Nam Bản Tin vang lên đanh gọn, không bị tạp âm hay tiếng gốc lẫn vào.
   - Nhạc nền Lo-fi chỉ **fade-in nhẹ từ giây 2.8s** trở đi để làm cầu nối chuyển sang video chính.
@@ -118,14 +119,15 @@ python auto_hook_editor.py \
   --hook-text "Câu mở đầu {cụm từ nhấn mạnh} phần nội dung" \
   --commentary "<Lời bình tự nhiên 100-145 từ (~25-35s), bám sát hình ảnh, kết thúc bằng CTA bấm giỏ hàng góc trái>"
 ```
-*(Script tự động tạo lớp phủ Mẫu 1 Màu Xanh, gọi CapCut TTS `the_anh_28`, chuyển cảnh `zoomin`, render FFmpeg 1 bước lách Content ID, xuất `thumbnail.jpg` tại `1.8s` và xóa file nguồn.)*
+*(Script tự động tạo lớp phủ Mẫu 1 Màu Xanh, tạo giọng đọc bằng giọng Agent tự tạo (không bắt buộc CapCut TTS), chuyển cảnh `zoomin`, render FFmpeg 1 bước lách Content ID, xuất `thumbnail.jpg` tại `1.8s` và xóa file nguồn.)*
 
 *(Hoặc nếu cần dựng riêng từng bước thủ công:)*
 ```bash
 python create_hook_overlay.py -o temp_overlay.png --template mau_1_xanh --text "Câu mở đầu {cụm từ nhấn mạnh} phần nội dung còn lại"
 ```
 
-### Bước 2: Tạo Giọng Đọc AI Nam Bản Tin (CapCut TTS)
+### Bước 2: Tạo Giọng Đọc AI Nam Bản Tin (Agent tự tạo giọng, không bắt buộc CapCut)
+Agent tự tạo giọng đọc và lưu thành `temp_voice.mp3`. Chỉ dùng lệnh dưới đây khi người dùng yêu cầu riêng dùng CapCut:
 ```bash
 python tts_service.py --text "<Câu giật tít 3s>" --voice the_anh_28 -o temp_voice.mp3
 ```
