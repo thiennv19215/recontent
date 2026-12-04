@@ -8,7 +8,6 @@ import fcntl
 import json
 import math
 import os
-import random
 import re
 import subprocess
 import tempfile
@@ -152,6 +151,98 @@ def _upload_video_gemini(video_path: Path, api_key: str) -> str:
     raise TimeoutError("Gemini video file processing timeout")
 
 
+TTS_WORDS_PER_SEC = 3.9  # CapCut voice at rate 1.30 measured ~3.8-4.2 Vietnamese words/sec
+
+# Price / promo talk that TikTok Shop may flag (comparisons, "cheap", promos)
+_PRICE_RE = re.compile(
+    r"\b(rẻ|đắt|hời|ưu đãi|giảm giá|khuyến mãi|tiết kiệm|trợ giá|săn sale|giá tốt|giá hời|"
+    r"tốn kém|khá tốn|đỡ tốn|tốn tiền)\b",
+    re.IGNORECASE,
+)
+
+
+def _plan_durations(durations: list[float]) -> dict:
+    """Estimate final video length and body word budget the same way auto_hook_editor.py renders it."""
+    total_dur = sum(durations)
+    if len(durations) > 1:
+        if total_dur >= 28.0:
+            est_total = max(25.0, min(42.0, total_dur * 0.78))
+        else:
+            est_total = max(12.0, total_dur * 0.85)
+        n_segs_min = max(5, int(est_total // 2.4))
+        n_segs_max = max(n_segs_min + 3, int(est_total // 1.6))
+    else:
+        d = durations[0]
+        hook_reuse = 3.2 if (d - 3.2) >= 9.0 else 0.0  # renderer drops the hook range from the body on longer clips
+        est_total = 3.2 + max(1.0, d - hook_reuse) / 1.25 - 0.6
+        n_segs_min, n_segs_max = 4, 8
+    # Body voice starts after the ~3.2s hook voice + breath and must end ~0.2s before the video ends
+    body_sec = max(3.0, est_total - 3.55)
+    max_words = max(12, int(round(body_sec * TTS_WORDS_PER_SEC)))
+    min_words = max(8, int(round(body_sec * 2.8)))
+    return {
+        "target_total": est_total,
+        "body_sec": body_sec,
+        "min_words": min_words,
+        "max_words": max_words,
+        "n_segs_min": n_segs_min,
+        "n_segs_max": n_segs_max,
+    }
+
+
+_DANGLING_TAIL = {
+    "và", "nhưng", "mà", "thì", "là", "của", "với", "cho", "rất", "cực", "kỳ", "siêu",
+    "quá", "thật", "nên", "để", "vì", "khi", "đã", "đang", "sẽ", "cũng", "luôn", "lại", "hơn",
+}
+
+
+def _trim_words(text: str, limit: int) -> str:
+    """Trim text to `limit` words at a natural boundary and keep {highlight} braces balanced."""
+    words = text.split()
+    if len(words) <= limit:
+        return text
+    cut = " ".join(words[:limit])
+    min_keep = max(4, int(limit * 0.5))
+    m = re.search(r"^(.*[,.!?…])\s", cut + " ")
+    brace_end = cut.rfind("}")
+    if m and len(m.group(1).split()) >= min_keep:
+        cut = m.group(1)
+    elif brace_end != -1 and len(cut[: brace_end + 1].split()) >= min_keep:
+        cut = cut[: brace_end + 1]  # end right after the highlighted phrase
+    tail = cut.split()
+    for _ in range(2):  # drop a dangling connector/intensifier left at the end
+        if len(tail) > min_keep and tail[-1].strip(",.!?…").lower() in _DANGLING_TAIL:
+            tail.pop()
+    cut = " ".join(tail).rstrip(" ,;:-")
+    if cut.count("{") > cut.count("}"):
+        cut += "}"
+    elif cut.count("}") > cut.count("{"):
+        cut = cut.replace("}", "")
+    return cut
+
+
+def _fit_commentary(text: str, max_words: int) -> str:
+    """Drop middle sentences (keep the opening and the closing CTA) until the body fits the word budget."""
+    if len(text.split()) <= max_words:
+        return text
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", text.strip()) if s.strip()]
+    if len(sentences) <= 1:
+        return _trim_words(text, max_words)
+    last = sentences[-1]
+    kept: list[str] = []
+    used = len(last.split())
+    for s in sentences[:-1]:
+        n = len(s.split())
+        if used + n <= max_words:
+            kept.append(s)
+            used += n
+        else:
+            break
+    if not kept and len(last.split()) > max_words:
+        return _trim_words(last, max_words)
+    return " ".join(kept + [last])
+
+
 def _build_prompt(
     duration: float,
     hint: str = "",
@@ -186,27 +277,19 @@ def _build_prompt(
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
         if custom_hook
-        else '  "hook_text": "<tiêu đề ngắn gọn 6-10 từ (tối đa 2 dòng để tránh lỗi quá nhiều văn bản), đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
+        else '  "hook_text": "<tiêu đề ngắn gọn 6-10 từ (TỐI ĐA 10 từ, tối đa 2 dòng để tránh lỗi quá nhiều văn bản), đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
     )
 
-    # Pre-calculate ideal target output duration before writing script:
-    # - Multi-video: ideal 25-45s (interleaved highlights; trim down if total > 45s, keep natural if shorter)
-    # - Single video: keep natural duration (never stretch/loop short clips)
+    # Pre-calculate the expected output length before writing the script (mirrors auto_hook_editor.py):
+    # - Multi-video: ideal 25-42s of interleaved highlights (trim down if the sources are long)
+    # - Single video: natural length; the hook range is dropped from the body when >= 9s of other footage remains
+    plan_d = _plan_durations(dur_list)
     ref_dur = total_dur if multi_video else duration
-    if multi_video:
-        if total_dur >= 28.0:
-            target_total = max(25.0, min(42.0, total_dur * 0.78))
-        else:
-            target_total = max(12.0, total_dur * 0.85)
-        n_segs_min = max(5, int(target_total // 2.4))
-        n_segs_max = max(n_segs_min + 3, int(target_total // 1.6))
-    else:
-        target_total = max(9.0, min(42.0, duration * 0.90))
-        n_segs_min, n_segs_max = 4, 8
-
-    body_sec = max(5.5, target_total - 2.8)
-    min_words = max(20, int(round(body_sec * 3.5)))
-    max_words = max(min_words + 8, int(round(body_sec * 4.1)))
+    target_total = plan_d["target_total"]
+    body_sec = plan_d["body_sec"]
+    min_words = plan_d["min_words"]
+    max_words = plan_d["max_words"]
+    n_segs_min, n_segs_max = plan_d["n_segs_min"], plan_d["n_segs_max"]
     if commentary_mode and commentary_style == "rewrite":
         comm_rule = (
             f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '
@@ -223,23 +306,22 @@ def _build_prompt(
             "GÓC GỌI ĐÚNG TỆP NGƯỜI DÙNG: Gọi thẳng nhóm người dùng cụ thể đang hiện tình huống trên hình (vd người hay nấu ăn, mẹ bỉm, dân văn phòng, hay đi mưa...) bằng giọng gần gũi, không sáo rỗng.",
             "GÓC CHIA SẺ THẬT SAU KHI DÙNG: Vào thẳng cảm nhận thật tay/thật mắt khi cầm món đồ trên hình, khen đúng chỗ đáng khen và nhắc khéo 1 lưu ý nhỏ cho khách biết trước.",
         ]
-        cta_styles = [
-            "Mình gắn sẵn ở giỏ hàng góc trái bên dưới, mọi người bấm vào xem thử nhé.",
-            "Đồ mình dùng trong clip có ở giỏ hàng góc trái, cả nhà tham khảo thử nha.",
-            "Ai đang cần thì bấm giỏ hàng góc trái xem đúng phân loại giúp mình nhé.",
-            "Mọi người bấm vào giỏ hàng góc trái bên dưới để xem chi tiết mẫu này nha.",
-            "Link sản phẩm mình để gọn ở giỏ hàng góc trái, cả nhà ghé xem thử nhé.",
-        ]
-        chosen_angle = random.choice(story_angles)
-        chosen_cta = random.choice(cta_styles)
+        hint_line += (
+            "Sau khi quan sát cảnh, chọn góc kể phù hợp nhất cho voice_text và triển khai tiếp trong commentary. "
+            "Ưu tiên chi tiết hoặc thao tác nhìn rõ ở đoạn hook. Chỉ so sánh trước và sau khi có hình minh họa cả hai. "
+            "Các góc dưới đây là gợi ý, có thể mở thẳng vào chi tiết nếu không góc nào hợp:\n- "
+            + "\n- ".join(story_angles) + "\n"
+        )
         comm_rule = (
-            f'  "commentary": "<{chosen_angle} '
-            f'BẮT BUỘC viết ĐỦ DÀI từ {min_words} đến {max_words} từ để đọc KÍN HẾT từ đầu tới giây cuối của clip (tuyệt đối không viết ngắn bị hụt tiếng ở cuối). '
-            'Mở đầu nối liền mạch tiếp ý từ câu voice_text (TUYỆT ĐỐI KHÔNG lặp lại câu voice_text hay tiêu đề hook_text ở đầu commentary, KHÔNG chào hỏi xin chào, KHÔNG đọc tên sản phẩm khô khan). '
+            f'  "commentary": "<Phần thân sau lời hook, dự kiến có khoảng {body_sec:.1f} giây. '
+            'Canh lời theo thời lượng các đoạn thực sự giữ lại sau cắt và tăng tốc. '
+            f'TỐI ĐA {max_words} từ (đếm kỹ, viết dài hơn sẽ bị cắt bớt câu), không có số từ tối thiểu. '
+            'Clip ít chi tiết chỉ cần một ý hữu ích và một câu chốt. Chừa nhịp thở ngắn, không thêm câu đệm cho đủ chữ. '
+            'Mở đầu nối liền mạch tiếp ý từ câu voice_text (TUYỆT ĐỐI KHÔNG lặp lại câu voice_text hay tiêu đề hook_text ở đầu commentary, KHÔNG chào hỏi xin chào, nhắc tên sản phẩm tự nhiên trong câu thay vì đọc như bảng thông số). '
             'MẮT THẤY GÌ MIỆNG NÓI NẤY: chỉ mô tả đúng cảnh/thao tác thật có trong scenes (không bịa cảnh không có trên hình). '
-            'Văn nói đời thường 100% như người thật đang trò chuyện, câu ngắn 8-12 từ có dấu phẩy ngắt nhịp tự nhiên. '
+            'Dùng văn nói đời thường, thay đổi độ dài câu theo ý và ngắt nhịp tự nhiên. '
             'TUYỆT ĐỐI CẤM văn mẫu AI & cụm từ sáo rỗng lặp đi lặp lại: không dùng siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, Mình biết lý do tại sao, không ghi giá tiền. '
-            f'Câu cuối chốt nhẹ nhàng tự nhiên (gợi ý biến tấu theo kiểu: {chosen_cta})>",\n'
+            'Chốt nhẹ một câu về giỏ hàng góc trái, ưu tiên gắn với chi tiết hoặc nhu cầu vừa nhắc và không bịa thông tin sản phẩm>",\n'
         )
     elif commentary_mode:
         comm_rule = (
@@ -260,7 +342,9 @@ def _build_prompt(
         "   - CẤM từ khẳng định tuyệt đối / phóng đại: tuyệt đối, 100%, một trăm phần trăm, duy nhất, số 1, tốt nhất, rẻ nhất, đỉnh nhất, vĩnh viễn, hoàn hảo, cam kết, đảm bảo.\n"
         "   - CẤM từ dễ vi phạm TikTok Shop: miễn ship, miễn phí vận chuyển, giá tiền cụ thể, xả lỗ, thanh lý toàn bộ, inbox, nhắn tin riêng, Zalo, Facebook, chuyển khoản, đặt ngoài.\n"
         "   - CẤM từ y tế / thần thánh hóa: thần thánh, dứt điểm, khỏi hẳn, chữa khỏi, đặc trị, trị tận gốc, giảm cân cấp tốc, trắng bật tông ngay lập tức, siêu phẩm.\n"
-        "   - Thay bằng trải nghiệm cá nhân an toàn: 'cá nhân mình thấy...', 'dùng khá tiện', 'hỗ trợ...', 'bấm giỏ hàng góc trái xem ưu đãi nhé'.\n\n"
+        "   - CẤM nói về giá & so sánh giá: không so với chợ/siêu thị/nơi khác, không dùng rẻ, rẻ hơn, rẻ bất ngờ, đắt, đắt quá, hời, giá tốt, giá hời, tiết kiệm hơn, đỡ tốn kém, ưu đãi, khuyến mãi, giảm giá, trợ giá, săn sale.\n"
+        "   - Thay bằng trải nghiệm cá nhân an toàn: 'cá nhân mình thấy...', 'dùng khá tiện', 'hỗ trợ...', 'bấm giỏ hàng góc trái xem chi tiết nhé'.\n"
+        "4. BẮT BUỘC nói rõ đây là sản phẩm gì (tên gọi thông dụng hoặc công dụng nhìn thấy trên hình, vd 'túi bọc thực phẩm có chun') ít nhất 1 lần trong voice_text hoặc commentary. Ghi tên đó vào `scenes`. Không bịa thông số hay chất liệu không nhìn thấy.\n\n"
         "{\n"
         '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
         f'  "hook_video_index": <số nguyên 0..{len(dur_list)-1}, chọn video có cảnh cao trào tốt nhất làm Hook>,\n'
@@ -275,7 +359,7 @@ def _build_prompt(
         )
         + f"{hook_rule}"
         f"{comm_rule}"
-        '  "voice_text": "<câu Hook mở đầu 8-14 từ thật đời thường, sáng tạo và khớp đúng góc tiếp cận đã chọn (TUYỆT ĐỐI tránh lặp lại mãi các mẫu sáo như Sợ... thì né... hay Ai hay... thì xem ngay...), đọc trọn 2.5-3.0s để nối liền mạch sang commentary, không dấu {}>",\n'
+        '  "voice_text": "<câu Hook mở đầu 8-14 từ (TỐI ĐA 14 từ) thật đời thường, sáng tạo và khớp đúng góc tiếp cận đã chọn (TUYỆT ĐỐI tránh lặp lại mãi các mẫu sáo như Sợ... thì né... hay Ai hay... thì xem ngay...), đọc trọn 2.5-3.0s để nối liền mạch sang commentary, không dấu {}>",\n'
         '  "title_slug": "<ten_khong_dau_gach_duoi>"\n'
         "}"
     )
@@ -325,6 +409,7 @@ def analyze_videos(
 
     _wait_rate_limit(min_interval)
 
+    data: dict | None = None
     if gemini_key and not gemini_key.startswith("AQ.") and not (vision_base and vision_key):
         model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
         parts: list[dict] = []
@@ -342,26 +427,38 @@ def analyze_videos(
                 "role": "user",
                 "parts": parts,
             }],
-            "generationConfig": {"temperature": 0.88},
+            "generationConfig": {"temperature": 0.88, "responseMimeType": "application/json"},
         }
-        try:
-            resp = _post_with_retry(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}",
-                payload=payload,
-            )
-        except requests.HTTPError as exc:
-            status_code = exc.response.status_code if exc.response is not None else 0
-            fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite").strip()
-            if status_code in {429, 503} and fallback_model and fallback_model != model:
-                print(f"[FALLBACK] {model} lỗi HTTP {status_code}, chuyển sang {fallback_model}...", flush=True)
+
+        def _gemini_generate(p: dict) -> str:
+            try:
                 resp = _post_with_retry(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{fallback_model}:generateContent?key={gemini_key}",
-                    payload=payload,
-                    max_retries=1,
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}",
+                    payload=p,
                 )
-            else:
-                raise
-        text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            except requests.HTTPError as exc:
+                status_code = exc.response.status_code if exc.response is not None else 0
+                fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite").strip()
+                if status_code in {429, 503} and fallback_model and fallback_model != model:
+                    print(f"[FALLBACK] {model} lỗi HTTP {status_code}, chuyển sang {fallback_model}...", flush=True)
+                    resp = _post_with_retry(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{fallback_model}:generateContent?key={gemini_key}",
+                        payload=p,
+                        max_retries=1,
+                    )
+                else:
+                    raise
+            return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+
+        text = _gemini_generate(payload)
+        try:
+            data = _extract_json(text)
+        except ValueError as exc:
+            # Malformed JSON (e.g. unterminated string): ask once more with a cooler temperature
+            print(f"[RETRY] Gemini trả JSON lỗi ({exc}), gọi lại 1 lần...", flush=True)
+            payload["generationConfig"]["temperature"] = 0.6
+            text = _gemini_generate(payload)
+            data = _extract_json(text)
     else:
         img_b64_list: list[str] = []
         step, tiles = 1.0, 1
@@ -413,7 +510,8 @@ def analyze_videos(
         else:
             raise RuntimeError("Missing GEMINI_API_KEY or VISION_BASE_URL + VISION_API_KEY in .env")
 
-    data = _extract_json(text)
+    if data is None:
+        data = _extract_json(text)
     hook_video_index = int(data.get("hook_video_index", 0) or 0)
     hook_video_index = max(0, min(hook_video_index, len(durations) - 1))
     hook_dur_src = durations[hook_video_index]
@@ -477,6 +575,32 @@ def analyze_videos(
                 fs_clean = re.sub(r"[^\w\s]", "", first_sent_m.group(1).lower()).strip()
                 if fs_clean == vt_clean or (len(fs_clean.split()) >= 4 and fs_clean.split()[:5] == vt_words[:5]):
                     commentary_str = commentary_str[len(first_sent_m.group(1)):].lstrip(" ,.-")
+
+    # Hard limits so the voice never has to be rushed or cut off at the end
+    if not custom_hook.strip():
+        hook_text = _trim_words(hook_text, 11)
+        # The renderer can squeeze up to ~16 words into the 3.2s hook; only trim clearly overlong lines
+        voice_text = _trim_words(voice_text, 20)
+        # Price talk slipped into the spoken hook: fall back to the (clean) card title
+        if _PRICE_RE.search(voice_text) and hook_text and not _PRICE_RE.search(hook_text):
+            print(f"[SCRIPT] voice_text có nói về giá, thay bằng tiêu đề thẻ: {voice_text}", flush=True)
+            voice_text = re.sub(r"[{}]", "", hook_text)
+    if _PRICE_RE.search(hook_text):
+        print(f"[SCRIPT][WARN] Tiêu đề thẻ có nói về giá: {hook_text}", flush=True)
+    if commentary_str:
+        commentary_str = re.sub(r"xem\s+(mức\s+)?ưu đãi(\s+hôm nay)?", "xem chi tiết", commentary_str, flags=re.IGNORECASE)
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", commentary_str) if s.strip()]
+        if len(sentences) > 1:
+            kept = [s for s in sentences[:-1] if not _PRICE_RE.search(s)] + [sentences[-1]]
+            if len(kept) < len(sentences):
+                print(f"[SCRIPT] Bỏ {len(sentences) - len(kept)} câu nói về giá trong phần thân", flush=True)
+                commentary_str = " ".join(kept)
+        word_budget = _plan_durations(durations)["max_words"]
+        before = len(commentary_str.split())
+        commentary_str = _fit_commentary(commentary_str, int(round(word_budget * 1.1)))
+        after = len(commentary_str.split())
+        if after < before:
+            print(f"[SCRIPT] Commentary {before} -> {after} words (budget {word_budget})", flush=True)
 
     return {
         "duration": dur,

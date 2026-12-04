@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -550,11 +551,29 @@ async def cmd_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(f"Đã đổi template thành: {val}")
 
 
+def _probe_seconds(path: Path) -> float:
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+            capture_output=True, text=True, timeout=20,
+        ).stdout.strip()
+        return float(out) if out else 0.0
+    except Exception:
+        return 0.0
+
+
+def _estimate_render_timeout(src_path: Path, plan: dict) -> float:
+    """Render takes ~9-10x real time on VPS 3; scale the timeout with the source length."""
+    total = _probe_seconds(src_path) + sum(_probe_seconds(Path(p)) for p in (plan.get("extra_paths") or []))
+    return float(max(300, min(1800, int(15 * total + 120))))
+
+
 def _render_from_plan_sync(
     src_path: Path,
     plan: dict,
     prefs: dict[str, str],
     progress_cb=None,
+    render_timeout: float = 600.0,
 ) -> tuple[Path, Path, dict | None]:
     out_root = ROOT / "output_videos"
     cmd = [
@@ -604,19 +623,32 @@ def _render_from_plan_sync(
         bufsize=1,
     )
     out_lines: list[str] = []
-    if proc.stdout:
-        for raw_line in proc.stdout:
-            line = raw_line.strip()
-            if not line:
-                continue
-            out_lines.append(line)
-            if line.startswith("[PROGRESS] ") and progress_cb is not None:
-                progress_cb(line.replace("[PROGRESS] ", "", 1).strip())
+    timed_out = {"v": False}
+
+    def _kill_on_timeout() -> None:
+        timed_out["v"] = True
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+    watchdog = threading.Timer(render_timeout, _kill_on_timeout)
+    watchdog.daemon = True
+    watchdog.start()
     try:
-        rc = proc.wait(timeout=300)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        raise RuntimeError("Render quá thời gian (300s), đã tự động hủy để không treo hàng chờ.")
+        if proc.stdout:
+            for raw_line in proc.stdout:
+                line = raw_line.strip()
+                if not line:
+                    continue
+                out_lines.append(line)
+                if line.startswith("[PROGRESS] ") and progress_cb is not None:
+                    progress_cb(line.replace("[PROGRESS] ", "", 1).strip())
+        rc = proc.wait()
+    finally:
+        watchdog.cancel()
+    if timed_out["v"]:
+        raise RuntimeError(f"Render quá thời gian ({int(render_timeout)}s), đã tự động hủy để không treo hàng chờ.")
     if rc != 0:
         tail = "\n".join(out_lines[-20:])
         raise RuntimeError(f"Render error:\n{tail[-800:]}")
@@ -704,9 +736,10 @@ async def _enqueue_render_plan(
 
     try:
         async with PROCESS_LOCK:
+            render_timeout = await asyncio.to_thread(_estimate_render_timeout, src_path, plan)
             mp4_path, audio_path, thumb_path, drive_info = await asyncio.wait_for(
-                asyncio.to_thread(_render_from_plan_sync, src_path, plan, prefs, _on_progress),
-                timeout=360,
+                asyncio.to_thread(_render_from_plan_sync, src_path, plan, prefs, _on_progress, render_timeout),
+                timeout=render_timeout + 300,
             )
             size_mb = mp4_path.stat().st_size / (1024 * 1024)
             caption = (
@@ -756,10 +789,12 @@ async def _enqueue_render_plan(
             shutil.rmtree(mp4_path.parent, ignore_errors=True)
             _cleanup_stale_files()
             await status.delete()
+    except asyncio.TimeoutError:
+        await status.edit_text("❌ Lỗi: Render hoặc tải lên Google Drive quá thời gian, đã hủy để không treo hàng chờ. Gửi lại video giúp mình nhé.")
     except Exception as exc:
         import traceback
         traceback.print_exc()
-        await status.edit_text(f"❌ Lỗi render: {exc}")
+        await status.edit_text(f"❌ Lỗi render: {str(exc)[-900:] or type(exc).__name__}")
     finally:
         QUEUED_COUNT = max(0, QUEUED_COUNT - 1)
         if cleanup_src:
@@ -1357,7 +1392,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
                     pass
             plan = await asyncio.wait_for(
                 asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style),
-                timeout=180,
+                timeout=120 + 60 * len(paths),
             )
         if exact_script:
             plan["commentary"] = exact_script

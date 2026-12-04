@@ -310,7 +310,43 @@ def render_clean_reup_video(
     return ok and output_mp4.exists()
 
 
-def render_hook_video(
+def _trim_voice_silence(src: Path) -> Path | None:
+    """Strip leading/trailing silence from a TTS/voice file so hook and body join without a gap."""
+    fd, tmp_name = tempfile.mkstemp(suffix=".mp3", prefix="voice_trim_")
+    import os as _os
+    _os.close(fd)
+    dst = Path(tmp_name)
+    trim = "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB"
+    ok, _ = run_cmd([
+        "ffmpeg", "-y", "-i", str(src),
+        "-af", f"{trim},areverse,{trim},areverse",
+        "-c:a", "libmp3lame", "-b:a", "192k", str(dst),
+    ])
+    info = probe_media(dst) if ok and dst.exists() else None
+    if not info or info["duration"] < 0.3:
+        dst.unlink(missing_ok=True)
+        return None
+    return dst
+
+
+def render_hook_video(**kwargs) -> bool:
+    """Trim silence from the voice files, render, then clean the temporary voice copies."""
+    tmp_files: list[Path] = []
+    try:
+        for key in ("voice_mp3", "commentary_mp3"):
+            p = kwargs.get(key)
+            if p and Path(p).exists():
+                trimmed = _trim_voice_silence(Path(p))
+                if trimmed:
+                    kwargs[key] = trimmed
+                    tmp_files.append(trimmed)
+        return _render_hook_video_impl(**kwargs)
+    finally:
+        for t in tmp_files:
+            t.unlink(missing_ok=True)
+
+
+def _render_hook_video_impl(
     src_video: Path,
     overlay_png: Path,
     voice_mp3: Path,
@@ -365,38 +401,68 @@ def render_hook_video(
         c_info = probe_media(commentary_mp3)
         c_dur = c_info["duration"] if c_info else 0.0
 
+    # Single clip: drop the hook range from the main part when enough footage remains (avoid repeated scenes)
+    hook_end_src = hook_start + actual_hook_dur
+    exclude_hook = False
+    hook_overlap = 0.0
+    if not segments_spec and Path(hook_clip).resolve() == Path(src_video).resolve():
+        hook_overlap = max(0.0, min(effective_end, hook_end_src) - max(main_start, hook_start))
+        if hook_overlap > 0.3 and (main_src_dur - hook_overlap) >= 9.0:
+            exclude_hook = True
+
     sub_trans_dur = 0.25
     if segments_spec:
         spec_src_dur = sum(max(0.6, float(s.get("end", 0)) - float(s.get("start", 0))) for s in segments_spec)
         pass1_overlap = max(0, len(segments_spec) - 1) * 0.15
     else:
-        spec_src_dur = main_src_dur
+        spec_src_dur = main_src_dur - (hook_overlap if exclude_hook else 0.0)
         pass1_overlap = len(valid_cuts) * 0.15 if valid_cuts else 0.0
 
-    # Keep natural clip duration (never artificially stretch/loop footage)
-    remix_needed = False
-    v_tempo = 1.25 if commentary_mp3 else 1.20
-    pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    if c_dur > 1.0 and skip_hook_voice:
-        needed_main = max(1.0, c_dur - actual_hook_dur + (0.60 if transition != "none" else 0.0))
-        if needed_main > pass1_dur:
-            v_tempo = max(1.00, min(1.25, spec_src_dur / max(1.0, needed_main + pass1_overlap)))
-            pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    elif c_dur > pass1_dur + 0.3:
-        v_tempo = max(1.08, min(1.25, spec_src_dur / max(1.0, c_dur + pass1_overlap)))
-        pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    main_out_dur = pass1_dur
-    use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
-    trans_dur = 0.60 if use_xfade else 0.0
-    trans_offset = max(0.1, actual_hook_dur - trans_dur)
-    total_out_dur = actual_hook_dur + main_out_dur - trans_dur
-    fade_start = max(0.1, actual_hook_dur - 0.5)
-
+    # Hook voice timing is needed before planning the body
     voice_info = probe_media(voice_mp3)
     voice_dur = voice_info["duration"] if voice_info else actual_hook_dur
     voice_tempo = 1.0
     if voice_dur > actual_hook_dur and actual_hook_dur > 0.5:
         voice_tempo = min(1.35, voice_dur / actual_hook_dur)
+    hook_voice_out = 0.0 if skip_hook_voice else voice_dur / voice_tempo
+    # Body voice starts only after the hook voice has finished (short breath, no overlap)
+    comm_delay = 0.0 if skip_hook_voice else hook_voice_out + 0.15
+    trans_planned = 0.60 if (transition != "none" and actual_hook_dur > 1.2) else 0.0
+    max_comm_tempo = 1.10 if skip_hook_voice else 1.20
+
+    # Keep natural clip duration (never artificially stretch/loop footage)
+    remix_needed = False
+    v_tempo = 1.25 if commentary_mp3 else 1.20
+    pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
+    if c_dur > 1.0:
+        needed_main = c_dur / max_comm_tempo + comm_delay + 0.2 - actual_hook_dur + trans_planned
+        if needed_main > pass1_dur:
+            v_tempo = max(1.05, min(v_tempo, spec_src_dur / max(1.0, needed_main + pass1_overlap)))
+            pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
+    main_out_dur = pass1_dur
+    use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
+    trans_dur = 0.60 if use_xfade else 0.0
+    trans_offset = max(0.1, actual_hook_dur - trans_dur)
+    total_out_dur = actual_hook_dur + main_out_dur - trans_dur
+
+    # Fit the body voice inside the video and never cut the last sentence
+    comm_tempo = 1.0
+    freeze_extra = 0.0
+    if c_dur > 1.0:
+        avail = max(1.0, total_out_dur - comm_delay - 0.2)
+        if c_dur > avail:
+            comm_tempo = min(max_comm_tempo, c_dur / avail)
+            overflow = c_dur / comm_tempo - avail
+            if overflow > 0.05:
+                freeze_extra = min(1.5, overflow)
+                comm_tempo = max(comm_tempo, c_dur / (avail + freeze_extra))
+        total_out_dur += freeze_extra
+        # Do not leave a long silent tail after the closing line: end ~0.8s after the voice
+        comm_end = comm_delay + c_dur / comm_tempo
+        if freeze_extra <= 0.01 and total_out_dur - comm_end > 1.2:
+            total_out_dur = max(actual_hook_dur + 1.0, comm_end + 0.8)
+    freeze_f = f",tpad=stop_mode=clone:stop_duration={freeze_extra:.3f}" if freeze_extra > 0.01 else ""
+    fade_start = max(0.1, actual_hook_dur - 0.5)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
     hook_flip = _flip_filter(flip_mode, is_hook=True)
@@ -446,7 +512,7 @@ def render_hook_video(
         seg_input_indices: list[int] = []
         segs: list[tuple[Path, float, float, float, bool]] = []
 
-        if segments_spec or remix_needed or valid_cuts:
+        if segments_spec or remix_needed or valid_cuts or exclude_hook:
             def _seg_grade(do_flip: bool, shifted: bool) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
@@ -473,11 +539,18 @@ def render_hook_video(
                         do_f = bool(sp.get("hflip", False)) or (flip_mode == "split_flip" and (idx_sp % 2 == 1))
                         segs.append((c_path, s0, s1 - s0, v_tempo, do_f))
             else:
-                bounds = [main_start] + valid_cuts + [effective_end]
+                raw_bounds = [main_start] + valid_cuts + [effective_end]
+                if exclude_hook:
+                    raw_bounds += [hook_start, hook_end_src]
+                bounds = sorted({round(b, 3) for b in raw_bounds if main_start <= b <= effective_end})
+                piece_idx = 0
                 for idx_b in range(len(bounds) - 1):
                     s0, s1 = bounds[idx_b], bounds[idx_b + 1]
+                    if exclude_hook and s0 >= hook_start - 0.01 and s1 <= hook_end_src + 0.01:
+                        continue  # already shown in the hook
                     if s1 - s0 >= 0.6:
-                        segs.append((src_video, s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (idx_b % 2 == 1)))
+                        segs.append((src_video, s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (piece_idx % 2 == 1)))
+                        piece_idx += 1
 
             if not segs:
                 segs.append((src_video, main_start, main_src_dur, v_tempo, False))
@@ -556,7 +629,7 @@ def render_hook_video(
                 filters.append("[vh_raw][vm]concat=n=2:v=1:a=0,settb=AVTB[v_concat];")
             filters.extend([
                 "[3:v]fps=30,format=rgba,settb=AVTB[ov_full];",
-                "[v_concat][ov_full]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p[vout];",
+                f"[v_concat][ov_full]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p{freeze_f}[vout];",
             ])
         else:
             filters = [
@@ -565,15 +638,15 @@ def render_hook_video(
                 "[vh_raw][ov_fade]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p,settb=AVTB[vh];",
             ] + _build_main_vm_filters(visual_grade_full)
             if use_xfade:
-                filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},format=yuv420p[vout];")
+                filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},format=yuv420p{freeze_f}[vout];")
             else:
-                filters.append("[vh][vm]concat=n=2:v=1:a=0,format=yuv420p[vout];")
+                filters.append(f"[vh][vm]concat=n=2:v=1:a=0,format=yuv420p{freeze_f}[vout];")
 
         orig_main_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
         if info["has_audio"]:
             rb_tempo = max(0.5, min(2.0, v_tempo))
             ah_trim = f",atrim=0:{trans_offset:.3f}" if use_xfade else ""
-            am_pad = f",apad,atrim=0:{main_out_dur:.3f}" if remix_needed else ""
+            am_pad = ",apad"  # keep the base track at least as long as the video (-t trims it)
             filters.extend([
                 f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0{ah_trim}[ah];",
                 f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_main_vol:.2f}{am_pad}[am];",
@@ -600,18 +673,13 @@ def render_hook_video(
             mix_tags.append("[alofi]")
 
         if comm_idx is not None:
-            if skip_hook_voice:
-                avail_comm_dur = max(1.0, total_out_dur - 0.15)
-                c_tempo = min(1.35, c_dur / avail_comm_dur) if c_dur > avail_comm_dur else 1.0
-                c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
-                delay_ms = 0
-            else:
-                hook_voice_out_dur = voice_dur / voice_tempo
-                natural_next = min(trans_offset if use_xfade else actual_hook_dur, hook_voice_out_dur + 0.18)
-                delay_ms = max(0, int(round(natural_next * 1000)))
-                avail_comm_dur = max(1.0, total_out_dur - (delay_ms / 1000.0) - 0.15)
-                c_tempo = min(1.45, c_dur / avail_comm_dur) if c_dur > avail_comm_dur else 1.0
-                c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
+            c_tf = f"atempo={comm_tempo:.3f}," if comm_tempo > 1.01 else ""
+            delay_ms = max(0, int(round(comm_delay * 1000)))
+            print(
+                f"[*] Voice plan: hook_voice={hook_voice_out:.2f}s, body_start={comm_delay:.2f}s, "
+                f"body_raw={c_dur:.2f}s, body_tempo={comm_tempo:.3f}x, end_freeze={freeze_extra:.2f}s",
+                flush=True,
+            )
             filters.append(
                 f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
                 f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
