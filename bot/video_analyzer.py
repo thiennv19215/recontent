@@ -112,8 +112,9 @@ def _upload_video_gemini(video_path: Path, api_key: str) -> str:
     """Upload MP4 to Gemini Files API so the model watches real video + audio, then wait until ACTIVE."""
     file_size = video_path.stat().st_size
     start_resp = requests.post(
-        f"https://generativelanguage.googleapis.com/upload/v1beta/files?key={api_key}",
+        "https://generativelanguage.googleapis.com/upload/v1beta/files",
         headers={
+            "x-goog-api-key": api_key,
             "X-Goog-Upload-Protocol": "resumable",
             "X-Goog-Upload-Command": "start",
             "X-Goog-Upload-Header-Content-Length": str(file_size),
@@ -149,7 +150,11 @@ def _upload_video_gemini(video_path: Path, api_key: str) -> str:
         if state == "FAILED":
             raise RuntimeError(f"Gemini file processing failed: {file_info}")
         time.sleep(1.5)
-        chk = requests.get(f"https://generativelanguage.googleapis.com/v1beta/{file_name}?key={api_key}", timeout=30)
+        chk = requests.get(
+            f"https://generativelanguage.googleapis.com/v1beta/{file_name}",
+            headers={"x-goog-api-key": api_key},
+            timeout=30,
+        )
         chk.raise_for_status()
         file_info = chk.json()
     raise TimeoutError("Gemini video file processing timeout")
@@ -173,17 +178,17 @@ _STORY_ANGLES: list[tuple[str, str, str]] = [
     (
         "banter_situation",
         "Kể tình huống bực mình/lỉnh kỉnh có thật rồi bật sang cảnh trên hình",
-        "Ví dụ giọng mở đầu: 'Khổ nhất là lúc vừa nấu xong lại đi tìm màng bọc...', không dùng mẫu 'Sợ...' hay 'Ai hay...'.",
+        "Phong cách kiểu: 'Khổ nhất là sáng nào cũng lục tung tủ tìm cái kẹp...' (chỉ mượn giọng, không chép câu).",
     ),
     (
         "reverse_twist",
         "Nói ngược / tự thú ban đầu tưởng dở hoặc không thèm dùng, sau quay xe vì cảnh thật trên hình",
-        "Ví dụ giọng mở đầu: 'Ban đầu nhìn tưởng món đồ chơi linh tinh thôi, tới lúc bật thử mới thấy khác hẳn.'",
+        "Phong cách kiểu: 'Thú thật lúc đầu tôi nghĩ món này làm màu thôi...' (chỉ mượn giọng, không chép câu).",
     ),
     (
         "myth_bust",
         "Bắt thẳng 1 nghi ngờ cụ thể mà người mua hay ngại nhìn từ hình (vd sợ lỏng, sợ vướng, sợ nhanh rách) rồi kiểm chứng ngay bằng thao tác",
-        "Ví dụ giọng mở đầu: 'Nhìn mép mỏng thế kia cứ lo kéo mạnh là bục, mà test thật mới bất ngờ.'",
+        "Phong cách kiểu: 'Nhìn mỏng vậy ai cũng sợ dùng vài bữa là hỏng...' (chỉ mượn giọng, không chép câu).",
     ),
     (
         "before_after",
@@ -193,22 +198,22 @@ _STORY_ANGLES: list[tuple[str, str, str]] = [
     (
         "micro_detail",
         "Soi thẳng vào 1 chi tiết nhỏ ít ai để ý trên sản phẩm (mép bo, độ bám, tiếng lách cách, chân đế, ánh sáng) rồi kéo ra cảm giác dùng thật",
-        "Ví dụ giọng mở đầu: 'Khoan, để ý kỹ phần viền của cái này mới thấy vì sao nó giữ chắc.'",
+        "Phong cách kiểu: 'Khoan, để ý cái khớp nhỏ xíu chỗ này nè...' (chỉ mượn giọng, không chép câu).",
     ),
     (
         "callout_niche",
         "Gọi đúng nhóm người dùng theo tình huống thật đang hiện (tránh tuyệt đối câu mở 'Ai hay...' / 'Bạn nào hay...')",
-        "Ví dụ giọng mở đầu: 'Mấy bà hay trữ đồ tủ lạnh nhìn cảnh chụp phát ăn ngay này mê liền.'",
+        "Phong cách kiểu: 'Mấy bà nội trợ mà thấy cảnh này chắc mê...' (chỉ mượn giọng, không chép câu).",
     ),
     (
         "honest_verdict",
         "Nhận xét thật sau khi cầm/dùng: khen đúng 1 chỗ đáng tiền và nhắc khéo 1 lưu ý nhỏ cho người mua biết trước",
-        "Lưu ý nhỏ giúp video nghe cực kỳ người thật; tránh khen 100% kiểu quảng cáo.",
+        "Lưu ý nhỏ giúp video nghe cực kỳ người thật; tránh khen kiểu quảng cáo.",
     ),
     (
         "straight_demo",
         "Vào thẳng hành động đang diễn ra ở giây hook như đang ngồi cạnh bình luận trực tiếp màn hình",
-        "Ví dụ giọng mở đầu: 'Nhìn tay người ta gạt nhẹ dưới đáy là cả bông hoa bừng sáng luôn nè.'",
+        "Phong cách kiểu: 'Nhìn kìa, kéo nhẹ một cái là...' (chỉ mượn giọng, không chép câu).",
     ),
 ]
 
@@ -223,19 +228,19 @@ _PERSONAS: list[tuple[str, str]] = [
 _CARD_PATTERNS: list[tuple[str, str]] = [
     (
         "curiosity_contrast",
-        "Tầng 1 gợi tò mò + nhấn xanh {...} ở 2-4 từ đinh || Tầng 2 kể sự thật/lật kèo ngắn (10-18 từ). VD: 'NHÌN MỎNG MÀ {CHỊU LỰC KHỎE GHÊ} || Tưởng kéo nhẹ là rách ai dè chụp vừa cả tô lớn lẫn đĩa sành'",
+        "Tầng 1 gợi tò mò + nhấn xanh {...} ở 2-4 từ đinh || Tầng 2 kể sự thật/lật kèo ngắn (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): 'NHÌN MỎNG MÀ {TREO NẶNG KHỎE GHÊ} || Tưởng dán tạm vài bữa ai dè treo nguyên chảo gang vẫn chưa xi nhê'",
     ),
     (
         "pain_relief",
-        "Tầng 1 đánh đúng nỗi khó chịu + nhấn xanh {...} || Tầng 2 mô tả cảm giác nhẹ việc (10-18 từ). VD: 'KHỎI CẢNH {CẮT MÀNG BỌC RỐI TUNG} || Chụp phát ăn ngay trong vài giây, cất tủ lạnh không lo ám mùi đồ ăn'",
+        "Tầng 1 đánh đúng nỗi khó chịu + nhấn xanh {...} || Tầng 2 mô tả cảm giác nhẹ việc (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): 'KHỎI CẢNH {DÂY SẠC RỐI NÙI} || Cuốn một vòng là gọn, bỏ túi xách không còn cảnh gỡ mãi không ra'",
     ),
     (
         "detail_spotlight",
-        "Tầng 1 soi thẳng chi tiết ăn tiền + nhấn xanh {...} || Tầng 2 giải thích tác dụng thật (10-18 từ). VD: 'ĂN NHAU Ở {PHẦN CHÂN ĐẾ NÀY} || Đặt bàn thờ hay góc phòng gọn gàng ấm cúng, dùng pin chẳng vướng dây điện'",
+        "Tầng 1 soi thẳng chi tiết ăn tiền + nhấn xanh {...} || Tầng 2 giải thích tác dụng thật (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): 'ĂN TIỀN Ở {CÁI KHÓA GÀI NÀY} || Đậy lại bóp nhẹ là kín, lật ngược hộp canh cũng không rỉ giọt nào'",
     ),
     (
         "verdict_note",
-        "Tầng 1 chốt nhận xét sắc + nhấn xanh {...} || Tầng 2 kèm bối cảnh dùng hợp nhất (10-18 từ). VD: '{CHẠY PIN GỌN NHẸ} MÀ SÁNG ĐỀU || Tắt điện phòng là cả góc thờ lên ánh vàng dịu mắt không lo khói lửa'",
+        "Tầng 1 chốt nhận xét sắc + nhấn xanh {...} || Tầng 2 kèm bối cảnh dùng hợp nhất và 1 lưu ý thật (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): '{MẶC MÁT THẬT} NHƯNG NÊN LẤY LỐ CỠ || Vải mỏng nhẹ đi nắng trưa vẫn thoáng, người đô con nên lên một cỡ'",
     ),
 ]
 
@@ -259,6 +264,15 @@ _AI_CLICHE_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bmột cách dễ dàng\b", re.IGNORECASE), "nhanh gọn", "một cách dễ dàng"),
     (re.compile(r"\bdùng khá tiện\b", re.IGNORECASE), "cầm lên thao tác gọn lẹ", "dùng khá tiện"),
     (re.compile(r"\bđáng đồng tiền(?:\s+bát gạo)?\b", re.IGNORECASE), "xài ổn áp thật sự", "đáng đồng tiền"),
+    # TikTok Shop absolute / exaggeration terms that slip through despite the prompt
+    (re.compile(r"\s*\b(?:an toàn\s+)?tuyệt đối\b", re.IGNORECASE), " an toàn", "tuyệt đối"),
+    (re.compile(r"\s*(?:100\s*%|\b100 phần trăm\b|\bmột trăm phần trăm\b)", re.IGNORECASE), "", "100%"),
+    (re.compile(r"\bcam kết\s*", re.IGNORECASE), "", "cam kết"),
+    (re.compile(r"\bđảm bảo\b", re.IGNORECASE), "chắc chắn", "đảm bảo"),
+    (re.compile(r"\bhoàn hảo\b", re.IGNORECASE), "ưng ý", "hoàn hảo"),
+    (re.compile(r"\b(?:tốt nhất|đỉnh nhất|số một|số 1)\b", re.IGNORECASE), "ổn áp", "tốt nhất"),
+    (re.compile(r"\bduy nhất\s*", re.IGNORECASE), "", "duy nhất"),
+    (re.compile(r"\bvĩnh viễn\b", re.IGNORECASE), "rất lâu", "vĩnh viễn"),
 ]
 
 
@@ -323,6 +337,7 @@ def _clean_ai_cliches(text: str) -> tuple[str, list[str]]:
             hits.append(label)
             out = pat.sub(repl, out)
     out = re.sub(r"\s{2,}", " ", out).strip()
+    out = re.sub(r"\s+([,.!?…])", r"\1", out)
     if out and out[0].islower():
         out = out[0].upper() + out[1:]
     return out, hits
@@ -471,6 +486,7 @@ def _build_prompt(
         f"- Vai người nói / Persona [{brief['persona_id']}]: {brief['persona_desc']}\n"
         f"- Kiểu thẻ 2 tầng [{brief['card_pattern_id']}]: {brief['card_pattern_desc']}\n"
         f"- Kiểu kết/CTA [{brief['cta_pattern_id']}]: {brief['cta_pattern_desc']}\n"
+        "- LƯU Ý: Mọi câu 'phong cách kiểu' ở trên chỉ để minh họa GIỌNG ĐIỆU (thuộc sản phẩm khác). TUYỆT ĐỐI KHÔNG chép lại câu chữ ví dụ — phải viết câu mới bám đúng sản phẩm và cảnh trong video này.\n"
         f"{anti_repeat_block}"
         "==============================================================================\n"
     )
@@ -514,11 +530,15 @@ def _build_prompt(
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
             f'  "commentary": "<Phần thoại nối tiếp NGAY SAU dấu ngắt của voice_text vừa viết ở trên — đọc liền thành một hơi kể chuyện thống nhất (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ, không cần ép nhồi chữ nếu clip ngắn ít cảnh). '
-            'TUYỆT ĐỐI KHÔNG lặp lại ý hay cụm từ của voice_text/hook_text, KHÔNG chào hỏi sáo rỗng, KHÔNG kể theo kiểu báo cáo 5 gạch đầu dòng cứng nhắc hay bịa ra hiểu nhầm/mẹo bảo quản nếu hình không có. '
-            'CHỌN ĐÚNG 1 ĐIỂM ĐINH có thật trên scenes để kể sâu và tự nhiên theo Vai đã giao; mắt thấy thao tác nào nói đúng thao tác đó. '
-            'NHỊP CÂU CO GIÃN TỰ NHIÊN: xen kẽ câu cực ngắn 3-6 từ để nhấn nhịp (vd: Nhìn kỹ chỗ này., Khác hẳn luôn., Khoan đã.) với câu kể trôi chảy 10-16 từ; dùng từ nối khẩu ngữ (nhưng mà, tính ra, nói thiệt, cái hay là); không viết đều tăm tắp mỗi câu 10 từ. '
-            'CẤM VĂN AI: tuyệt đối không dùng siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ, một cách dễ dàng, Mình biết lý do tại sao. '
-            f'Khép lại đúng kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}>",\n'
+            'BẮT BUỘC ĐỦ KHUNG BÁN HÀNG TIKTOK SHOP nhưng kể như người thật, KHÔNG gạch đầu dòng, KHÔNG báo cáo thông số: '
+            '(1) BỐI CẢNH/NỖI ĐAU: 1 câu nối từ hook vào đúng pain_point trong product_analysis (tình huống thật người xem gặp hằng ngày); '
+            '(2) DEMO ĐIỂM BÁN: kể 1-2 selling_points đang hiện rõ trên hình theo đúng thứ tự proof_moments, mắt thấy thao tác nào nói thao tác đó; '
+            '(3) NIỀM TIN: 1 chi tiết làm người xem tin (chất liệu/độ chắc nhìn thấy, cảm giác cầm thật, hoặc 1 lưu ý nhỏ thật thà) — không bịa thông số; '
+            f'(4) CHỐT: khép theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
+            'Clip ngắn được gộp (1)+(2) hoặc (2)+(3) trong cùng câu, nhưng không được bỏ DEMO và CHỐT. '
+            'TUYỆT ĐỐI KHÔNG lặp lại ý hay cụm từ của voice_text/hook_text, KHÔNG chào hỏi, KHÔNG bịa hiểu nhầm/mẹo bảo quản nếu hình không có. '
+            'NHỊP CÂU CO GIÃN TỰ NHIÊN theo Vai đã giao: xen câu cực ngắn 3-6 từ để nhấn (vd: Nhìn kỹ chỗ này., Khác hẳn luôn.) với câu kể 10-16 từ; dùng từ nối khẩu ngữ (nhưng mà, tính ra, nói thiệt, cái hay là); không viết đều mỗi câu 10 từ. '
+            'CẤM VĂN AI: siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ, một cách dễ dàng, Mình biết lý do tại sao>",\n'
         )
     elif commentary_mode:
         comm_rule = (
@@ -534,18 +554,27 @@ def _build_prompt(
         f"{media_desc}\n"
         f"{hint_line}"
         f"{creative_block}"
-        "Làm theo đúng 2 bước trong đầu rồi trả về DUY NHẤT một JSON hợp lệ (không markdown):\n"
+        "Làm theo đúng 3 bước trong đầu rồi trả về DUY NHẤT một JSON hợp lệ (không markdown):\n"
         "1. Quan sát kỹ diễn biến thật từng cảnh, ghi ngắn vào `scenes`.\n"
-        "2. Viết lời thoại 100% tiếng Việt khẩu ngữ tự nhiên để giọng đọc AI không đọc ngọng (KHÔNG từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tự nhiên hoặc phiên âm; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị phần trăm).\n"
-        "3. TUYỆT ĐỐI TUÂN THỦ CHÍNH SÁCH TIKTOK SHOP trong cả `hook_text`, `voice_text` và `commentary`:\n"
+        "2. PHÂN TÍCH BÁN HÀNG như một người làm TikTok Shop lâu năm vào `product_analysis`: món này là gì, ai cần, nỗi phiền nào nó giải quyết, điểm bán nào CHỨNG MINH ĐƯỢC bằng hình (kèm mốc giây), và chi tiết gì làm người xem tin. Toàn bộ thẻ, hook và lời thoại phía sau PHẢI dựa trên phân tích này.\n"
+        "3. Viết lời thoại 100% tiếng Việt khẩu ngữ tự nhiên để giọng đọc AI không đọc ngọng (KHÔNG từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tự nhiên hoặc phiên âm; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị phần trăm). Hook phải chạm đúng pain_point hoặc điểm bán đắt nhất để giữ người xem.\n"
+        "4. TUYỆT ĐỐI TUÂN THỦ CHÍNH SÁCH TIKTOK SHOP trong cả `hook_text`, `voice_text` và `commentary`:\n"
         "   - CẤM từ phóng đại tuyệt đối: tuyệt đối, 100%, một trăm phần trăm, duy nhất, số 1, tốt nhất, rẻ nhất, đỉnh nhất, vĩnh viễn, hoàn hảo, cam kết, đảm bảo.\n"
         "   - CẤM kéo traffic & giao dịch: miễn ship, miễn phí vận chuyển, giá tiền cụ thể (30k, 99k...), xả lỗ, thanh lý toàn bộ, inbox, nhắn tin riêng, Zalo, Facebook, chuyển khoản, đặt ngoài.\n"
         "   - CẤM y tế / thần thánh: thần thánh, dứt điểm, khỏi hẳn, chữa khỏi, đặc trị, trị tận gốc, giảm cân cấp tốc, trắng bật tông, siêu phẩm.\n"
         "   - CẤM nói giá & so sánh giá: không so với chợ/siêu thị; không dùng rẻ, đắt, hời, giá tốt, giá hời, ưu đãi, khuyến mãi, giảm giá, trợ giá, săn sale, tiết kiệm tiền, đỡ tốn tiền.\n"
         "   - CÁCH NÓI AN TOÀN MÀ ĐỜI THƯỜNG: thay vì dùng từ sáo rỗng ('cá nhân mình thấy', 'dùng khá tiện'), hãy tả thẳng hành động hoặc cảm giác mắt thấy ('kéo một phát ôm khít', 'cầm đầm tay', 'khỏi lo tràn nước').\n"
-        "4. Gọi rõ món đồ đó là gì một cách tự nhiên giữa câu chuyện (vd 'cặp đèn sen này', 'bịch túi chun bọc bát'), KHÔNG đọc cứng như tên sản phẩm trên sàn TMĐT. Không bịa thông số hay chi tiết không thấy trên hình.\n\n"
+        "5. Gọi rõ món đồ đó là gì một cách tự nhiên giữa câu chuyện (vd 'cặp đèn sen này', 'bịch túi chun bọc bát'), KHÔNG đọc cứng như tên sản phẩm trên sàn TMĐT. Không bịa thông số hay chi tiết không thấy trên hình.\n\n"
         "{\n"
         '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
+        '  "product_analysis": {\n'
+        '    "product": "<món đồ là gì, gọi theo cách người Việt nói hằng ngày>",\n'
+        '    "target_user": "<ai cần nhất: vd người hay nấu ăn, nhà có bàn thờ, dân văn phòng...>",\n'
+        '    "pain_point": "<nỗi phiền/nhu cầu thật mà món này giải quyết, gắn với đời sống>",\n'
+        '    "selling_points": ["<1-3 điểm bán NHÌN THẤY RÕ trên hình, không bịa>"],\n'
+        '    "proof_moments": ["<mốc giây + thao tác chứng minh từng điểm bán, vd 9.5s bật đáy đèn sáng vàng>"],\n'
+        '    "trust_detail": "<1 chi tiết tạo tin tưởng nhìn thấy được hoặc 1 lưu ý nhỏ thật thà>"\n'
+        '  },\n'
         f'  "hook_video_index": <số nguyên 0..{len(dur_list)-1}, chọn video có cảnh cao trào nhất làm Hook>,\n'
         f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'
         '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
@@ -570,6 +599,53 @@ def _extract_json(raw: str) -> dict:
     if not m:
         raise ValueError(f"Model did not return JSON: {raw[:300]}")
     return json.loads(m.group(0))
+
+
+def _key_generate(key: str, model: str, payload: dict) -> str:
+    """Generate with any key type (AIza... -> Gemini API, AQ.... -> Vertex AI express). Errors never contain the key."""
+    if key.startswith("AQ."):
+        url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent"
+        params = {"key": key}
+        headers = None
+    else:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        params = None
+        headers = {"x-goog-api-key": key}
+    backoff = [15, 30]
+    for attempt in range(len(backoff) + 1):
+        resp = requests.post(url, params=params, headers=headers, json=payload, timeout=120)
+        if resp.status_code in {429, 503} and attempt < len(backoff):
+            print(f"[RATE_LIMIT] Key dự phòng HTTP {resp.status_code}, thử lại sau {backoff[attempt]}s...", flush=True)
+            time.sleep(backoff[attempt])
+            continue
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Gemini {model} (key dự phòng) lỗi HTTP {resp.status_code}")
+        return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+    raise RuntimeError(f"Gemini {model} (key dự phòng) không phản hồi")
+
+
+def _shorten_commentary(data: dict, budget_w: int, gen_fn) -> None:
+    """If commentary is far over budget, ask the model to compress it while keeping all sales beats."""
+    raw_comm = str(data.get("commentary", "")).strip()
+    if not raw_comm or len(raw_comm.split()) <= int(budget_w * 1.25):
+        return
+    print(f"[SHORTEN] Commentary {len(raw_comm.split())} từ > ngân sách {budget_w}, nhờ Gemini rút gọn...", flush=True)
+    shorten_prompt = (
+        f"Câu hook đã đọc trước: \"{data.get('voice_text', '')}\"\n"
+        f"Lời thoại phần thân hiện tại ({len(raw_comm.split())} từ):\n\"{raw_comm}\"\n\n"
+        f"Viết lại phần thân này còn TỐI ĐA {budget_w} từ. Giữ nguyên giọng kể, vai người nói và sự tự nhiên; "
+        "vẫn phải đủ nhịp bán hàng: nối từ hook vào bối cảnh/nỗi đau, demo điểm bán đang thấy trên hình, "
+        "1 chi tiết tạo tin tưởng (được gộp chung câu), và câu chốt cuối giữ đúng ý cũ. "
+        "Không lặp lại câu hook, không thêm từ cấm, không nói giá. "
+        'Trả về DUY NHẤT JSON: {"commentary": "..."}'
+    )
+    try:
+        short_comm = str(_extract_json(gen_fn(shorten_prompt)).get("commentary", "")).strip()
+        if short_comm and len(short_comm.split()) < len(raw_comm.split()):
+            print(f"[SHORTEN] {len(raw_comm.split())} -> {len(short_comm.split())} từ", flush=True)
+            data["commentary"] = short_comm
+    except Exception as exc:
+        print(f"[SHORTEN] Bỏ qua bước rút gọn: {exc}", flush=True)
 
 
 def analyze_video(
@@ -615,56 +691,104 @@ def analyze_videos(
     )
 
     data: dict | None = None
-    if gemini_key and not gemini_key.startswith("AQ.") and not (vision_base and vision_key):
-        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        parts: list[dict] = []
-        for vp in video_paths:
-            file_uri = _upload_video_gemini(vp, gemini_key)
-            parts.append({"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}})
-        prompt = _build_prompt(
-            dur, hint=hint, custom_hook=custom_hook,
-            commentary_mode=commentary_mode, commentary_style=commentary_style,
-            is_contact_sheet=False, durations=durations, brief=brief,
-        )
-        parts.append({"text": prompt})
-        payload = {
-            "contents": [{
-                "role": "user",
-                "parts": parts,
-            }],
-            "generationConfig": {"temperature": 0.95, "topP": 0.95, "responseMimeType": "application/json"},
-        }
+    text = ""
+    budget_w = _plan_durations(durations)["max_words"]
+    backup_key = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
+    use_full_video = bool(gemini_key) and not gemini_key.startswith("AQ.") and not (vision_base and vision_key)
+    if use_full_video:
+        primary_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        primary_chain = [primary_model] + [
+            m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-flash-latest,gemini-2.5-flash-lite").split(",")
+            if m.strip() and m.strip() != primary_model
+        ]
+        # Backup key (AI Studio key, incl. new "AQ." format) runs the same full-video path with newer models
+        backup_chain = [
+            m.strip() for m in os.getenv("GEMINI_BACKUP_MODELS", "gemini-flash-latest,gemini-3.5-flash-lite,gemini-3.5-flash").split(",")
+            if m.strip()
+        ]
+        key_plan = [("chính", gemini_key, primary_chain)]
+        if backup_key and backup_key != gemini_key:
+            key_plan.append(("dự phòng", backup_key, backup_chain))
 
-        def _gemini_generate(p: dict) -> str:
+        def _make_generate(api_key: str, chain: list[str]):
+            def _gemini_generate(p: dict) -> str:
+                # Key goes in a header (never in the URL) so it cannot leak into error messages sent to Telegram
+                last_exc: Exception | None = None
+                for idx_m, m_name in enumerate(chain):
+                    try:
+                        resp = _post_with_retry(
+                            f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent",
+                            headers={"x-goog-api-key": api_key},
+                            payload=p,
+                            max_retries=2 if idx_m == 0 else 1,
+                        )
+                        return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    except requests.HTTPError as exc:
+                        status_code = exc.response.status_code if exc.response is not None else 0
+                        last_exc = RuntimeError(f"Gemini {m_name} lỗi HTTP {status_code}")
+                        if status_code in {404, 429, 500, 503} and idx_m < len(chain) - 1:
+                            print(f"[FALLBACK] {m_name} lỗi HTTP {status_code}, chuyển sang {chain[idx_m + 1]}...", flush=True)
+                            continue
+                        raise last_exc from None
+                    except requests.RequestException as exc:
+                        # Read timeout / connection drop on an overloaded model: try the next model
+                        last_exc = RuntimeError(f"Gemini {m_name} không phản hồi ({type(exc).__name__})")
+                        if idx_m < len(chain) - 1:
+                            print(f"[FALLBACK] {m_name} treo/mất kết nối, chuyển sang {chain[idx_m + 1]}...", flush=True)
+                            continue
+                        raise last_exc from None
+                raise last_exc or RuntimeError("Gemini không phản hồi")
+            return _gemini_generate
+
+        last_key_exc: Exception | None = None
+        for idx_k, (key_label, api_key, chain) in enumerate(key_plan):
+            gen = _make_generate(api_key, chain)
             try:
-                resp = _post_with_retry(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}",
-                    payload=p,
+                parts: list[dict] = []
+                for vp in video_paths:
+                    file_uri = _upload_video_gemini(vp, api_key)
+                    parts.append({"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}})
+                prompt = _build_prompt(
+                    dur, hint=hint, custom_hook=custom_hook,
+                    commentary_mode=commentary_mode, commentary_style=commentary_style,
+                    is_contact_sheet=False, durations=durations, brief=brief,
                 )
-            except requests.HTTPError as exc:
-                status_code = exc.response.status_code if exc.response is not None else 0
-                fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite").strip()
-                if status_code in {429, 503} and fallback_model and fallback_model != model:
-                    print(f"[FALLBACK] {model} lỗi HTTP {status_code}, chuyển sang {fallback_model}...", flush=True)
-                    resp = _post_with_retry(
-                        f"https://generativelanguage.googleapis.com/v1beta/models/{fallback_model}:generateContent?key={gemini_key}",
-                        payload=p,
-                        max_retries=1,
-                    )
-                else:
-                    raise
-            return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-
-        text = _gemini_generate(payload)
-        try:
-            data = _extract_json(text)
-        except ValueError as exc:
-            # Malformed JSON (e.g. unterminated string): ask once more with a cooler temperature
-            print(f"[RETRY] Gemini trả JSON lỗi ({exc}), gọi lại 1 lần...", flush=True)
-            payload["generationConfig"]["temperature"] = 0.6
-            text = _gemini_generate(payload)
-            data = _extract_json(text)
+                parts.append({"text": prompt})
+                payload = {
+                    "contents": [{"role": "user", "parts": parts}],
+                    "generationConfig": {"temperature": 0.95, "topP": 0.95, "responseMimeType": "application/json"},
+                }
+                text = gen(payload)
+                try:
+                    data = _extract_json(text)
+                except ValueError as exc:
+                    # Malformed JSON (e.g. unterminated string): ask once more with a cooler temperature
+                    print(f"[RETRY] Gemini trả JSON lỗi ({exc}), gọi lại 1 lần...", flush=True)
+                    payload["generationConfig"]["temperature"] = 0.6
+                    text = gen(payload)
+                    data = _extract_json(text)
+                if commentary_mode:
+                    _shorten_commentary(data, budget_w, lambda p_txt: gen({
+                        "contents": [{"role": "user", "parts": [{"text": p_txt}]}],
+                        "generationConfig": {"temperature": 0.7, "responseMimeType": "application/json"},
+                    }))
+                if idx_k > 0:
+                    print(f"[KEY ROTATE] Đã chạy xong bằng key {key_label}.", flush=True)
+                break
+            except Exception as exc:
+                data = None
+                last_key_exc = exc
+                if idx_k < len(key_plan) - 1:
+                    print(f"[KEY ROTATE] Key {key_label} lỗi ({exc}), chuyển sang key {key_plan[idx_k + 1][0]}...", flush=True)
+                    continue
+                raise RuntimeError(f"Tất cả key Gemini đều lỗi: {exc}") from None
+        if data is None and last_key_exc is not None:
+            raise RuntimeError(f"Tất cả key Gemini đều lỗi: {last_key_exc}")
+        contact_key = gemini_key
     else:
+        contact_key = gemini_key
+
+    if data is None:
         img_b64_list: list[str] = []
         step, tiles = 1.0, 1
         with tempfile.TemporaryDirectory() as tmp:
@@ -688,30 +812,25 @@ def analyze_videos(
                 payload={
                     "model": vision_model,
                     "temperature": 0.95,
-                    "messages": [{
-                        "role": "user",
-                        "content": content_parts,
-                    }],
+                    "messages": [{"role": "user", "content": content_parts}],
                 },
             )
             text = resp.json()["choices"][0]["message"]["content"]
-        elif gemini_key:
+        elif contact_key:
             model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-            endpoint = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={gemini_key}"
             g_parts: list[dict] = [{"text": prompt}]
             for img_b64 in img_b64_list:
                 g_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": img_b64}})
-            resp = _post_with_retry(
-                endpoint,
-                payload={
-                    "contents": [{
-                        "role": "user",
-                        "parts": g_parts,
-                    }],
-                    "generationConfig": {"temperature": 0.95, "topP": 0.95},
-                },
-            )
-            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            text = _key_generate(contact_key, model, {
+                "contents": [{"role": "user", "parts": g_parts}],
+                "generationConfig": {"temperature": 0.95, "topP": 0.95},
+            })
+            data = _extract_json(text)
+            if commentary_mode:
+                _shorten_commentary(data, budget_w, lambda p_txt: _key_generate(contact_key, model, {
+                    "contents": [{"role": "user", "parts": [{"text": p_txt}]}],
+                    "generationConfig": {"temperature": 0.7},
+                }))
         else:
             raise RuntimeError("Missing GEMINI_API_KEY or VISION_BASE_URL + VISION_API_KEY in .env")
 
@@ -789,8 +908,10 @@ def analyze_videos(
         if hc_hits or vc_hits:
             print(f"[SCRIPT][CLICHE] hook/voice cleaned: {hc_hits + vc_hits}", flush=True)
         if "||" in hook_text:
-            h_t, h_s = hook_text.split("||", 1)
-            hook_text = f"{_trim_words(h_t.strip(), 10)} || {_trim_words(h_s.strip(), 22)}"
+            h_parts = [x.strip() for x in hook_text.split("||") if x.strip()]
+            h_t = h_parts[0]
+            h_s = ", ".join(h_parts[1:]) if len(h_parts) > 1 else ""
+            hook_text = f"{_trim_words(h_t, 10)} || {_trim_words(h_s, 22)}" if h_s else _trim_words(h_t, 11)
         else:
             hook_text = _trim_words(hook_text, 11)
         # The renderer can squeeze up to ~16 words into the 3.2s hook; only trim clearly overlong lines
@@ -845,6 +966,7 @@ def analyze_videos(
     return {
         "duration": dur,
         "scenes": str(data.get("scenes", "")).strip(),
+        "product_analysis": data.get("product_analysis") if isinstance(data.get("product_analysis"), dict) else {},
         "hook_video_index": hook_video_index,
         "hook_start": round(hook_start, 2),
         "main_start": round(main_start, 2),
