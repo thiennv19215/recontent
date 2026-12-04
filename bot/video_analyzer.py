@@ -8,6 +8,7 @@ import fcntl
 import json
 import math
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -207,12 +208,32 @@ def _build_prompt(
             'Nếu cuối clip còn thiếu lời hoặc chưa có kêu gọi, kết thúc bằng 1 câu CTA tự nhiên hướng dẫn bấm giỏ hàng góc trái. KHÔNG ghi giá tiền cụ thể>",\n'
         )
     elif commentary_mode and commentary_style == "review5":
+        story_angles = [
+            "GÓC KỂ CHUYỆN ĐỜI THƯỜNG: Mở đầu bằng một tình huống bực mình/bất tiện có thật trong sinh hoạt hằng ngày, rồi kể tự nhiên như đang buôn chuyện với bạn thân khi chuyển sang dùng món đồ trên hình.",
+            "GÓC NÓI NGƯỢC / TRÊU NHẸ GÂY TÒ MÒ: Mở đầu bằng một câu nói ngược hoặc tự trêu hài hước liên quan trực tiếp tới cảnh đang chiếu, rồi lật ý ngay ở câu thứ 2.",
+            "GÓC BẮT BỆNH / GIẢI NGHI NGỜ CỦA KHÁCH: Mở đầu bằng một băn khoăn thật mà người mua hay ngại (vd nhìn tưởng mỏng, tưởng khó dùng, sợ nhanh hỏng...) rồi chứng minh bằng đúng cảnh trên hình.",
+            "GÓC SO SÁNH TRƯỚC & SAU: Nhắc ngắn gọn cách cũ lỉnh kỉnh/mất thời gian trước đây, đối chiếu ngay với thao tác gọn lẹ đang diễn ra trên video.",
+            "GÓC SOI CHI TIẾT NHỎ BẤT NGỜ: Bắt ngay vào một chi tiết nhỏ ít ai để ý trên sản phẩm (viền, chất liệu, độ đàn hồi, cách đóng gói, thao tác một tay) rồi dẫn sang trải nghiệm thật.",
+            "GÓC GỌI ĐÚNG TỆP NGƯỜI DÙNG: Gọi thẳng nhóm người dùng cụ thể đang hiện tình huống trên hình (vd người hay nấu ăn, mẹ bỉm, dân văn phòng, hay đi mưa...) bằng giọng gần gũi, không sáo rỗng.",
+            "GÓC CHIA SẺ THẬT SAU KHI DÙNG: Vào thẳng cảm nhận thật tay/thật mắt khi cầm món đồ trên hình, khen đúng chỗ đáng khen và nhắc khéo 1 lưu ý nhỏ cho khách biết trước.",
+        ]
+        cta_styles = [
+            "Mình gắn sẵn ở giỏ hàng góc trái bên dưới, mọi người bấm vào xem thử nhé.",
+            "Đồ mình dùng trong clip có ở giỏ hàng góc trái, cả nhà tham khảo thử nha.",
+            "Ai đang cần thì bấm giỏ hàng góc trái xem đúng phân loại giúp mình nhé.",
+            "Mọi người bấm vào giỏ hàng góc trái bên dưới để xem chi tiết mẫu này nha.",
+            "Link sản phẩm mình để gọn ở giỏ hàng góc trái, cả nhà ghé xem thử nhé.",
+        ]
+        chosen_angle = random.choice(story_angles)
+        chosen_cta = random.choice(cta_styles)
         comm_rule = (
-            f'  "commentary": "<lời nói tự nhiên như người thật vừa cầm/dùng thử món đồ vừa kể cho bạn nghe. '
+            f'  "commentary": "<{chosen_angle} '
             f'BẮT BUỘC viết ĐỦ DÀI từ {min_words} đến {max_words} từ để đọc KÍN HẾT từ đầu tới giây cuối của clip (tuyệt đối không viết ngắn bị hụt tiếng ở cuối). '
-            'Mở đầu nối liền mạch từ câu hook (KHÔNG chào hỏi sáo rỗng), MẮT THẤY GÌ MIỆNG NÓI NẤY: chỉ mô tả đúng cảnh/thao tác thật có trong scenes (không bịa cảnh không có trên hình), '
-            'dùng câu ngắn gọn đời thường 8-12 từ có dấu phẩy ngắt nhịp, tránh văn mẫu AI (không dùng siêu phẩm, tính ứng dụng, hạn chế tình trạng, không ghi giá tiền). '
-            'BẮT BUỘC câu cuối là 1 lời CTA rõ ràng, tự nhiên (vd: Mình gắn sẵn ở giỏ hàng góc trái bên dưới, mọi người bấm vào xem đúng mẫu nhé)>",\n'
+            'Mở đầu nối liền mạch từ câu hook (KHÔNG chào hỏi xin chào, KHÔNG đọc tên sản phẩm khô khan). '
+            'MẮT THẤY GÌ MIỆNG NÓI NẤY: chỉ mô tả đúng cảnh/thao tác thật có trong scenes (không bịa cảnh không có trên hình). '
+            'Văn nói đời thường 100% như người thật đang trò chuyện, câu ngắn 8-12 từ có dấu phẩy ngắt nhịp tự nhiên. '
+            'TUYỆT ĐỐI CẤM văn mẫu AI & cụm từ sáo rỗng lặp đi lặp lại: không dùng siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, Mình biết lý do tại sao, không ghi giá tiền. '
+            f'Câu cuối chốt nhẹ nhàng tự nhiên (gợi ý biến tấu theo kiểu: {chosen_cta})>",\n'
         )
     elif commentary_mode:
         comm_rule = (
@@ -248,7 +269,7 @@ def _build_prompt(
         )
         + f"{hook_rule}"
         f"{comm_rule}"
-        '  "voice_text": "<câu Hook mở đầu 8-14 từ giữ chân người xem: gọi đúng tệp + nỗi đau hoặc nói ngược gây tò mò (vd: Ai hay... / Sợ... thì né cái này ra), đọc trọn 2.5-3.0s để nối liền mạch sang commentary, không dấu {}>",\n'
+        '  "voice_text": "<câu Hook mở đầu 8-14 từ thật đời thường, sáng tạo và khớp đúng góc tiếp cận đã chọn (TUYỆT ĐỐI tránh lặp lại mãi các mẫu sáo như Sợ... thì né... hay Ai hay... thì xem ngay...), đọc trọn 2.5-3.0s để nối liền mạch sang commentary, không dấu {}>",\n'
         '  "title_slug": "<ten_khong_dau_gach_duoi>"\n'
         "}"
     )
@@ -315,7 +336,7 @@ def analyze_videos(
                 "role": "user",
                 "parts": parts,
             }],
-            "generationConfig": {"temperature": 0.75},
+            "generationConfig": {"temperature": 0.88},
         }
         try:
             resp = _post_with_retry(
@@ -358,7 +379,7 @@ def analyze_videos(
                 headers={"Authorization": f"Bearer {vision_key}", "Content-Type": "application/json"},
                 payload={
                     "model": vision_model,
-                    "temperature": 0.75,
+                    "temperature": 0.88,
                     "messages": [{
                         "role": "user",
                         "content": content_parts,
@@ -379,7 +400,7 @@ def analyze_videos(
                         "role": "user",
                         "parts": g_parts,
                     }],
-                    "generationConfig": {"temperature": 0.75},
+                    "generationConfig": {"temperature": 0.88},
                 },
             )
             text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
