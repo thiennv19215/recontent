@@ -133,7 +133,7 @@ def _mark(active: bool, label: str) -> str:
 
 
 def _build_video_card_text(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
-    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Không phủ"}.get(prefs["overlay_mode"], "")
+    ov_label = {"hook_3s": "Tin tức (3.2s)", "full": "Thương mại (Full)", "off": "Không phủ"}.get(prefs["overlay_mode"], "")
     col_label = {
         "natural_warm": "Tự nhiên",
         "dark_matte": "Đen mờ",
@@ -185,8 +185,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         "cool_shift": "Xanh mát",
     }
     ov_names = {
-        "hook_3s": "Phủ 3.2s",
-        "full": "Phủ hết",
+        "hook_3s": "Tin tức (3.2s)",
+        "full": "Thương mại (Full)",
         "off": "Không phủ",
     }
     flip_names = {
@@ -238,8 +238,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         text = "🖼 CHỌN CHẾ ĐỘ THẺ PHỦ (OVERLAY):"
         keyboard = [
             [
-                InlineKeyboardButton(_p(ov == "hook_3s", "Phủ 3.2s"), callback_data="vid:set_ov:hook_3s"),
-                InlineKeyboardButton(_p(ov == "full", "Phủ hết"), callback_data="vid:set_ov:full"),
+                InlineKeyboardButton(_p(ov == "hook_3s", "Tin tức (3.2s)"), callback_data="vid:set_ov:hook_3s"),
+                InlineKeyboardButton(_p(ov == "full", "Thương mại (Full)"), callback_data="vid:set_ov:full"),
                 InlineKeyboardButton(_p(ov == "off", "Không phủ"), callback_data="vid:set_ov:off"),
             ],
             [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
@@ -313,7 +313,7 @@ def _active_preset_key(prefs: dict[str, str]) -> str:
 
 def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
     active = _active_preset_key(prefs)
-    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
+    ov_label = {"hook_3s": "Tin tức (3.2s)", "full": "Thương mại (Full)", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
     col_label = {
         "natural_warm": "Tự nhiên",
         "dark_matte": "Đen mờ",
@@ -362,7 +362,7 @@ def _build_advanced_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMark
         "review5": "Review 5 nhịp",
         "voice": "Gửi giọng",
     }.get(prefs["commentary_mode"], prefs["commentary_mode"])
-    ov_label = {"hook_3s": "Phủ 3.2s", "full": "Phủ hết", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
+    ov_label = {"hook_3s": "Tin tức (3.2s)", "full": "Thương mại (Full)", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
     col_label = {
         "natural_warm": "Tự nhiên",
         "dark_matte": "Đen mờ",
@@ -466,9 +466,13 @@ async def cmd_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
     val = (context.args[0] if context.args else "").strip().lower()
-    mapping = {"3s": "hook_3s", "hook_3s": "hook_3s", "hook": "hook_3s", "full": "full", "all": "full", "off": "off", "tat": "off"}
+    mapping = {
+        "3s": "hook_3s", "hook_3s": "hook_3s", "hook": "hook_3s", "tintuc": "hook_3s", "tin_tuc": "hook_3s",
+        "full": "full", "all": "full", "thuongmai": "full", "thuong_mai": "full",
+        "off": "off", "tat": "off",
+    }
     if val not in mapping:
-        await update.message.reply_text("Chọn: /mode 3s | /mode full | /mode off")
+        await update.message.reply_text("Chọn: /mode tintuc (3.2s) | /mode thuongmai (Full) | /mode off")
         return
     _get_prefs(update.effective_user.id)["overlay_mode"] = mapping[val]
     text, markup = _build_main_menu(_get_prefs(update.effective_user.id))
