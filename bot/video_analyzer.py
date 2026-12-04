@@ -58,11 +58,12 @@ def _wait_rate_limit(min_interval: float) -> None:
             fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
 
 
-def _post_with_retry(url: str, *, headers: dict | None = None, payload: dict, max_retries: int = 3) -> requests.Response:
-    """POST with automatic backoff on 429/503 rate limits."""
-    backoff_schedule = [20, 40, 60]
+def _post_with_retry(url: str, *, headers: dict | None = None, payload: dict, max_retries: int = 3,
+                     timeout: float = 90) -> requests.Response:
+    """POST with short automatic backoff on 429/503 (model fallback / key rotation handles longer outages)."""
+    backoff_schedule = [8, 15, 25]
     for attempt in range(max_retries + 1):
-        resp = requests.post(url, headers=headers, json=payload, timeout=120)
+        resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
         if resp.status_code not in {429, 503} or attempt == max_retries:
             resp.raise_for_status()
             return resp
@@ -698,7 +699,7 @@ def analyze_videos(
     if use_full_video:
         primary_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
         primary_chain = [primary_model] + [
-            m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-flash-latest,gemini-2.5-flash-lite").split(",")
+            m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-flash-latest,gemini-3.5-flash-lite").split(",")
             if m.strip() and m.strip() != primary_model
         ]
         # Backup key (AI Studio key, incl. new "AQ." format) runs the same full-video path with newer models
@@ -710,17 +711,21 @@ def analyze_videos(
         if backup_key and backup_key != gemini_key:
             key_plan.append(("dự phòng", backup_key, backup_chain))
 
-        def _make_generate(api_key: str, chain: list[str]):
+        def _make_generate(api_key: str, chain: list[str], deadline: float):
             def _gemini_generate(p: dict) -> str:
                 # Key goes in a header (never in the URL) so it cannot leak into error messages sent to Telegram
                 last_exc: Exception | None = None
                 for idx_m, m_name in enumerate(chain):
+                    remaining = deadline - time.monotonic()
+                    if remaining < 15:
+                        raise RuntimeError(f"hết thời gian dành cho key này ({last_exc or 'chưa có phản hồi'})")
                     try:
                         resp = _post_with_retry(
                             f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent",
                             headers={"x-goog-api-key": api_key},
                             payload=p,
-                            max_retries=2 if idx_m == 0 else 1,
+                            max_retries=1,
+                            timeout=min(90.0, remaining),
                         )
                         return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
                     except requests.HTTPError as exc:
@@ -741,8 +746,11 @@ def analyze_videos(
             return _gemini_generate
 
         last_key_exc: Exception | None = None
+        # Time budget per key: primary must leave room for the backup key inside the bot's overall analysis timeout
+        key_budgets = [float(os.getenv("GEMINI_PRIMARY_BUDGET_SEC", "200")), float(os.getenv("GEMINI_BACKUP_BUDGET_SEC", "230"))]
         for idx_k, (key_label, api_key, chain) in enumerate(key_plan):
-            gen = _make_generate(api_key, chain)
+            budget = key_budgets[min(idx_k, len(key_budgets) - 1)] if len(key_plan) > 1 else 400.0
+            gen = _make_generate(api_key, chain, time.monotonic() + budget)
             try:
                 parts: list[dict] = []
                 for vp in video_paths:

@@ -102,6 +102,8 @@ REVIEW_SESSIONS: dict[int, dict] = {}
 PENDING_SP: dict[str, dict] = {}
 PENDING_SEQ = 0
 SP_PROMPT_TIMEOUT = 180  # seconds before auto-skip
+# Overall budget for one AI analysis: enough for model fallback on the primary key + rotation to the backup key
+ANALYSIS_TIMEOUT_BASE = 480
 PROCESS_LOCK = asyncio.Lock()
 ANALYSIS_LOCK = asyncio.Lock()
 QUEUED_COUNT = 0
@@ -1588,7 +1590,7 @@ async def _run_ai_pipeline(
                     pass
             plan = await asyncio.wait_for(
                 asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style),
-                timeout=120 + 60 * n,
+                timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )
         if exact_script:
             plan["commentary"] = exact_script
@@ -1601,7 +1603,7 @@ async def _run_ai_pipeline(
     except asyncio.TimeoutError:
         for p in paths:
             p.unlink(missing_ok=True)
-        await dl_msg.edit_text("❌ Lỗi: Phân tích AI quá thời gian, đã tự hủy để không treo hàng chờ.")
+        await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
     except Exception as exc:
         for p in paths:
             p.unlink(missing_ok=True)
@@ -1764,7 +1766,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
                     pass
             plan = await asyncio.wait_for(
                 asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style),
-                timeout=120 + 60 * len(paths),
+                timeout=ANALYSIS_TIMEOUT_BASE + 60 * len(paths),
             )
         if exact_script:
             plan["commentary"] = exact_script
@@ -1777,7 +1779,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
     except asyncio.TimeoutError:
         for p in paths:
             p.unlink(missing_ok=True)
-        await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (180s), đã tự hủy để không treo hàng chờ.")
+        await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
     except Exception as exc:
         for p in paths:
             p.unlink(missing_ok=True)
