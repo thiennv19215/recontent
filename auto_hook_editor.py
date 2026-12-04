@@ -374,6 +374,8 @@ def render_hook_video(
         pass1_overlap = len(valid_cuts) * 0.15 if valid_cuts else 0.0
 
     # Target main duration: at least commentary duration (at 1.30x rate) when commentary is present
+    remix_needed = False
+    v_tempo = (1.28 if commentary_mp3 else 1.20) if remix else 1.20
     if c_dur > 1.0:
         if skip_hook_voice:
             # User audio plays from 0.0s across hook + main
