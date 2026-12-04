@@ -172,21 +172,21 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return f"✓ {label}" if cond else label
 
     rm_names = {
-        "hook_auto": "1. Hook 3s",
-        "ai_review": "2. AI Review",
-        "ai_rewrite": "3. Viết lại thoại",
-        "manual": "4. Tự nhập/Giọng",
-        "color_only": "5. Chỉ đổi màu",
+        "ai_review": "🤖 AI Review bán hàng",
+        "ai_rewrite": "📝 Viết lại thoại gốc",
+        "hook_auto": "⚡ Chỉ Hook 3s đầu",
+        "manual": "🎤 Tự nhập / Gửi audio",
+        "color_only": "🎨 Chỉ đổi màu reup",
     }
     col_names = {
-        "dark_matte": "Đen mờ",
+        "dark_matte": "Đen mờ (Mặc định)",
         "natural_warm": "Tự nhiên",
         "warm_gold": "Vàng ấm",
         "cool_shift": "Xanh mát",
     }
     ov_names = {
-        "hook_3s": "Tin tức (3.2s)",
         "full": "Thương mại (Full)",
+        "hook_3s": "Tin tức (3.2s)",
         "off": "Không phủ",
     }
     flip_names = {
@@ -195,104 +195,122 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         "split_flip": "Lật 4s luân phiên",
     }
     trans_names = {
-        "smoothleft": "Trượt 3s",
+        "zoomin": "Zoom In (Khuyên dùng)",
         "fade": "Mờ dần",
-        "zoomin": "Phóng nhẹ",
         "none": "Cắt thẳng",
+        "smoothleft": "Trượt ngang",
     }
 
     if submenu == "rm":
-        text = "🎯 CHỌN KIỂU CHẠY MẶC ĐỊNH\n(Chọn xong gửi video là bot tự chạy luôn):"
+        text = (
+            "🎯 CHỌN KIỂU LÀM VIDEO MẶC ĐỊNH\n"
+            "(Chọn xong, lần sau chỉ cần gửi video là bot tự chạy luôn)\n\n"
+            "• AI Review bán hàng: AI tự xem video, cắt cảnh nhanh & viết lời bình.\n"
+            "• Viết lại thoại gốc: Giữ ý thoại gốc, đổi nhẹ câu chữ tránh trùng.\n"
+            "• Tự nhập / Gửi audio: Dùng tiêu đề hoặc file thu âm của riêng bạn."
+        )
         keyboard = [
+            [InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Review bán hàng (Khuyên dùng)"), callback_data="vid:set_rm:ai_review")],
             [
-                InlineKeyboardButton(_p(rm == "hook_auto", "1. Hook 3s tự động"), callback_data="vid:set_rm:hook_auto"),
-                InlineKeyboardButton(_p(rm == "ai_review", "2. AI Review 5 nhịp"), callback_data="vid:set_rm:ai_review"),
+                InlineKeyboardButton(_p(rm == "ai_rewrite", "📝 Viết lại thoại gốc"), callback_data="vid:set_rm:ai_rewrite"),
+                InlineKeyboardButton(_p(rm == "hook_auto", "⚡ Chỉ Hook 3s đầu"), callback_data="vid:set_rm:hook_auto"),
             ],
             [
-                InlineKeyboardButton(_p(rm == "ai_rewrite", "3. Viết lại thoại gốc"), callback_data="vid:set_rm:ai_rewrite"),
-                InlineKeyboardButton(_p(rm == "manual", "4. Tự nhập / Giọng riêng"), callback_data="vid:set_rm:manual"),
+                InlineKeyboardButton(_p(rm == "manual", "🎤 Tự nhập / Gửi audio"), callback_data="vid:set_rm:manual"),
+                InlineKeyboardButton(_p(rm == "color_only", "🎨 Chỉ đổi màu reup"), callback_data="vid:set_rm:color_only"),
             ],
-            [
-                InlineKeyboardButton(_p(rm == "color_only", "5. Chỉ đổi màu"), callback_data="vid:set_rm:color_only"),
-            ],
-            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "col":
-        text = "🎨 CHỌN TÔNG MÀU LỚP PHỦ:"
+        text = (
+            "🎨 CHỌN TÔNG MÀU LỌC VIDEO\n"
+            "• Đen mờ: Tối lì sang trọng, lách màu tốt (Khuyên dùng).\n"
+            "• Tự nhiên / Vàng ấm / Xanh mát: Tùy chỉnh theo sản phẩm."
+        )
         keyboard = [
             [
-                InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ"), callback_data="vid:set_col:dark_matte"),
+                InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ (Mặc định)"), callback_data="vid:set_col:dark_matte"),
                 InlineKeyboardButton(_p(col == "natural_warm", "Tự nhiên"), callback_data="vid:set_col:natural_warm"),
             ],
             [
                 InlineKeyboardButton(_p(col == "warm_gold", "Vàng ấm"), callback_data="vid:set_col:warm_gold"),
                 InlineKeyboardButton(_p(col == "cool_shift", "Xanh mát"), callback_data="vid:set_col:cool_shift"),
             ],
-            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "ov":
-        text = "🖼 CHỌN CHẾ ĐỘ THẺ PHỦ (OVERLAY):"
+        text = (
+            "🖼 CHỌN KIỂU KHUNG PHỦ (OVERLAY)\n"
+            "• Thương mại (Full): Hiện thẻ suốt video — hợp video bán hàng.\n"
+            "• Tin tức (3.2s): Chỉ hiện 3.2s đầu rồi ẩn — hợp video tin tức/kể chuyện."
+        )
         keyboard = [
             [
-                InlineKeyboardButton(_p(ov == "hook_3s", "Tin tức (3.2s)"), callback_data="vid:set_ov:hook_3s"),
                 InlineKeyboardButton(_p(ov == "full", "Thương mại (Full)"), callback_data="vid:set_ov:full"),
-                InlineKeyboardButton(_p(ov == "off", "Không phủ"), callback_data="vid:set_ov:off"),
+                InlineKeyboardButton(_p(ov == "hook_3s", "Tin tức (3.2s)"), callback_data="vid:set_ov:hook_3s"),
             ],
-            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+            [InlineKeyboardButton(_p(ov == "off", "Không phủ (Video sạch)"), callback_data="vid:set_ov:off")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "flip":
-        text = "🔄 CHỌN LẬT GÓC / CẮT CẢNH (KHÔNG ĐỔI NỘI DUNG):"
+        text = (
+            "🔄 CHỌN ĐỔI GÓC QUAY (LÁCH BẢN QUYỀN)\n"
+            "• Giữ góc: Giữ nguyên chiều gốc (chọn nếu sản phẩm có chữ).\n"
+            "• Lật ngang / Lật 4s: Đảo góc trái-phải giúp lách trùng lặp."
+        )
         keyboard = [
             [
                 InlineKeyboardButton(_p(flip == "off", "Giữ góc"), callback_data="vid:set_flip:off"),
                 InlineKeyboardButton(_p(flip == "hflip", "Lật ngang"), callback_data="vid:set_flip:hflip"),
             ],
             [InlineKeyboardButton(_p(flip == "split_flip", "Lật 4s luân phiên"), callback_data="vid:set_flip:split_flip")],
-            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "trans":
-        text = "✨ CHỌN HIỆU ỨNG CHUYỂN CẢNH TẠI MỐC 3S:"
+        text = (
+            "✨ CHỌN CHUYỂN CẢNH TẠI MỐC 3.2S\n"
+            "• Zoom In: Phóng nhẹ hút mắt (Khuyên dùng).\n"
+            "• Mờ dần / Cắt thẳng: Nhẹ nhàng, tự nhiên."
+        )
         keyboard = [
+            [InlineKeyboardButton(_p(trans == "zoomin", "Zoom In (Khuyên dùng)"), callback_data="vid:set_trans:zoomin")],
             [
-                InlineKeyboardButton(_p(trans == "smoothleft", "Trượt 3s"), callback_data="vid:set_trans:smoothleft"),
                 InlineKeyboardButton(_p(trans == "fade", "Mờ dần"), callback_data="vid:set_trans:fade"),
-            ],
-            [
-                InlineKeyboardButton(_p(trans == "zoomin", "Phóng nhẹ"), callback_data="vid:set_trans:zoomin"),
                 InlineKeyboardButton(_p(trans == "none", "Cắt thẳng"), callback_data="vid:set_trans:none"),
             ],
-            [InlineKeyboardButton("<< Quay lại /menu", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
     text = (
-        "⚙️ CÀI ĐẶT MẶC ĐỊNH (/menu)\n\n"
-        f"• Kiểu chạy: {rm_names.get(rm, rm)}\n"
-        f"• Màu sắc: {col_names.get(col, col)} | Phủ: {ov_names.get(ov, ov)}\n"
-        f"• Lật góc: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}\n\n"
-        "Bấm vào từng nhóm bên dưới để đổi:"
+        "🎛️ BẢNG ĐIỀU KHIỂN BOT EDIT VIDEO\n\n"
+        f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
+        f"• Khung phủ: {ov_names.get(ov, ov)}\n"
+        f"• Màu lọc: {col_names.get(col, col)}\n"
+        f"• Góc quay: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}\n\n"
+        "👉 Cách dùng: Gửi thẳng 1 video hoặc Album 2+ video vào đây, bot sẽ tự làm theo cấu hình trên!"
     )
     keyboard = [
-        [InlineKeyboardButton(f"🎯 Kiểu chạy: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
+        [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
         [
-            InlineKeyboardButton(f"🎨 Màu: {col_names.get(col, col)}", callback_data="vid:sub:col"),
-            InlineKeyboardButton(f"🖼 Phủ: {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
+            InlineKeyboardButton(f"🖼 {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
+            InlineKeyboardButton(f"🎨 {col_names.get(col, col)}", callback_data="vid:sub:col"),
         ],
         [
-            InlineKeyboardButton(f"🔄 Lật: {flip_names.get(flip, flip)}", callback_data="vid:sub:flip"),
-            InlineKeyboardButton(f"✨ Chuyển: {trans_names.get(trans, trans)}", callback_data="vid:sub:trans"),
+            InlineKeyboardButton(f"🔄 {flip_names.get(flip, flip)}", callback_data="vid:sub:flip"),
+            InlineKeyboardButton(f"✨ {trans_names.get(trans, trans)}", callback_data="vid:sub:trans"),
         ],
         [
-            InlineKeyboardButton("Reset mặc định", callback_data="act:reset"),
-            InlineKeyboardButton("✅ Xong", callback_data="vid:back"),
+            InlineKeyboardButton("📖 Hướng dẫn nhanh", callback_data="act:help"),
+            InlineKeyboardButton("♻️ Mặc định", callback_data="act:reset"),
         ],
     ]
     return text, InlineKeyboardMarkup(keyboard)
