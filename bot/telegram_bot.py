@@ -347,9 +347,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     sp_line = (
         f"• Thông tin SP: ✅ {sp_info[:42]}{'…' if len(sp_info) > 42 else ''}\n"
         if sp_info
-        else "• Thông tin SP: (Chưa nhập)\n"
+        else ""
     )
-    sp_btn_label = "📦 Thông tin SP: Đang bật ✅" if sp_info else "📦 Nhập thông tin SP"
     ask_active = _is_ask_sp_enabled(prefs)
     ask_btn = "❓ Hỏi SP: BẬT ✅" if ask_active else "❓ Hỏi SP: Tắt"
     ask_line = "Bật (hỏi mỗi video)" if ask_active else "Tắt (chạy thẳng)"
@@ -365,7 +364,10 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
         [InlineKeyboardButton(f"🧩 Mẫu khung: {tpl_short}", callback_data="vid:sub:tpl")],
-        [InlineKeyboardButton(sp_btn_label, callback_data="vid:sub:sp")],
+    ]
+    if sp_info:
+        keyboard.append([InlineKeyboardButton("🗑 Xóa thông tin SP đang lưu", callback_data="vid:clear_sp")])
+    keyboard.extend([
         [
             InlineKeyboardButton(f"🖼 {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
             InlineKeyboardButton(f"🎨 {col_names.get(col, col)}", callback_data="vid:sub:col"),
@@ -378,7 +380,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
             InlineKeyboardButton(ask_btn, callback_data="vid:toggle_ask_sp"),
             InlineKeyboardButton("♻️ Mặc định", callback_data="act:reset"),
         ],
-    ]
+    ])
     return text, InlineKeyboardMarkup(keyboard)
 def _active_preset_key(prefs: dict[str, str]) -> str:
     wf = prefs["workflow"]
