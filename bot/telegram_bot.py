@@ -97,8 +97,10 @@ def _cleanup_stale_files() -> None:
 USER_PREFS: dict[int, dict[str, str]] = _load_prefs()
 MANUAL_SESSIONS: dict[int, dict] = {}
 REVIEW_SESSIONS: dict[int, dict] = {}
-# Videos waiting for the user to either skip or type product info before AI analysis
-PENDING_SP: dict[int, dict] = {}
+# Videos waiting for the user to choose script / product info / AI-write before analysis.
+# Keyed by a per-video id so several videos can wait at the same time without overwriting each other.
+PENDING_SP: dict[str, dict] = {}
+PENDING_SEQ = 0
 SP_PROMPT_TIMEOUT = 180  # seconds before auto-skip
 PROCESS_LOCK = asyncio.Lock()
 ANALYSIS_LOCK = asyncio.Lock()
@@ -146,7 +148,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "transition": os.getenv("DEFAULT_TRANSITION", "zoomin"),
         "pending_hook": "",
         "product_info": "",
-        "ask_sp": False,
+        "ask_sp": True,  # ask per video: user script / product info / AI writes
     })
 
 
@@ -350,12 +352,12 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         else ""
     )
     ask_active = _is_ask_sp_enabled(prefs)
-    ask_btn = "❓ Hỏi SP: BẬT ✅" if ask_active else "❓ Hỏi SP: Tắt"
-    ask_line = "Bật (hỏi mỗi video)" if ask_active else "Tắt (chạy thẳng)"
+    ask_btn = "❓ Hỏi mỗi video: BẬT ✅" if ask_active else "❓ Hỏi mỗi video: Tắt"
+    ask_line = "Bật (hỏi kịch bản / thông tin SP)" if ask_active else "Tắt (AI tự viết luôn)"
     text = (
         "🎛️ BẢNG ĐIỀU KHIỂN BOT EDIT VIDEO\n\n"
         f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
-        f"• Hỏi tên SP mỗi video: {ask_line}\n"
+        f"• Hỏi mỗi video: {ask_line}\n"
         f"• Mẫu khung: {tpl_names.get(tpl, tpl)}\n"
         f"{sp_line}"
         f"• Khung phủ: {ov_names.get(ov, ov)} | Màu: {col_names.get(col, col)}\n"
@@ -943,36 +945,54 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     try:
         if data.startswith("sp:"):
-            pend = PENDING_SP.get(user.id)
-            if not pend:
+            parts_cb = data.split(":", 2)
+            action_cb = parts_cb[1] if len(parts_cb) > 1 else ""
+            pid = parts_cb[2] if len(parts_cb) > 2 else ""
+            pend = PENDING_SP.get(pid)
+            if not pend or pend.get("user_id") != user.id:
                 await query.edit_message_text("Video chờ đã hết hạn hoặc đã xử lý, bạn gửi lại video nhé.")
                 return
-            if data == "sp:enter":
-                pend["waiting_text"] = True
+            seq = pend["seq"]
+            back_row = [
+                InlineKeyboardButton("⏭️ AI tự viết", callback_data=f"sp:skip:{pid}"),
+                InlineKeyboardButton("⬅️ Chọn lại", callback_data=f"sp:back:{pid}"),
+            ]
+            if action_cb == "script":
+                pend["waiting"] = "script"
+                pend["waiting_since"] = time.time()
                 await query.edit_message_text(
-                    "📝 Nhắn tên + mô tả sản phẩm vào đây:",
-                    reply_markup=InlineKeyboardMarkup([
-                        [
-                            InlineKeyboardButton("⏭️ Bỏ qua", callback_data="sp:skip"),
-                            InlineKeyboardButton("🔕 Bỏ hỏi từ sau", callback_data="sp:skip_off"),
-                        ],
-                    ]),
+                    f"✍️ Video #{seq}: nhắn kịch bản lời thoại vào đây, bot đọc NGUYÊN VĂN suốt video.\n"
+                    "(Đang chờ nhiều video thì bấm Trả lời vào tin nhắn này rồi gửi kịch bản.)",
+                    reply_markup=InlineKeyboardMarkup([back_row]),
                 )
                 return
-            if data == "sp:skip":
-                pend = _discard_pending_sp(user.id, delete_files=False)
-                await query.edit_message_text("⏭️ Bỏ qua — AI tự xem video.")
+            if action_cb == "enter":
+                pend["waiting"] = "sp"
+                pend["waiting_since"] = time.time()
+                await query.edit_message_text(
+                    f"📝 Video #{seq}: nhắn tên + mô tả sản phẩm vào đây, AI viết lời thoại bám đúng mô tả.\n"
+                    "(Đang chờ nhiều video thì bấm Trả lời vào tin nhắn này rồi gửi mô tả.)",
+                    reply_markup=InlineKeyboardMarkup([back_row]),
+                )
+                return
+            if action_cb == "back":
+                pend["waiting"] = ""
+                await query.edit_message_text(f"📥 Video #{seq} — chọn cách làm lời thoại:", reply_markup=_ask_markup(pid))
+                return
+            if action_cb in {"skip", "skip_off"}:
+                if action_cb == "skip_off":
+                    prefs["ask_sp"] = False
+                    if prefs.get("run_mode") == "ai_review_sp":
+                        prefs["run_mode"] = "ai_review"
+                    _save_prefs()
+                pend = _discard_pending_sp(pid, delete_files=False)
+                await query.edit_message_text(
+                    f"🔕 Video #{seq}: đã tắt hỏi cho các video sau — AI tự viết lời thoại."
+                    if action_cb == "skip_off" else f"⏭️ Video #{seq}: AI tự viết lời thoại."
+                )
                 await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
                 return
-            if data == "sp:skip_off":
-                prefs["ask_sp"] = False
-                if prefs.get("run_mode") == "ai_review_sp":
-                    prefs["run_mode"] = "ai_review"
-                _save_prefs()
-                pend = _discard_pending_sp(user.id, delete_files=False)
-                await query.edit_message_text("🔕 Đã tắt hỏi mỗi video — AI tự chạy luôn.")
-                await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
-                return
+            return
         if data.startswith("pre:"):
             key = data.split(":", 1)[1]
             if key == "hook_auto":
@@ -1039,7 +1059,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if action.startswith("set_rm:"):
                 new_rm = action.split(":", 1)[1]
                 prefs["run_mode"] = new_rm
-                prefs["ask_sp"] = (new_rm == "ai_review_sp")
+                if new_rm == "ai_review_sp":
+                    prefs["ask_sp"] = True
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
@@ -1180,7 +1201,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         elif data == "act:reset":
             _clear_manual_session(user.id)
             _clear_review_session(user.id)
-            _discard_pending_sp(user.id)
+            _discard_all_pending_for_user(user.id)
             USER_PREFS.pop(user.id, None)
             _save_prefs()
             text, markup = _build_video_settings_card(_get_prefs(user.id))
@@ -1302,17 +1323,30 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     prefs = _get_prefs(user.id)
 
-    # 0. Product info for a video waiting on the "Skip / Enter product info" prompt
-    pend = PENDING_SP.get(user.id)
-    if pend:
-        pend = _discard_pending_sp(user.id, delete_files=False)
-        sp_text = txt[:3500]
-        hint = f"{sp_text}\n{pend['hint']}".strip() if pend["hint"] else sp_text
+    # 0. Script / product info for a video waiting on the per-video prompt
+    reply_to = update.message.reply_to_message.message_id if update.message.reply_to_message else None
+    pid = _pick_pending_for_text(user.id, reply_to)
+    if pid:
+        pend = _discard_pending_sp(pid, delete_files=False)
+        body = txt[:3500]
+        m_script = re.match(r"^(?:thoại|thoai|script|kịch\s*bản|kich\s*ban)\s*:\s*(.+)$", body, flags=re.IGNORECASE | re.DOTALL)
+        is_script = pend.get("waiting") == "script" or bool(m_script)
+        if m_script:
+            body = m_script.group(1).strip()
         try:
-            await pend["prompt_msg"].edit_text("✅ Đã nhận thông tin sản phẩm, AI sẽ bám đúng mô tả này.")
+            await pend["prompt_msg"].edit_text(
+                f"✅ Video #{pend['seq']}: đã nhận kịch bản, bot sẽ đọc nguyên văn." if is_script
+                else f"✅ Video #{pend['seq']}: đã nhận thông tin sản phẩm, AI sẽ bám đúng mô tả này."
+            )
         except Exception:
             pass
-        await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], hint, pend["custom_hook"], pend["manual_start"])
+        if is_script:
+            await _run_ai_pipeline(
+                pend["msg"], user.id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"], script=body,
+            )
+        else:
+            hint = f"{body}\n{pend['hint']}".strip() if pend["hint"] else body
+            await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], hint, pend["custom_hook"], pend["manual_start"])
         return
 
     # 1. Editing commentary in review mode
@@ -1518,9 +1552,13 @@ def _extract_exact_script(hint: str) -> str:
 
 
 async def _run_ai_pipeline(
-    msg, user_id: int, paths: list[Path], hint: str, custom_hook: str, manual_start: float | None
+    msg, user_id: int, paths: list[Path], hint: str, custom_hook: str, manual_start: float | None,
+    script: str = "",
 ) -> None:
-    """AI review/rewrite/hook_auto pipeline for 1 video or an album: analyze -> render."""
+    """AI review/rewrite/hook_auto pipeline for 1 video or an album: analyze -> render.
+
+    `script`: user-written voiceover read word-for-word (AI only writes the card/hook around it).
+    """
     prefs = _get_prefs(user_id)
     run_mode = prefs.get("run_mode", "ai_review")
     is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite"}
@@ -1528,7 +1566,12 @@ async def _run_ai_pipeline(
     prefs["commentary_mode"] = c_style if is_comm else "hook"
     if prefs["overlay_mode"] == "off":
         prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
-    exact_script = _extract_exact_script(hint)
+    exact_script = script.strip() or _extract_exact_script(hint)
+    if script.strip():
+        hint = (
+            "Người dùng đã tự viết sẵn lời thoại sẽ được đọc NGUYÊN VĂN suốt video. "
+            f"Viết tiêu đề thẻ và chọn cảnh khớp đúng nội dung lời thoại này: {script.strip()}\n{hint}"
+        ).strip()
     n = len(paths)
     label = f"Album {n} video" if n > 1 else "video"
     ticket, ahead = _claim_task_ticket()
@@ -1567,8 +1610,8 @@ async def _run_ai_pipeline(
         _release_task_ticket()
 
 
-def _discard_pending_sp(user_id: int, delete_files: bool = True) -> dict | None:
-    pend = PENDING_SP.pop(user_id, None)
+def _discard_pending_sp(pid: str, delete_files: bool = True) -> dict | None:
+    pend = PENDING_SP.pop(pid, None)
     if not pend:
         return None
     task = pend.get("task")
@@ -1580,44 +1623,79 @@ def _discard_pending_sp(user_id: int, delete_files: bool = True) -> dict | None:
     return pend
 
 
-async def _sp_auto_skip(user_id: int) -> None:
+def _discard_all_pending_for_user(user_id: int) -> None:
+    for pid in [k for k, v in PENDING_SP.items() if v.get("user_id") == user_id]:
+        _discard_pending_sp(pid)
+
+
+def _pick_pending_for_text(user_id: int, reply_to_msg_id: int | None) -> str | None:
+    """Which waiting video a typed message belongs to: replied prompt > video waiting for text > newest prompt."""
+    mine = [(k, v) for k, v in PENDING_SP.items() if v.get("user_id") == user_id]
+    if not mine:
+        return None
+    if reply_to_msg_id is not None:
+        for k, v in mine:
+            pm = v.get("prompt_msg")
+            if pm is not None and pm.message_id == reply_to_msg_id:
+                return k
+            if v["msg"].message_id == reply_to_msg_id:
+                return k
+    waiting = [(k, v) for k, v in mine if v.get("waiting") in {"script", "sp"}]
+    if waiting:
+        return max(waiting, key=lambda kv: kv[1].get("waiting_since", 0.0))[0]
+    return max(mine, key=lambda kv: kv[1]["seq"])[0]
+
+
+async def _sp_auto_skip(pid: str) -> None:
     await asyncio.sleep(SP_PROMPT_TIMEOUT)
-    pend = _discard_pending_sp(user_id, delete_files=False)
+    pend = _discard_pending_sp(pid, delete_files=False)
     if not pend:
         return
     try:
-        await pend["prompt_msg"].edit_text("⏭️ Không thấy thông tin sản phẩm, bot tự chạy với AI xem video.")
+        await pend["prompt_msg"].edit_text(f"⏭️ Video #{pend['seq']}: không thấy trả lời, AI tự viết lời thoại.")
     except Exception:
         pass
-    await _run_ai_pipeline(pend["msg"], user_id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
+    await _run_ai_pipeline(pend["msg"], pend["user_id"], pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
+
+
+def _ask_markup(pid: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✍️ Nhập kịch bản (đọc nguyên văn)", callback_data=f"sp:script:{pid}")],
+        [InlineKeyboardButton("📝 Nhập thông tin SP", callback_data=f"sp:enter:{pid}")],
+        [
+            InlineKeyboardButton("⏭️ AI tự viết", callback_data=f"sp:skip:{pid}"),
+            InlineKeyboardButton("🔕 Bỏ hỏi từ sau", callback_data=f"sp:skip_off:{pid}"),
+        ],
+    ])
 
 
 async def _ask_product_info(
     msg, user_id: int, paths: list[Path], hint: str, custom_hook: str, manual_start: float | None
 ) -> None:
-    """Ask: skip, stop asking, or type product info before analysis."""
-    _discard_pending_sp(user_id)  # a newer video replaces an unanswered one
+    """Ask per video: user script, product info, or let AI write. Several videos can wait at once."""
+    global PENDING_SEQ
+    PENDING_SEQ += 1
+    seq = PENDING_SEQ
+    pid = f"{user_id}_{seq}"
     n = len(paths)
-    markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📝 Nhập thông tin SP", callback_data="sp:enter")],
-        [
-            InlineKeyboardButton("⏭️ Bỏ qua", callback_data="sp:skip"),
-            InlineKeyboardButton("🔕 Bỏ hỏi từ sau", callback_data="sp:skip_off"),
-        ],
-    ])
+    others = sum(1 for v in PENDING_SP.values() if v.get("user_id") == user_id)
+    note = f"\n(Đang có thêm {others} video khác chờ bạn chọn — mỗi video xử lý riêng, lần lượt.)" if others else ""
     prompt_msg = await msg.reply_text(
-        f"📥 Đã nhận {'Album ' + str(n) + ' video' if n > 1 else 'video'} — Nhập thông tin sản phẩm hay bỏ qua?",
-        reply_markup=markup,
+        f"📥 Video #{seq} ({'Album ' + str(n) + ' video' if n > 1 else '1 video'}) — chọn cách làm lời thoại:{note}",
+        reply_markup=_ask_markup(pid),
     )
-    PENDING_SP[user_id] = {
+    PENDING_SP[pid] = {
+        "seq": seq,
+        "user_id": user_id,
         "paths": paths,
         "msg": msg,
         "hint": hint,
         "custom_hook": custom_hook,
         "manual_start": manual_start,
         "prompt_msg": prompt_msg,
-        "waiting_text": False,
-        "task": asyncio.create_task(_sp_auto_skip(user_id)),
+        "waiting": "",
+        "waiting_since": 0.0,
+        "task": asyncio.create_task(_sp_auto_skip(pid)),
     }
 
 
@@ -1663,7 +1741,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
         return
 
     if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto"} and not custom_hook and manual_start is None:
-        if _is_ask_sp_enabled(prefs) and not hint.strip():
+        if _is_ask_sp_enabled(prefs) and not str(buf.get("cap_hint", "")).strip():
             await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
         else:
             await _run_ai_pipeline(msg, user_id, paths, hint, custom_hook, manual_start)
@@ -1734,12 +1812,14 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         msg.caption or "", prefs.get("pending_hook", ""), is_forwarded=is_forwarded
     )
     prefs["pending_hook"] = ""
+    # Caption directive typed by the user for THIS video (sp:/thoại:) -> no need to ask again
+    cap_hint = hint.strip()
     saved_sp = str(prefs.get("product_info", "")).strip()
     if saved_sp and not _extract_exact_script(hint):
         hint = f"{saved_sp}\n{hint}".strip() if hint else saved_sp
     run_mode = prefs.get("run_mode", "ai_review")
     print(
-        f"[VIDEO] user={user.id} mode={run_mode} ask_sp={_is_ask_sp_enabled(prefs) and not bool(hint.strip())} caption_len={len(msg.caption or '')}",
+        f"[VIDEO] user={user.id} mode={run_mode} ask={_is_ask_sp_enabled(prefs) and not cap_hint} caption_len={len(msg.caption or '')}",
         flush=True,
     )
 
@@ -1758,6 +1838,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 "msg": msg,
                 "user_id": user.id,
                 "hint": hint,
+                "cap_hint": cap_hint,
                 "custom_hook": custom_hook,
                 "manual_start": manual_start,
                 "task": asyncio.create_task(_process_media_group_after_delay(gid)),
@@ -1766,6 +1847,8 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             MEDIA_GROUP_BUFFERS[gid]["paths"].append(src_path)
             if hint and not MEDIA_GROUP_BUFFERS[gid]["hint"]:
                 MEDIA_GROUP_BUFFERS[gid]["hint"] = hint
+            if cap_hint and not MEDIA_GROUP_BUFFERS[gid].get("cap_hint"):
+                MEDIA_GROUP_BUFFERS[gid]["cap_hint"] = cap_hint
             if custom_hook and not MEDIA_GROUP_BUFFERS[gid]["custom_hook"]:
                 MEDIA_GROUP_BUFFERS[gid]["custom_hook"] = custom_hook
             if manual_start is not None and MEDIA_GROUP_BUFFERS[gid]["manual_start"] is None:
@@ -1818,7 +1901,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 await dl_msg.delete()
             except Exception:
                 pass
-            if _is_ask_sp_enabled(prefs) and not hint.strip():
+            if _is_ask_sp_enabled(prefs) and not cap_hint:
                 await _ask_product_info(msg, user.id, [src_path], hint, "", None)
             else:
                 await _run_ai_pipeline(msg, user.id, [src_path], hint, "", None)
