@@ -213,7 +213,12 @@ def _build_prompt(
         f"{hint_line}"
         "Làm theo đúng 2 bước trong đầu rồi trả về DUY NHẤT một JSON hợp lệ (không markdown):\n"
         "1. Quan sát & ghi ngắn gọn diễn biến thật từng cảnh vào trường `scenes`.\n"
-        "2. Dựa đúng vào `scenes` đó, chọn giây cao trào và viết lời thoại 100% tiếng Việt thuần Việt để giọng đọc AI không bị ngọng hay đọc sang tiếng Anh (KHÔNG dùng từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tương đương hoặc phiên âm tiếng Việt; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị như phần trăm).\n\n"
+        "2. Dựa đúng vào `scenes` đó, chọn giây cao trào và viết lời thoại 100% tiếng Việt thuần Việt để giọng đọc AI không bị ngọng hay đọc sang tiếng Anh (KHÔNG dùng từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tương đương hoặc phiên âm tiếng Việt; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị như phần trăm).\n"
+        "3. TUYỆT ĐỐI TUÂN THỦ CHÍNH SÁCH TIKTOK SHOP trong cả `hook_text`, `voice_text` và `commentary`:\n"
+        "   - CẤM từ khẳng định tuyệt đối / phóng đại: tuyệt đối, 100%, một trăm phần trăm, duy nhất, số 1, tốt nhất, rẻ nhất, đỉnh nhất, vĩnh viễn, hoàn hảo, cam kết, đảm bảo.\n"
+        "   - CẤM từ dễ vi phạm TikTok Shop: miễn ship, miễn phí vận chuyển, giá tiền cụ thể, xả lỗ, thanh lý toàn bộ, inbox, nhắn tin riêng, Zalo, Facebook, chuyển khoản, đặt ngoài.\n"
+        "   - CẤM từ y tế / thần thánh hóa: thần thánh, dứt điểm, khỏi hẳn, chữa khỏi, đặc trị, trị tận gốc, giảm cân cấp tốc, trắng bật tông ngay lập tức, siêu phẩm.\n"
+        "   - Thay bằng trải nghiệm cá nhân an toàn: 'cá nhân mình thấy...', 'dùng khá tiện', 'hỗ trợ...', 'bấm giỏ hàng góc trái xem ưu đãi nhé'.\n\n"
         "{\n"
         '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
         f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'
