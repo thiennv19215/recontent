@@ -189,19 +189,24 @@ def _build_prompt(
         else '  "hook_text": "<tiêu đề ngắn gọn 6-10 từ (tối đa 2 dòng để tránh lỗi quá nhiều văn bản), đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
     )
 
-    # Rate 1.30x speaks ~3.8-4.2 Vietnamese words/sec; count body words from remaining duration AFTER the ~2.8s hook
+    # Pre-calculate ideal target output duration before writing script:
+    # - Multi-video: ideal 25-45s (interleaved highlights; trim down if total > 45s, keep natural if shorter)
+    # - Single video: keep natural duration (never stretch/loop short clips)
     ref_dur = total_dur if multi_video else duration
-    if commentary_mode and commentary_style == "review5":
-        if multi_video:
-            body_sec = max(13.0, min(25.0, total_dur * 0.85 - 2.8))
+    if multi_video:
+        if total_dur >= 28.0:
+            target_total = max(25.0, min(42.0, total_dur * 0.78))
         else:
-            body_sec = max(5.5, min(29.0, duration - 2.8))
-        min_words = max(20, int(round(body_sec * 3.5)))
-        max_words = max(min_words + 8, int(round(body_sec * 4.2)))
+            target_total = max(12.0, total_dur * 0.85)
+        n_segs_min = max(5, int(target_total // 2.4))
+        n_segs_max = max(n_segs_min + 3, int(target_total // 1.6))
     else:
-        body_sec = max(5.5, ref_dur - 2.8)
-        min_words = max(20, int(round(body_sec * 3.5)))
-        max_words = max(min_words + 10, int(round(body_sec * 4.2)))
+        target_total = max(9.0, min(42.0, duration * 0.90))
+        n_segs_min, n_segs_max = 4, 8
+
+    body_sec = max(5.5, target_total - 2.8)
+    min_words = max(20, int(round(body_sec * 3.5)))
+    max_words = max(min_words + 8, int(round(body_sec * 4.1)))
     if commentary_mode and commentary_style == "rewrite":
         comm_rule = (
             f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '
@@ -264,7 +269,7 @@ def _build_prompt(
         f'  "main_end": <số thực <= {first_dur:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {first_dur:.1f}>,\n'
         '  "cut_points": [<3 đến 7 mốc giây tăng dần trong phần chính (nhịp cắt nhanh 1.4-2.0s/cảnh, tránh cắt ngang thao tác)>],\n'
         + (
-            '  "segments": [<danh sách 5-8 đoạn đắt giá nhất lấy xen kẽ từ các video, mỗi đoạn 1.4-2.5s: {"video_index": 0, "start": 0.0, "end": 2.2, "hflip": false}>],\n'
+            f'  "segments": [<chọn {n_segs_min}-{n_segs_max} đoạn đắt giá nhất cắt XEN KẼ giữa các video (video 0 ↔ video 1...), mỗi đoạn 1.5-2.6s, tổng thời lượng phần thân ~{body_sec * 1.2:.0f}s gốc (sau khi tăng tốc 1.2x sẽ thành ~{target_total:.0f}s tổng video): {{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": false}}>],\n'
             if multi_video
             else ""
         )
