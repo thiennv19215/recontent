@@ -36,14 +36,14 @@
     - Chỉ dùng CapCut TTS (`the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng. Đây là lựa chọn dự phòng, không phải bắt buộc, và Agent cũng không chạy script `tts_service.py` để gọi nó.
     - **Quy chuẩn viết thoại thuần Việt chuẩn TTS (tránh đọc ngọng / đọc sang tiếng Anh):** Khi viết lời thoại hook hoặc lời bình luận, dùng **100% tiếng Việt thuần Việt**, tránh chèn từ tiếng Anh (`combo, review, form, size, video, clip, sale, deal, ship, ok...` -> thay bằng tiếng Việt tự nhiên hoặc phiên âm), không viết tắt (`ko, đc, mn, sp, ib`), viết rõ đơn vị (`phần trăm`).
     - **TẮT 100% ÂM THANH GỐC TRONG 3.2S ĐẦU (`volume=0.0`):** Triệt tiêu hoàn toàn hiện tượng chồng tiếng / lẫn tạp âm gốc.
-    - Nhạc nền Lo-fi fade-in nhẹ từ giây 2.8s để làm cầu nối sang video chính.
+    - **KHÔNG chèn nhạc nền mặc định:** Để sạch chỉ có giọng đọc để người dùng tự thêm nhạc nền/nhạc trend sau khi đăng (chỉ chèn Lo-fi khi người dùng yêu cầu riêng).
 - **Phần Video chính (Từ 3.2s trở đi đến hết clip):**
   - **Chuyển cảnh tại mốc 3.2s (`zoomin`) & Nhịp cắt nhanh giữ mắt (`1.2s–2.0s/cảnh`):** Tại mốc `3.2s` **bắt buộc dùng `zoomin`** (`0.50s–0.80s`) để tạo cú hút thị giác rõ nét chuyển từ Hook sang Video chính; đồng thời sắp xếp cảnh ngay sau `3.2s` sang góc/cảnh khác (nhà máy, cận cảnh khác hoặc `hflip`) để không lặp lại đúng cảnh Hook. Từ các mốc sau trở đi, Agent đóng vai chuyên gia edit **cắt nhịp nhanh `1.2s–2.0s/cảnh`** (đổi góc/cảnh liên tục theo đúng thao tác, không giữ 1 cảnh tĩnh quá lâu, không cắt ngang động tác đang dở) và chỉ dùng **3 kiểu chuyển cảnh sạch, chuyên nghiệp**: **cắt thẳng (`Hard Cut` `0s`)**, **mờ chéo nhanh (`dissolve` / `fade` `0.25s–0.30s`)**, và **`zoomin` nhanh (`0.35s`)** ở các cú chuyển ý lớn — không dùng hiệu ứng trượt/lật rườm rà và không lặp lại cùng một hiệu ứng liên tiếp.
   - **Nhịp dựng bán hàng:** Giữ nhịp nhanh tự nhiên (`1.15x–1.30x`) theo đúng độ dài thật của các clip nguồn (chỉ lặp tối đa 1 đoạn ngắn đảo góc `hflip` nếu thật sự cần khớp vài giây cuối, tuyệt đối không lặp vòng 2–3 lần).
   - **Đồng bộ tốc độ 1.3x để lời bình khớp với hình (Video bán hàng / có thoại):** Video chính chạy **1.3x** và giọng đọc cũng tăng tốc **1.3x** (`atempo=1.3`, áp dụng cho cả giọng hook và giọng bình luận) — cả hai cùng nhanh lên một nhịp nên lời bình vẫn khớp cảnh. Hook giữ 3.2s (giọng hook 1.3x còn ~2.4s, vừa trong khung hook). Với video thường không có thoại bán hàng thì dùng tốc độ **1.2x**.
   - **Lật góc / Cắt cảnh:** Tùy chọn giữ nguyên, lật ngang toàn bộ (`hflip`) trước khi chèn thẻ, hoặc lật trái ↔ phải luân phiên mỗi 4s (`split_flip`) mà không đổi nội dung.
   - **Khung hình 1080 tự nhiên:** Giữ góc rộng thấy trọn vẹn chủ thể/nhân vật, **tuyệt đối KHÔNG zoom cận mặt** quá mức.
-  - Bỏ toàn bộ âm thanh gốc (tắt 100% suốt video, `volume=0.0`), chỉ còn giọng đọc + nhạc nền Lo-fi ngầm 12%.
+  - Bỏ toàn bộ âm thanh gốc (tắt 100% suốt video, `volume=0.0`) và **không chèn nhạc nền mặc định**, chỉ giữ sạch giọng đọc để người dùng tự thêm nhạc sau.
 - **Chế độ Thoại Bình Luận Xuyên Suốt:**
   - Khi người dùng yêu cầu bình luận / lồng tiếng từ đầu đến cuối video, Agent **xem kỹ từng khung hình trên contact sheet** để viết lời thoại **bám sát hành động/chi tiết thật đang diễn ra trên màn hình**, dùng **văn nói đời thường tự nhiên** (tuyệt đối **KHÔNG rập khuôn văn mẫu** như *"Mình biết lý do tại sao..."*, *"hạn chế tình trạng..."*, *"tính ứng dụng..."*, *"siêu phẩm..."* và **không đưa giá tiền cụ thể**):
     - **Kể chuyện / Giải trí:** Tự nhiên, dí dỏm vừa phải như đang xem cùng bạn bè, câu ngắn gọn khớp nhịp chuyển cảnh.
@@ -71,7 +71,7 @@
 
 ### 3. Xử lý Âm thanh Đa tầng (Audio Anti-Detection)
 - **Dịch chuyển cao độ (Pitch Shift):** Tăng cao độ nốt nhạc và giọng nói lên **+4.5%** (dùng `rubberband=pitch=1.045`) giúp âm thanh tươi vui, lệch hoàn toàn tông nhạc gốc.
-- **Phủ lớp âm thanh đè (Audio Masking):** Nhạc nền Lo-fi chill (`assets/music/lofi_chill.mp3`) chạy ngầm ở mức **12%**.
+- **Nhạc nền (Tắt mặc định):** Không chèn nhạc nền Lo-fi mặc định để người dùng tự thêm nhạc nền/nhạc trend sau khi đăng (chỉ bật `assets/music/lofi_chill.mp3` ở mức 12% khi người dùng yêu cầu riêng).
 
 ### 4. Quy chuẩn Kỹ thuật FFmpeg & Dung Lượng File
 - **Khóa thời lượng cứng (`-t <duration>`):** Luôn chỉ định `-t` bằng tổng thời lượng clip ở đầu ra FFmpeg để tránh lỗi render vòng lặp vô tận.

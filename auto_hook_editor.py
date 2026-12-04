@@ -220,7 +220,7 @@ def render_clean_reup_video(
     output_mp4: Path,
     main_start: float = 0.0,
     main_end: float = 0.0,
-    use_lofi: bool = True,
+    use_lofi: bool = False,
     color_preset: str = "warm_gold",
     commentary_mp3: Path | None = None,
     commentary_orig_vol: float = 0.18,
@@ -355,7 +355,7 @@ def _render_hook_video_impl(
     hook_dur: float = 3.2,
     main_start: float = 0.0,
     main_end: float = 0.0,
-    use_lofi: bool = True,
+    use_lofi: bool = False,
     color_preset: str = "warm_gold",
     overlay_mode: str = "hook_3s",
     commentary_mp3: Path | None = None,
@@ -747,7 +747,8 @@ def main() -> int:
     parser.add_argument("--skip-hook-voice", action="store_true", help="Bỏ qua giọng hook 3s đầu (dùng khi file audio riêng đã có sẵn tiếng từ 0.0s)")
     parser.add_argument("--commentary-orig-vol", type=float, default=0.18, help="Âm lượng tiếng gốc nền khi có bình luận (mặc định: 0.18)")
     parser.add_argument("--mute-original", action="store_true", help="Tắt 100%% âm thanh gốc của video suốt cả clip")
-    parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi")
+    parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi (mặc định đã tắt)")
+    parser.add_argument("--with-lofi", action="store_true", help="Bật nhạc nền Lo-fi (mặc định tắt để người dùng tự thêm nhạc sau)")
     parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
     args = parser.parse_args()
 
@@ -795,7 +796,7 @@ def main() -> int:
                 output_mp4=output_mp4,
                 main_start=args.main_start,
                 main_end=args.main_end,
-                use_lofi=not args.no_lofi,
+                use_lofi=args.with_lofi and not args.no_lofi,
                 color_preset=args.color_preset,
                 commentary_mp3=commentary_mp3,
                 commentary_orig_vol=args.commentary_orig_vol,
@@ -826,7 +827,7 @@ def main() -> int:
                 hook_dur=args.hook_duration,
                 main_start=args.main_start,
                 main_end=args.main_end,
-                use_lofi=not args.no_lofi,
+                use_lofi=args.with_lofi and not args.no_lofi,
                 color_preset=args.color_preset,
                 overlay_mode=args.overlay_mode,
                 commentary_mp3=commentary_mp3,
