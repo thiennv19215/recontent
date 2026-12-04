@@ -286,11 +286,11 @@ def render_clean_reup_video(
     if comm_idx is not None:
         c_tempo = min(1.28, c_dur / total_out_dur) if (c_dur > total_out_dur + 0.2 and total_out_dur > 1.0) else 1.0
         c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
-        filters.append(f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}volume=2.2,apad[acomm];")
+        filters.append(f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}volume=1.35,apad[acomm];")
         mix_tags.append("[acomm]")
 
     if len(mix_tags) > 1:
-        filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5[aout]")
+        filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5:normalize=0,alimiter=limit=0.92:level=disabled[aout]")
     else:
         filters.append("[aorig]acopy[aout]")
 
@@ -659,7 +659,7 @@ def _render_hook_video_impl(
         if not skip_hook_voice:
             voice_tempo_filter = f"atempo={voice_tempo:.3f}," if voice_tempo > 1.01 else ""
             filters.append(
-                f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=2.4,apad[avoice];"
+                f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=1.35,apad[avoice];"
             )
             mix_tags.append("[avoice]")
 
@@ -682,11 +682,11 @@ def _render_hook_video_impl(
             )
             filters.append(
                 f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
-                f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
+                f"adelay={delay_ms}|{delay_ms},volume=1.35,apad[acomm];"
             )
             mix_tags.append("[acomm]")
 
-        filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5[aout]")
+        filters.append(f"{''.join(mix_tags)}amix=inputs={len(mix_tags)}:duration=first:dropout_transition=0.5:normalize=0,alimiter=limit=0.92:level=disabled[aout]")
 
         cmd.extend([
             "-threads", "2",

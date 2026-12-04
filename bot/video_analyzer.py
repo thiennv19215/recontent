@@ -277,7 +277,7 @@ def _build_prompt(
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
         if custom_hook
-        else '  "hook_text": "<ĐỊNH DẠNG 2 TẦNG ngăn bằng dấu || kiểu Bim Beauty: Tầng 1 là TIÊU ĐỀ NGẮN 5-8 TỪ (1-2 dòng, nổi bật điểm đắt giá sản phẩm) || Tầng 2 là mô tả ngắn 14-22 từ (2-3 dòng chia sẻ trải nghiệm/công dụng thật, KHÔNG ghi giá tiền, KHÔNG dùng từ cấm). Ví dụ: NỒI NIÊU SÁNG BÓNG NHỜ CHAI XỊT NÀY || Vết bẩn cứng đầu trên bếp ga hay mặt bếp xịt một lượt là sạch bong, nhìn đã mắt thật sự>",\n'
+        else '  "hook_text": "<ĐỊNH DẠNG 2 TẦNG ngăn bằng dấu || kiểu Bim Beauty: Tầng 1 là TIÊU ĐỀ NGẮN 5-8 TỪ (1-2 dòng, nổi bật điểm đắt giá sản phẩm) || Tầng 2 là mô tả ngắn 14-22 từ (2-3 dòng viết bằng văn nói tiếng Việt đời thường, tự nhiên như người dùng thật chia sẻ, ĐỒNG NHẤT chủ đề và không gian với Tầng 1, KHÔNG dịch máy lủng củng, KHÔNG ghi giá tiền, KHÔNG dùng từ cấm). Ví dụ: NỒI NIÊU SÁNG BÓNG NHỜ CHAI XỊT NÀY || Vết bẩn cứng đầu trên bếp ga hay mặt bếp xịt một lượt là sạch bong, nhìn đã mắt thật sự>",\n'
     )
 
     # Pre-calculate the expected output length before writing the script (mirrors auto_hook_editor.py):
