@@ -561,23 +561,23 @@ def render_hook_video(
                 f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
             ] + _build_main_vm_filters(visual_grade_shifted_main)
             if use_xfade:
-                filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[v_concat];")
+                filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},settb=AVTB[v_concat];")
             else:
-                filters.append("[vh_raw][vm]concat=n=2:v=1:a=0[v_concat];")
+                filters.append("[vh_raw][vm]concat=n=2:v=1:a=0,settb=AVTB[v_concat];")
             filters.extend([
-                "[3:v]format=rgba[ov_full];",
-                "[v_concat][ov_full]overlay=0:0:shortest=1[vout];",
+                "[3:v]fps=30,format=rgba,settb=AVTB[ov_full];",
+                "[v_concat][ov_full]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p[vout];",
             ])
         else:
             filters = [
-                f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p[vh_raw];",
-                f"[3:v]format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1[ov_fade];",
-                "[vh_raw][ov_fade]overlay=0:0:shortest=1,format=yuv420p,settb=AVTB[vh];",
+                f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[3:v]fps=30,format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1,settb=AVTB[ov_fade];",
+                "[vh_raw][ov_fade]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p,settb=AVTB[vh];",
             ] + _build_main_vm_filters(visual_grade_full)
             if use_xfade:
-                filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f}[vout];")
+                filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},format=yuv420p[vout];")
             else:
-                filters.append("[vh][vm]concat=n=2:v=1:a=0[vout];")
+                filters.append("[vh][vm]concat=n=2:v=1:a=0,format=yuv420p[vout];")
 
         orig_main_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
         if info["has_audio"]:
