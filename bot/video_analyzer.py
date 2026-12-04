@@ -188,16 +188,18 @@ def _build_prompt(
         else '  "hook_text": "<tiêu đề tin tức tiếng Việt 12-18 từ, đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
     )
 
-    # Rate 1.30x speaks ~4.0-4.5 Vietnamese words/sec; enforce full-clip coverage + clear CTA
+    # Rate 1.30x speaks ~4.0-4.5 Vietnamese words/sec; match natural clip length (no forced looping on short clips)
     ref_dur = total_dur if multi_video else duration
     if commentary_mode and commentary_style == "review5":
-        # Commercial review sweet spot: 25-35s (~100-145 words) even if raw clip is shorter (video will remix/loop highlights)
-        target_sec = max(25.0, min(35.0, max(ref_dur, 27.0)))
-        min_words = int(round(target_sec * 3.9))
-        max_words = int(round(target_sec * 4.4))
+        if multi_video:
+            target_sec = max(16.0, min(28.0, total_dur * 0.85))
+        else:
+            target_sec = max(9.0, min(32.0, duration))
+        min_words = max(32, int(round(target_sec * 3.8)))
+        max_words = max(min_words + 10, int(round(target_sec * 4.3)))
     else:
-        min_words = max(35, int(round(ref_dur * 3.9)))
-        max_words = max(min_words + 15, int(round(ref_dur * 4.6)))
+        min_words = max(32, int(round(ref_dur * 3.8)))
+        max_words = max(min_words + 12, int(round(ref_dur * 4.4)))
     if commentary_mode and commentary_style == "rewrite":
         comm_rule = (
             f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '

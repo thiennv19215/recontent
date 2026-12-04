@@ -373,19 +373,22 @@ def render_hook_video(
         spec_src_dur = main_src_dur
         pass1_overlap = len(valid_cuts) * 0.15 if valid_cuts else 0.0
 
-    # Target main duration: at least commentary duration (at 1.30x rate) when commentary is present
     remix_needed = False
-    v_tempo = (1.28 if commentary_mp3 else 1.20) if remix else 1.20
+    v_tempo = (1.25 if commentary_mp3 else 1.20) if remix else 1.20
     if c_dur > 1.0:
         if skip_hook_voice:
             # User audio plays from 0.0s across hook + main
             needed_main = max(1.0, c_dur - actual_hook_dur + (0.60 if transition != "none" else 0.0))
             base_main_dur = spec_src_dur / v_tempo
-            main_out_dur = max(base_main_dur, needed_main + 0.2) if remix else max(base_main_dur, needed_main)
+            main_out_dur = max(base_main_dur, needed_main)
         else:
             pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
+            # Adjust tempo gently (down to 1.05x) to fit commentary naturally instead of looping scenes
+            if c_dur > pass1_dur + 0.3:
+                v_tempo = max(1.05, min(1.28, spec_src_dur / max(1.0, c_dur + pass1_overlap)))
+                pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
             main_out_dur = max(pass1_dur, c_dur)
-        if main_out_dur > (spec_src_dur / v_tempo - pass1_overlap) + 0.35 and remix:
+        if main_out_dur > (spec_src_dur / v_tempo - pass1_overlap) + 1.5 and remix:
             remix_needed = True
     elif remix:
         pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
@@ -491,19 +494,13 @@ def render_hook_video(
 
             covered = sum(s_len / s_tp for _, _, s_len, s_tp, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
             if remix_needed:
-                hl_start = hook_start if (hook_src_dur - hook_start) >= 2.5 else max(0.0, hook_src_dur * 0.30)
-                hl_src_len = min(hook_src_dur - hl_start, 6.0)
-                k = 1
-                while covered < main_out_dur - 0.15 and len(segs) < 12:
-                    if k % 2 == 1:
-                        s_clip, s_start, s_len, s_tempo, do_flip = hook_clip, hl_start, hl_src_len, 1.30, True
-                    else:
-                        base_seg = segs[k % len(segs)]
-                        s_clip, s_start, s_len, s_tempo, do_flip = base_seg[0], base_seg[1], base_seg[2], 1.25, not base_seg[4]
-                    segs.append((s_clip, s_start, s_len, s_tempo, do_flip))
+                # Allow at most 1 short extra highlight (flipped) to avoid TikTok repetitive-scene flags
+                hl_start = hook_start if (hook_src_dur - hook_start) >= 2.0 else max(0.0, hook_src_dur * 0.30)
+                hl_src_len = min(hook_src_dur - hl_start, 4.0)
+                if covered < main_out_dur - 0.25 and len(segs) < 10:
+                    segs.append((hook_clip, hl_start, hl_src_len, 1.25, True))
                     overlap = sub_trans_dur if transition != "none" else 0.0
-                    covered += (s_len / s_tempo) - overlap
-                    k += 1
+                    covered += (hl_src_len / 1.25) - overlap
 
             is_shifted_main = (overlay_mode == "full")
             for idx_s, (s_clip, s_start, s_len, s_tempo, do_flip) in enumerate(segs):
