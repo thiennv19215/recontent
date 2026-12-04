@@ -178,12 +178,34 @@ def _build_video_card_text(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMa
     return text, InlineKeyboardMarkup(keyboard)
 
 
+def _list_templates() -> list[tuple[str, str]]:
+    """Return sorted [(template_id, display_name), ...] for every template in assets/templates/."""
+    tpl_root = ROOT / "assets" / "templates"
+    items: list[tuple[str, str]] = []
+    if tpl_root.exists():
+        for d in sorted(tpl_root.iterdir()):
+            cfg_path = d / "config.json"
+            if d.is_dir() and cfg_path.exists():
+                try:
+                    data = json.loads(cfg_path.read_text(encoding="utf-8"))
+                    name = str(data.get("name", d.name)).strip() or d.name
+                except Exception:
+                    name = d.name
+                items.append((d.name, name))
+    if not items:
+        items.append(("mau_1_xanh", "Mẫu 1 - Màu Xanh Bản Đồ"))
+    return items
+
+
 def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tuple[str, InlineKeyboardMarkup]:
     rm = prefs.get("run_mode", "ask")
     ov = prefs["overlay_mode"]
     col = prefs["color_preset"]
     flip = prefs.get("flip_mode", "off")
-    trans = prefs.get("transition", "smoothleft")
+    trans = prefs.get("transition", "zoomin")
+    tpl = prefs.get("template", "mau_1_xanh")
+    tpl_items = _list_templates()
+    tpl_names = dict(tpl_items)
 
     def _p(cond: bool, label: str) -> str:
         return f"✓ {label}" if cond else label
@@ -307,9 +329,26 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
+    if submenu == "tpl":
+        text = (
+            "🧩 CHỌN MẪU BANNER & THẺ CHỮ\n\n"
+            f"Đang dùng: {tpl_names.get(tpl, tpl)}\n"
+            "Bấm vào mẫu bên dưới để đổi (tự động nhận mọi mẫu trong assets/templates/):"
+        )
+        keyboard = [
+            [InlineKeyboardButton(_p(tpl == tid, tname), callback_data=f"vid:set_tpl:{tid}")]
+            for tid, tname in tpl_items
+        ]
+        keyboard.append([InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")])
+        return text, InlineKeyboardMarkup(keyboard)
+
+    tpl_short = tpl_names.get(tpl, tpl)
+    if len(tpl_short) > 28:
+        tpl_short = tpl_short[:26] + "…"
     text = (
         "🎛️ BẢNG ĐIỀU KHIỂN BOT EDIT VIDEO\n\n"
         f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
+        f"• Mẫu khung: {tpl_names.get(tpl, tpl)}\n"
         f"• Khung phủ: {ov_names.get(ov, ov)}\n"
         f"• Màu lọc: {col_names.get(col, col)}\n"
         f"• Góc quay: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}\n\n"
@@ -317,6 +356,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     )
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
+        [InlineKeyboardButton(f"🧩 Mẫu khung: {tpl_short}", callback_data="vid:sub:tpl")],
         [
             InlineKeyboardButton(f"🖼 {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
             InlineKeyboardButton(f"🎨 {col_names.get(col, col)}", callback_data="vid:sub:col"),
@@ -937,6 +977,14 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if action.startswith("set_trans:"):
                 prefs["transition"] = action.split(":", 1)[1]
                 _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("set_tpl:"):
+                val = action.split(":", 1)[1]
+                if (ROOT / "assets" / "templates" / val / "config.json").exists():
+                    prefs["template"] = val
+                    _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
