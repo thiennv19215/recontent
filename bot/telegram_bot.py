@@ -523,10 +523,36 @@ def _clear_review_session(user_id: int) -> None:
         Path(sess["video_path"]).unlink(missing_ok=True)
 
 
-def _parse_caption_or_hook(caption: str, pending_hook: str) -> tuple[str, str, float | None]:
-    text = caption.strip() or pending_hook.strip()
+def _parse_caption_or_hook(
+    caption: str, pending_hook: str, is_forwarded: bool = False
+) -> tuple[str, str, float | None]:
+    raw_cap = caption.strip()
+    # Ignore auto-attached captions on forwarded/downloaded videos unless user explicitly prefixed a directive
+    if is_forwarded and raw_cap and not re.match(
+        r"^(?:sp|san\s*pham|sản\s*phẩm|mo\s*ta|mô\s*tả|info|thoại|thoai|script|kịch\s*bản|kich\s*ban|hook|tieude)\s*:",
+        raw_cap,
+        flags=re.IGNORECASE,
+    ):
+        raw_cap = ""
+
+    text = raw_cap or pending_hook.strip()
     if not text:
         return "", "", None
+
+    m_sp = re.match(
+        r"^(?:sp|san\s*pham|sản\s*phẩm|mo\s*ta|mô\s*tả|info)\s*:\s*(.+)$",
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if m_sp:
+        return m_sp.group(1).strip(), "", None
+
+    if re.match(
+        r"^(?:thoại|thoai|script|kịch\s*bản|kich\s*ban)\s*:\s*(.+)$",
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    ):
+        return text, "", None
 
     m_manual = re.match(r"^(\d+(?:\.\d+)?)\s*\|\s*(.+)$", text, flags=re.DOTALL)
     if m_manual:
@@ -539,7 +565,7 @@ def _parse_caption_or_hook(caption: str, pending_hook: str) -> tuple[str, str, f
     if ("{" in text and "}" in text) or pending_hook.strip():
         return "", text, None
 
-    return text, "", None
+    return "", "", None
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1519,13 +1545,14 @@ def _extract_exact_script(hint: str) -> str:
 async def _run_ai_pipeline(
     msg, user_id: int, paths: list[Path], hint: str, custom_hook: str, manual_start: float | None
 ) -> None:
-    """AI review/rewrite pipeline for 1 video or an album: analyze -> render."""
+    """AI review/rewrite/hook_auto pipeline for 1 video or an album: analyze -> render."""
     prefs = _get_prefs(user_id)
     run_mode = prefs.get("run_mode", "ai_review")
-    c_style = "rewrite" if run_mode == "ai_rewrite" else "review5"
-    prefs["commentary_mode"] = c_style
+    is_comm = run_mode in {"ai_review", "ai_rewrite"}
+    c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if is_comm else "funny")
+    prefs["commentary_mode"] = c_style if is_comm else "hook"
     if prefs["overlay_mode"] == "off":
-        prefs["overlay_mode"] = "hook_3s"
+        prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
     exact_script = _extract_exact_script(hint)
     n = len(paths)
     label = f"Album {n} video" if n > 1 else "video"
@@ -1542,7 +1569,7 @@ async def _run_ai_pipeline(
                 except Exception:
                     pass
             plan = await asyncio.wait_for(
-                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, True, c_style),
+                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style),
                 timeout=120 + 60 * n,
             )
         if exact_script:
@@ -1661,7 +1688,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
             )
         return
 
-    if run_mode in {"ai_review", "ai_rewrite"} and not custom_hook:
+    if run_mode in {"ai_review", "ai_rewrite", "hook_auto"} and not custom_hook and manual_start is None:
         if not hint.strip():
             await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
         else:
@@ -1728,11 +1755,19 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     prefs = _get_prefs(user.id)
-    hint, custom_hook, manual_start = _parse_caption_or_hook(msg.caption or "", prefs.get("pending_hook", ""))
+    is_forwarded = bool(getattr(msg, "forward_origin", None) or getattr(msg, "forward_date", None))
+    hint, custom_hook, manual_start = _parse_caption_or_hook(
+        msg.caption or "", prefs.get("pending_hook", ""), is_forwarded=is_forwarded
+    )
     prefs["pending_hook"] = ""
     saved_sp = str(prefs.get("product_info", "")).strip()
     if saved_sp and not _extract_exact_script(hint):
         hint = f"{saved_sp}\n{hint}".strip() if hint else saved_sp
+    run_mode = prefs.get("run_mode", "ai_review")
+    print(
+        f"[VIDEO] user={user.id} mode={run_mode} ask_sp={not bool(hint.strip())} caption_len={len(msg.caption or '')}",
+        flush=True,
+    )
 
     if msg.media_group_id:
         gid = f"{user.id}_{msg.media_group_id}"
@@ -1795,59 +1830,24 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 reply_markup=markup,
             )
             return
-        if run_mode in {"ai_review", "ai_rewrite"}:
-            if not hint.strip():
-                dl_msg = await msg.reply_text("📥 Đang tải video...")
-                src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
-                try:
-                    tg_file = await asyncio.wait_for(media.get_file(), timeout=60)
-                    await asyncio.wait_for(tg_file.download_to_drive(custom_path=str(src_path)), timeout=90)
-                except Exception as exc:
-                    src_path.unlink(missing_ok=True)
-                    await dl_msg.edit_text(f"❌ Không tải được video: {exc}")
-                    return
-                try:
-                    await dl_msg.delete()
-                except Exception:
-                    pass
-                await _ask_product_info(msg, user.id, [src_path], hint, "", None)
-                return
-            c_style = "rewrite" if run_mode == "ai_rewrite" else "review5"
-            prefs["commentary_mode"] = c_style
-            if prefs["overlay_mode"] == "off":
-                prefs["overlay_mode"] = "hook_3s"
-            ticket, ahead = _claim_task_ticket()
-            if ahead > 0:
-                dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
-            else:
-                dl_msg = await msg.reply_text("🤖 Đang tải video, viết kịch bản & render tự động...")
+        if run_mode in {"ai_review", "ai_rewrite", "hook_auto"}:
+            dl_msg = await msg.reply_text("📥 Đang tải video...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:
                 tg_file = await asyncio.wait_for(media.get_file(), timeout=60)
                 await asyncio.wait_for(tg_file.download_to_drive(custom_path=str(src_path)), timeout=90)
-                async with ANALYSIS_LOCK:
-                    if ahead > 0:
-                        try:
-                            await dl_msg.edit_text("🤖 Đến lượt xử lý! Đang phân tích & viết kịch bản...")
-                        except Exception:
-                            pass
-                    plan = await asyncio.wait_for(
-                        asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style),
-                        timeout=180,
-                    )
-                exact_script = _extract_exact_script(hint)
-                if exact_script:
-                    plan["commentary"] = exact_script
-                    plan["skip_hook_voice"] = True
-                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
-            except asyncio.TimeoutError:
-                src_path.unlink(missing_ok=True)
-                await dl_msg.edit_text("❌ Lỗi: Tải video hoặc phân tích AI quá thời gian, đã tự hủy để không treo hàng chờ.")
             except Exception as exc:
                 src_path.unlink(missing_ok=True)
-                await dl_msg.edit_text(f"❌ Lỗi xử lý video: {exc}")
-            finally:
-                _release_task_ticket()
+                await dl_msg.edit_text(f"❌ Không tải được video: {exc}")
+                return
+            try:
+                await dl_msg.delete()
+            except Exception:
+                pass
+            if not hint.strip():
+                await _ask_product_info(msg, user.id, [src_path], hint, "", None)
+            else:
+                await _run_ai_pipeline(msg, user.id, [src_path], hint, "", None)
             return
         if run_mode == "color_only":
             with tempfile.TemporaryDirectory() as tmp:
@@ -1960,6 +1960,7 @@ def main() -> None:
     app = (
         Application.builder()
         .token(token)
+        .concurrent_updates(True)
         .connect_timeout(30)
         .read_timeout(600)
         .write_timeout(600)
