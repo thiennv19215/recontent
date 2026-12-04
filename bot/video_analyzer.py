@@ -260,7 +260,17 @@ def _build_prompt(
     first_dur = dur_list[0]
     min_start = round(min(3.5, max(1.0, first_dur * 0.25)), 1)
     max_start = round(max(min_start + 0.5, first_dur - 3.2), 1)
-    hint_line = f"Gợi ý từ người dùng: {hint}\n" if hint else ""
+    hint_line = (
+        "=== THÔNG TIN SẢN PHẨM CHÍNH THỨC DO NGƯỜI DÙNG CUNG CẤP (NGUỒN CHUẨN BẮT BUỘC) ===\n"
+        f"{hint}\n"
+        "QUY TẮC BẮT BUỘC KHI CÓ THÔNG TIN SẢN PHẨM TRÊN:\n"
+        "- BẮT BUỘC dùng đúng tên sản phẩm, chất liệu, công dụng, cách dùng và không gian sử dụng theo đúng mô tả người dùng cung cấp (nếu hình ảnh dễ nhìn nhầm thì ƯU TIÊN TUYỆT ĐỐI thông tin người dùng, KHÔNG tự đoán sai hoặc bịa thêm công dụng lệch mô tả).\n"
+        "- Dùng hình ảnh video để mô tả thao tác tay, cảnh cận và đồng bộ nhịp chuyển cảnh cho khớp với thông tin sản phẩm trên.\n"
+        "- Nếu đoạn mô tả người dùng dán từ sàn TMĐT có dính giá tiền, khuyến mãi, link, số điện thoại hay từ cấm TikTok Shop thì TỰ ĐỘNG LỌC BỎ, chỉ giữ thông tin sản phẩm và trải nghiệm an toàn.\n"
+        "=========================================================================\n"
+        if hint
+        else ""
+    )
     if multi_video:
         dur_desc = ", ".join(f"Video {i} dài {d:.1f}s" for i, d in enumerate(dur_list))
         media_desc = (

@@ -142,6 +142,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "flip_mode": os.getenv("DEFAULT_FLIP_MODE", "off"),
         "transition": os.getenv("DEFAULT_TRANSITION", "zoomin"),
         "pending_hook": "",
+        "product_info": "",
     })
 
 
@@ -342,13 +343,47 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         keyboard.append([InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")])
         return text, InlineKeyboardMarkup(keyboard)
 
+    sp_info = str(prefs.get("product_info", "")).strip()
+    if submenu == "sp":
+        if sp_info:
+            preview = sp_info if len(sp_info) <= 900 else sp_info[:900] + "…"
+            text = (
+                "📦 THÔNG TIN SẢN PHẨM ĐANG LƯU\n\n"
+                f"{preview}\n\n"
+                "• Bot sẽ tự động đưa mô tả này cho AI cho mọi video/album bạn gửi tiếp theo để AI nói đúng sản phẩm, không đoán sai.\n"
+                "• Để đổi sản phẩm khác: gửi tin nhắn `sp: <mô tả mới>` hoặc `/sp <mô tả mới>`.\n"
+                "• Để tắt: bấm nút Xóa bên dưới."
+            )
+            keyboard = [
+                [InlineKeyboardButton("🗑 Xóa thông tin sản phẩm", callback_data="vid:clear_sp")],
+                [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+            ]
+        else:
+            text = (
+                "📦 CHƯA CÓ THÔNG TIN SẢN PHẨM\n\n"
+                "Bạn có thể gửi mô tả sản phẩm (copy từ Shopee / TikTok Shop đều được) để AI nói chuẩn 100%, không đoán sai theo hình:\n\n"
+                "• Cách 1: Nhắn trực tiếp `sp: <tên + mô tả sản phẩm>` (hoặc `/sp <mô tả>`)\n"
+                "• Cách 2: Gõ mô tả ngắn ngay vào phần Caption khi gửi video.\n\n"
+                "Ví dụ:\n"
+                "`sp: Đèn hoa sen LED đặt bàn thờ, dùng pin AAA gọn nhẹ, ánh sáng vàng ấm, không tỏa nhiệt, an toàn thắp cả ngày.`"
+            )
+            keyboard = [[InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")]]
+        return text, InlineKeyboardMarkup(keyboard)
+
     tpl_short = tpl_names.get(tpl, tpl)
     if len(tpl_short) > 28:
         tpl_short = tpl_short[:26] + "…"
+    sp_line = (
+        f"• Thông tin SP: ✅ {sp_info[:42]}{'…' if len(sp_info) > 42 else ''}\n"
+        if sp_info
+        else "• Thông tin SP: (Chưa nhập — AI tự nhìn video)\n"
+    )
+    sp_btn_label = "📦 Thông tin SP: Đang bật ✅" if sp_info else "📦 Nhập thông tin SP"
     text = (
         "🎛️ BẢNG ĐIỀU KHIỂN BOT EDIT VIDEO\n\n"
         f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
         f"• Mẫu khung: {tpl_names.get(tpl, tpl)}\n"
+        f"{sp_line}"
         f"• Khung phủ: {ov_names.get(ov, ov)}\n"
         f"• Màu lọc: {col_names.get(col, col)}\n"
         f"• Góc quay: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}\n\n"
@@ -357,6 +392,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
         [InlineKeyboardButton(f"🧩 Mẫu khung: {tpl_short}", callback_data="vid:sub:tpl")],
+        [InlineKeyboardButton(sp_btn_label, callback_data="vid:sub:sp")],
         [
             InlineKeyboardButton(f"🖼 {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
             InlineKeyboardButton(f"🎨 {col_names.get(col, col)}", callback_data="vid:sub:col"),
@@ -512,7 +548,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "2️⃣ *Gửi 1 video* hoặc *gửi Album 2+ video cùng lúc*:\n"
         "   • Nếu gửi **1 video**: AI tự cắt đoạn thừa, chọn Hook cao trào 3.2s, lồng thoại nối liền mạch & xuất thành phẩm.\n"
         "   • Nếu gửi **Album 2+ video**: AI xem tất cả các video, lọc những đoạn đắt giá nhất từ mỗi clip để cắt ghép thành 1 video thống nhất!\n"
-        "3️⃣ *Mẹo gửi kèm caption:*\n"
+        "3️⃣ *Mẹo gửi kèm thông tin / kịch bản:*\n"
+        "   • Nhắn `sp: <mô tả sản phẩm>` hoặc `/sp <mô tả>` (copy từ Shopee/TikTok Shop) để AI nói **chuẩn 100% đúng sản phẩm**, không đoán sai theo hình (`/sp off` để xóa).\n"
         "   • Ghi `{từ nhấn}` để tự đặt tiêu đề thẻ (vd: `Bỏ ngay cuộn màng bọc {rối tung}`).\n"
         "   • Ghi `10.8 | Tiêu đề {...}` để chọn giây Hook + tiêu đề.\n"
         "   • Ghi `thoại: <nội dung>` để bot đọc **nguyên văn 100%** kịch bản của bạn.\n"
@@ -589,6 +626,38 @@ async def cmd_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     _get_prefs(update.effective_user.id)["template"] = val
     await update.message.reply_text(f"Đã đổi template thành: {val}")
+
+
+async def cmd_sp(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _is_authorized(update.effective_user.id if update.effective_user else None):
+        return
+    prefs = _get_prefs(update.effective_user.id)
+    full_text = (update.message.text or "").strip()
+    m = re.match(r"^/sp(?:@\S+)?\s*(.*)$", full_text, flags=re.IGNORECASE | re.DOTALL)
+    raw = m.group(1).strip() if m else ""
+    if not raw:
+        t, mk = _build_video_settings_card(prefs, submenu="sp")
+        await update.message.reply_text(t, reply_markup=mk)
+        return
+    if raw.lower() in {"off", "xoa", "xóa", "clear", "none", "0"}:
+        prefs["product_info"] = ""
+        _save_prefs()
+        await update.message.reply_text("🗑 Đã xóa thông tin sản phẩm đang lưu. AI sẽ tự quan sát video như bình thường.")
+        return
+    prefs["product_info"] = raw[:3500]
+    _save_prefs()
+    mk = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("🗑 Xóa thông tin SP", callback_data="vid:clear_sp"),
+            InlineKeyboardButton("🎛️ Mở Menu", callback_data="vid:settings"),
+        ]
+    ])
+    preview = prefs["product_info"][:300] + ("…" if len(prefs["product_info"]) > 300 else "")
+    await update.message.reply_text(
+        f"✅ Đã lưu thông tin sản phẩm cho các video tiếp theo:\n\n{preview}\n\n"
+        "👉 Giờ bạn chỉ cần gửi 1 video hoặc Album 2+ video, AI sẽ bám chuẩn mô tả này!",
+        reply_markup=mk,
+    )
 
 
 def _probe_seconds(path: Path) -> float:
@@ -988,6 +1057,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
+            if action == "clear_sp":
+                prefs["product_info"] = ""
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
             if action.startswith("set_mute:"):
                 prefs["mute_orig"] = action.split(":", 1)[1] == "1"
                 _save_prefs()
@@ -1214,6 +1289,28 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
     # 2. Manual step-by-step workflow
     sess = MANUAL_SESSIONS.get(user.id)
     if not sess:
+        m_sp = re.match(r"^(?:sp|san\s*pham|sản\s*phẩm|mo\s*ta|mô\s*tả|info)\s*:\s*(.+)$", txt, flags=re.IGNORECASE | re.DOTALL)
+        if m_sp:
+            sp_val = m_sp.group(1).strip()
+            if sp_val.lower() in {"off", "xoa", "xóa", "clear", "none", "0"}:
+                prefs["product_info"] = ""
+                _save_prefs()
+                await update.message.reply_text("🗑 Đã xóa thông tin sản phẩm đang lưu.")
+            else:
+                prefs["product_info"] = sp_val[:3500]
+                _save_prefs()
+                mk = InlineKeyboardMarkup([
+                    [
+                        InlineKeyboardButton("🗑 Xóa thông tin SP", callback_data="vid:clear_sp"),
+                        InlineKeyboardButton("🎛️ Mở Menu", callback_data="vid:settings"),
+                    ]
+                ])
+                preview = prefs["product_info"][:300] + ("…" if len(prefs["product_info"]) > 300 else "")
+                await update.message.reply_text(
+                    f"✅ Đã lưu thông tin sản phẩm cho các video tiếp theo:\n\n{preview}\n\n"
+                    "👉 Giờ bạn gửi 1 video hoặc Album 2+ video, AI sẽ bám chuẩn mô tả này!",
+                    reply_markup=mk,
+                )
         return
 
     prefs = _get_prefs(user.id)
@@ -1485,6 +1582,9 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     prefs = _get_prefs(user.id)
     hint, custom_hook, manual_start = _parse_caption_or_hook(msg.caption or "", prefs.get("pending_hook", ""))
     prefs["pending_hook"] = ""
+    saved_sp = str(prefs.get("product_info", "")).strip()
+    if saved_sp and not _extract_exact_script(hint):
+        hint = f"{saved_sp}\n{hint}".strip() if hint else saved_sp
 
     if msg.media_group_id:
         gid = f"{user.id}_{msg.media_group_id}"
@@ -1712,6 +1812,7 @@ def main() -> None:
     app.add_handler(CommandHandler("hook", cmd_hook))
     app.add_handler(CommandHandler("preset", cmd_preset))
     app.add_handler(CommandHandler("template", cmd_template))
+    app.add_handler(CommandHandler("sp", cmd_sp))
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(MessageHandler(filters.VIDEO | filters.Document.VIDEO, handle_video))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.Document.AUDIO, handle_voice_or_audio))
