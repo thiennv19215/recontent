@@ -440,7 +440,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "3️⃣ *Mẹo gửi kèm caption:*\n"
         "   • Ghi `{từ nhấn}` để tự đặt tiêu đề thẻ (vd: `Bỏ ngay cuộn màng bọc {rối tung}`).\n"
         "   • Ghi `10.8 | Tiêu đề {...}` để chọn giây Hook + tiêu đề.\n"
-        "   • Hoặc ghi gợi ý kịch bản (vd: `Kịch bản tập trung cảnh nhà máy`).\n"
+        "   • Ghi `thoại: <nội dung>` để bot đọc **nguyên văn 100%** kịch bản của bạn.\n"
+        "   • Hoặc gửi video ở chế độ *4. Tự nhập / Giọng riêng* rồi gửi tiếp file audio/voice note.\n"
         "4️⃣ *Đầu ra:* Tự động xuất cả video `.mp4` và file âm thanh `_audio.mp3` lên Google Drive (hoặc gửi trực tiếp qua Telegram).\n\n"
         "Lệnh nhanh: /menu | /huongdan | /mode full | /preset dark_matte",
         parse_mode="Markdown",
@@ -554,6 +555,8 @@ def _render_from_plan_sync(
         cmd.extend(["--commentary", plan["commentary"], "--remix"])
     if plan.get("commentary_audio"):
         cmd.extend(["--commentary-audio", plan["commentary_audio"], "--remix"])
+    if plan.get("skip_hook_voice"):
+        cmd.append("--skip-hook-voice")
     if prefs.get("mute_orig"):
         cmd.append("--mute-original")
 
@@ -1189,6 +1192,8 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
 
     MANUAL_SESSIONS.pop(user.id, None)
     src_path = Path(sess["video_path"])
+    extra_paths = [Path(p) for p in (sess.get("extra_paths") or [])]
+    all_paths = [src_path] + extra_paths
     prefs = _get_prefs(user.id)
     custom_hook = sess.get("custom_hook", "")
     manual_start = sess.get("manual_start")
@@ -1202,6 +1207,7 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
             "voice_text": "",
             "commentary": "",
             "commentary_audio": str(audio_path),
+            "skip_hook_voice": True,
             "title_slug": "voice_reup_video",
         }
     elif manual_start is not None and custom_hook:
@@ -1213,20 +1219,29 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
             "voice_text": re.sub(r"[{}]", "", custom_hook),
             "commentary": "",
             "commentary_audio": str(audio_path),
+            "skip_hook_voice": True,
             "title_slug": "voice_custom_video",
         }
     else:
         await dl_msg.edit_text("🤖 Đang phân tích điểm cao trào & tiêu đề Hook để ghép cùng giọng của bạn...")
-        plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), custom_hook, False)
+        plan = await asyncio.to_thread(analyze_videos, all_paths, sess.get("hint", ""), custom_hook, False)
         if manual_start is not None:
             plan["hook_start"] = manual_start
         plan["commentary_audio"] = str(audio_path)
+        plan["skip_hook_voice"] = True
+    if extra_paths:
+        plan["extra_paths"] = [str(p) for p in extra_paths]
 
     await dl_msg.delete()
     await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True)
 
 
 MEDIA_GROUP_BUFFERS: dict[str, dict] = {}
+
+
+def _extract_exact_script(hint: str) -> str:
+    m = re.match(r"^(?:thoại|thoai|script|kịch bản|kich ban)\s*:\s*(.+)$", hint.strip(), flags=re.IGNORECASE | re.DOTALL)
+    return m.group(1).strip() if m else ""
 
 
 async def _process_media_group_after_delay(group_id: str) -> None:
@@ -1242,11 +1257,43 @@ async def _process_media_group_after_delay(group_id: str) -> None:
     manual_start = buf["manual_start"]
     prefs = _get_prefs(user_id)
     run_mode = prefs.get("run_mode", "ai_review")
+
+    if run_mode == "manual" or prefs.get("commentary_mode") == "voice":
+        _clear_manual_session(user_id)
+        MANUAL_SESSIONS[user_id] = {
+            "video_path": str(paths[0]),
+            "extra_paths": [str(p) for p in paths[1:]],
+            "step": "wait_commentary" if prefs.get("commentary_mode") == "voice" else "wait_title",
+            "custom_hook": custom_hook,
+            "manual_start": manual_start,
+            "hint": hint,
+        }
+        if prefs.get("commentary_mode") == "voice":
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Hủy", callback_data="man:cancel")]])
+            await msg.reply_text(
+                f"🎤 Đã nhận Album {len(paths)} video! Giờ bạn gửi file audio / voice note lên để bot cắt ghép khớp giọng nhé.",
+                reply_markup=markup,
+            )
+        else:
+            markup = InlineKeyboardMarkup([[
+                InlineKeyboardButton("Để AI tự viết tiêu đề", callback_data="man:ai_title"),
+                InlineKeyboardButton("Hủy", callback_data="man:cancel"),
+            ]])
+            await msg.reply_text(
+                f"📥 Đã nhận Album {len(paths)} video!\nBước 1: Nhắn tiêu đề Hook (đặt cụm nhấn trong {{...}}) hoặc bấm để AI tự viết.",
+                reply_markup=markup,
+            )
+        return
+
     c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if prefs["commentary_mode"] in {"review5", "full"} or run_mode == "ai_review" else "funny")
     is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (prefs["commentary_mode"] in {"full", "review5"})
+    exact_script = _extract_exact_script(hint)
     dl_msg = await msg.reply_text(f"🤖 Đang phân tích & cắt ghép {len(paths)} video thành 1 video hoàn chỉnh...")
     try:
         plan = await asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style)
+        if exact_script:
+            plan["commentary"] = exact_script
+            plan["skip_hook_voice"] = True
         if manual_start is not None:
             plan["hook_start"] = manual_start
         if len(paths) > 1:
@@ -1355,6 +1402,10 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 tg_file = await media.get_file()
                 await tg_file.download_to_drive(custom_path=str(src_path))
                 plan = await asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style)
+                exact_script = _extract_exact_script(hint)
+                if exact_script:
+                    plan["commentary"] = exact_script
+                    plan["skip_hook_voice"] = True
                 await dl_msg.delete()
                 await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True)
             except Exception as exc:

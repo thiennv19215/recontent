@@ -332,6 +332,7 @@ def render_hook_video(
     source_clips: list[Path] | None = None,
     hook_video_index: int = 0,
     segments_spec: list[dict] | None = None,
+    skip_hook_voice: bool = False,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
     clips_list = source_clips if source_clips else [src_video]
@@ -372,18 +373,24 @@ def render_hook_video(
         spec_src_dur = main_src_dur
         pass1_overlap = len(valid_cuts) * 0.15 if valid_cuts else 0.0
 
-    remix_needed = False
-    if remix:
-        v_tempo = 1.28 if commentary_mp3 else 1.20
-        pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-        main_out_dur = max(pass1_dur, c_dur)
-        if main_out_dur > pass1_dur + 0.35:
+    # Target main duration: at least commentary duration (at 1.30x rate) when commentary is present
+    if c_dur > 1.0:
+        if skip_hook_voice:
+            # User audio plays from 0.0s across hook + main
+            needed_main = max(1.0, c_dur - actual_hook_dur + (0.60 if transition != "none" else 0.0))
+            base_main_dur = spec_src_dur / v_tempo
+            main_out_dur = max(base_main_dur, needed_main + 0.2) if remix else max(base_main_dur, needed_main)
+        else:
+            pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
+            main_out_dur = max(pass1_dur, c_dur)
+        if main_out_dur > (spec_src_dur / v_tempo - pass1_overlap) + 0.35 and remix:
             remix_needed = True
+    elif remix:
+        pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
+        main_out_dur = pass1_dur
     else:
         v_tempo = 1.20
-        if c_dur > (spec_src_dur / 1.20 - pass1_overlap):
-            v_tempo = max(0.60, spec_src_dur / (c_dur + pass1_overlap))
-        main_out_dur = max(spec_src_dur / v_tempo - pass1_overlap, c_dur)
+        main_out_dur = spec_src_dur / v_tempo
     use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
     trans_dur = 0.60 if use_xfade else 0.0
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
@@ -586,12 +593,14 @@ def render_hook_video(
         else:
             filters.append(f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{total_out_dur:.3f}[aorig];")
 
-        voice_tempo_filter = f"atempo={voice_tempo:.3f}," if voice_tempo > 1.01 else ""
-        filters.append(
-            f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=2.4,apad[avoice];"
-        )
+        mix_tags = ["[aorig]"]
+        if not skip_hook_voice:
+            voice_tempo_filter = f"atempo={voice_tempo:.3f}," if voice_tempo > 1.01 else ""
+            filters.append(
+                f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,{voice_tempo_filter}volume=2.4,apad[avoice];"
+            )
+            mix_tags.append("[avoice]")
 
-        mix_tags = ["[aorig]", "[avoice]"]
         if lofi_idx is not None:
             lofi_fade_st = max(0.0, actual_hook_dur - 0.4)
             lofi_vol = 0.10 if comm_idx is not None else 0.12
@@ -602,11 +611,15 @@ def render_hook_video(
             mix_tags.append("[alofi]")
 
         if comm_idx is not None:
-            c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
-            c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
-            hook_voice_out_dur = voice_dur / voice_tempo
-            natural_next = min(trans_offset if use_xfade else actual_hook_dur, hook_voice_out_dur + 0.18)
-            delay_ms = max(0, int(round(natural_next * 1000)))
+            if skip_hook_voice:
+                c_tf = ""
+                delay_ms = 0
+            else:
+                c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
+                c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
+                hook_voice_out_dur = voice_dur / voice_tempo
+                natural_next = min(trans_offset if use_xfade else actual_hook_dur, hook_voice_out_dur + 0.18)
+                delay_ms = max(0, int(round(natural_next * 1000)))
             filters.append(
                 f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
                 f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
@@ -671,6 +684,7 @@ def main() -> int:
     parser.add_argument("--cut-points", default="", help="Các mốc giây chuyển cảnh trong phần chính (cách nhau dấu phẩy, vd: 5.5,10.2,15.0)")
     parser.add_argument("--commentary", default="", help="Lời bình luận xuyên suốt từ đầu tới hết video (tùy chọn)")
     parser.add_argument("--commentary-audio", default="", help="Đường dẫn file thu âm / voice note bình luận riêng (bỏ qua TTS bình luận)")
+    parser.add_argument("--skip-hook-voice", action="store_true", help="Bỏ qua giọng hook 3s đầu (dùng khi file audio riêng đã có sẵn tiếng từ 0.0s)")
     parser.add_argument("--commentary-orig-vol", type=float, default=0.18, help="Âm lượng tiếng gốc nền khi có bình luận (mặc định: 0.18)")
     parser.add_argument("--mute-original", action="store_true", help="Tắt 100%% âm thanh gốc của video suốt cả clip")
     parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi")
@@ -765,6 +779,7 @@ def main() -> int:
                 source_clips=clips,
                 hook_video_index=args.hook_video_index,
                 segments_spec=parsed_segments,
+                skip_hook_voice=bool(args.skip_hook_voice or args.commentary_audio.strip()),
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)
