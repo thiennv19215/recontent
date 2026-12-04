@@ -329,15 +329,22 @@ def render_hook_video(
     transition: str = "zoomin",
     remix: bool = False,
     cut_points: list[float] | None = None,
+    source_clips: list[Path] | None = None,
+    hook_video_index: int = 0,
+    segments_spec: list[dict] | None = None,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
+    clips_list = source_clips if source_clips else [src_video]
+    hook_clip = clips_list[max(0, min(hook_video_index, len(clips_list) - 1))]
+    hook_info = probe_media(hook_clip)
     info = probe_media(src_video)
-    if not info or info["duration"] <= 0:
+    if not info or info["duration"] <= 0 or not hook_info or hook_info["duration"] <= 0:
         raise RuntimeError(f"Không đọc được thông tin video: {src_video}")
 
     src_dur = info["duration"]
-    hook_start = max(0.0, min(hook_start, max(0.0, src_dur - 1.0)))
-    actual_hook_dur = min(hook_dur, src_dur - hook_start)
+    hook_src_dur = hook_info["duration"]
+    hook_start = max(0.0, min(hook_start, max(0.0, hook_src_dur - 1.0)))
+    actual_hook_dur = min(hook_dur, hook_src_dur - hook_start)
     main_start = max(0.0, min(main_start, max(0.0, src_dur - 0.5)))
     effective_end = min(src_dur, main_end) if (main_end > main_start + 0.5) else src_dur
     main_src_dur = max(0.5, effective_end - main_start)
@@ -346,10 +353,10 @@ def render_hook_video(
     if transition != "none" and cut_points:
         last_cp = main_start
         for cp in sorted(cut_points):
-            if cp >= last_cp + 2.5 and cp <= effective_end - 1.5:
+            if cp >= last_cp + 1.4 and cp <= effective_end - 1.0:
                 valid_cuts.append(cp)
                 last_cp = cp
-            if len(valid_cuts) >= 5:
+            if len(valid_cuts) >= 8:
                 break
 
     c_dur = 0.0
@@ -358,21 +365,27 @@ def render_hook_video(
         c_dur = c_info["duration"] if c_info else 0.0
 
     sub_trans_dur = 0.25
-    pass1_overlap = len(valid_cuts) * sub_trans_dur if valid_cuts else 0.0
+    if segments_spec:
+        spec_src_dur = sum(max(0.6, float(s.get("end", 0)) - float(s.get("start", 0))) for s in segments_spec)
+        pass1_overlap = max(0, len(segments_spec) - 1) * 0.15
+    else:
+        spec_src_dur = main_src_dur
+        pass1_overlap = len(valid_cuts) * 0.15 if valid_cuts else 0.0
+
     remix_needed = False
     if remix:
-        v_tempo = 1.18
-        pass1_dur = max(0.5, main_src_dur / v_tempo - pass1_overlap)
+        v_tempo = 1.28 if commentary_mp3 else 1.20
+        pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
         main_out_dur = max(pass1_dur, c_dur)
         if main_out_dur > pass1_dur + 0.35:
             remix_needed = True
     else:
-        v_tempo = 1.04
-        if c_dur > (main_src_dur / 1.04 - pass1_overlap):
-            v_tempo = max(0.60, main_src_dur / (c_dur + pass1_overlap))
-        main_out_dur = max(main_src_dur / v_tempo - pass1_overlap, c_dur)
+        v_tempo = 1.20
+        if c_dur > (spec_src_dur / 1.20 - pass1_overlap):
+            v_tempo = max(0.60, spec_src_dur / (c_dur + pass1_overlap))
+        main_out_dur = max(spec_src_dur / v_tempo - pass1_overlap, c_dur)
     use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
-    trans_dur = 0.40 if use_xfade else 0.0
+    trans_dur = 0.60 if use_xfade else 0.0
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
     total_out_dur = actual_hook_dur + main_out_dur - trans_dur
     fade_start = max(0.1, actual_hook_dur - 0.5)
@@ -408,7 +421,7 @@ def render_hook_video(
 
     cmd = [
         "ffmpeg", "-y",
-        "-ss", f"{hook_start:.3f}", "-t", f"{actual_hook_dur:.3f}", "-i", str(src_video),
+        "-ss", f"{hook_start:.3f}", "-t", f"{actual_hook_dur:.3f}", "-i", str(hook_clip),
         "-ss", f"{main_start:.3f}", "-t", f"{main_src_dur:.3f}", "-i", str(src_video),
         "-i", str(voice_mp3),
         "-loop", "1", "-i", str(overlay_png),
@@ -429,9 +442,9 @@ def render_hook_video(
     with tempfile.TemporaryDirectory() as seg_tmp_dir:
         seg_tmp_path = Path(seg_tmp_dir)
         seg_input_indices: list[int] = []
-        segs: list[tuple[float, float, float, bool]] = []
+        segs: list[tuple[Path, float, float, float, bool]] = []
 
-        if remix_needed or valid_cuts:
+        if segments_spec or remix_needed or valid_cuts:
             def _seg_grade(do_flip: bool, shifted: bool) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
@@ -446,38 +459,51 @@ def render_hook_video(
                     f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
                 )
 
-            bounds = [main_start] + valid_cuts + [effective_end]
-            for idx_b in range(len(bounds) - 1):
-                s0, s1 = bounds[idx_b], bounds[idx_b + 1]
-                if s1 - s0 >= 0.6:
-                    segs.append((s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (idx_b % 2 == 1)))
+            if segments_spec:
+                for idx_sp, sp in enumerate(segments_spec):
+                    v_idx = int(sp.get("video_index", 0))
+                    c_path = clips_list[max(0, min(v_idx, len(clips_list) - 1))]
+                    c_info_sp = probe_media(c_path)
+                    c_dur_sp = c_info_sp["duration"] if c_info_sp else src_dur
+                    s0 = max(0.0, float(sp.get("start", 0.0)))
+                    s1 = min(c_dur_sp, float(sp.get("end", c_dur_sp)))
+                    if s1 - s0 >= 0.6:
+                        do_f = bool(sp.get("hflip", False)) or (flip_mode == "split_flip" and (idx_sp % 2 == 1))
+                        segs.append((c_path, s0, s1 - s0, v_tempo, do_f))
+            else:
+                bounds = [main_start] + valid_cuts + [effective_end]
+                for idx_b in range(len(bounds) - 1):
+                    s0, s1 = bounds[idx_b], bounds[idx_b + 1]
+                    if s1 - s0 >= 0.6:
+                        segs.append((src_video, s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (idx_b % 2 == 1)))
 
             if not segs:
-                segs.append((main_start, main_src_dur, v_tempo, False))
+                segs.append((src_video, main_start, main_src_dur, v_tempo, False))
 
-            covered = sum(s_len / s_tp for _, s_len, s_tp, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
+            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
             if remix_needed:
-                hl_start = hook_start if (src_dur - hook_start) >= 2.5 else max(0.0, src_dur * 0.30)
-                hl_src_len = min(src_dur - hl_start, 6.0)
+                hl_start = hook_start if (hook_src_dur - hook_start) >= 2.5 else max(0.0, hook_src_dur * 0.30)
+                hl_src_len = min(hook_src_dur - hl_start, 6.0)
                 k = 1
-                while covered < main_out_dur - 0.15 and len(segs) < 8:
+                while covered < main_out_dur - 0.15 and len(segs) < 12:
                     if k % 2 == 1:
-                        s_start, s_len, s_tempo, do_flip = hl_start, hl_src_len, 1.30, True
+                        s_clip, s_start, s_len, s_tempo, do_flip = hook_clip, hl_start, hl_src_len, 1.30, True
                     else:
-                        s_start, s_len, s_tempo, do_flip = main_start, main_src_dur, 1.22, False
-                    segs.append((s_start, s_len, s_tempo, do_flip))
+                        base_seg = segs[k % len(segs)]
+                        s_clip, s_start, s_len, s_tempo, do_flip = base_seg[0], base_seg[1], base_seg[2], 1.25, not base_seg[4]
+                    segs.append((s_clip, s_start, s_len, s_tempo, do_flip))
                     overlap = sub_trans_dur if transition != "none" else 0.0
                     covered += (s_len / s_tempo) - overlap
                     k += 1
 
             is_shifted_main = (overlay_mode == "full")
-            for idx_s, (s_start, s_len, s_tempo, do_flip) in enumerate(segs):
+            for idx_s, (s_clip, s_start, s_len, s_tempo, do_flip) in enumerate(segs):
                 print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
                 grade = _seg_grade(do_flip, is_shifted_main)
                 seg_cmd = [
                     "ffmpeg", "-y", "-threads", "2",
-                    "-ss", f"{s_start:.3f}", "-t", f"{s_len:.3f}", "-i", str(src_video),
+                    "-ss", f"{s_start:.3f}", "-t", f"{s_len:.3f}", "-i", str(s_clip),
                     "-vf", f"{grade},setpts=PTS/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p",
                     "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                     str(seg_file),
@@ -499,21 +525,23 @@ def render_hook_video(
             for idx_s, in_idx in enumerate(seg_input_indices):
                 vm_filters.append(f"[{in_idx}:v]fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
 
-            sub_transitions = ("zoomin", "fade", "smoothleft")
+            # 3 clean transitions: Hard Cut (0s), dissolve/fade (0.25s), zoomin (0.35s)
+            sub_pattern = ("hard_cut", "dissolve", "hard_cut", "fade", "hard_cut", "zoomin")
             cur_tag = "[vm0]"
-            cum_dur = segs[0][1] / segs[0][2]
+            cum_dur = segs[0][2] / segs[0][3]
             for idx_s in range(1, len(segs)):
-                seg_dur = segs[idx_s][1] / segs[idx_s][2]
-                if transition != "none" and cum_dur > 0.6 and seg_dur > 0.6:
-                    st_name = sub_transitions[(idx_s - 1) % 3]
-                    offset = cum_dur - sub_trans_dur
+                seg_dur = segs[idx_s][2] / segs[idx_s][3]
+                st_name = sub_pattern[(idx_s - 1) % len(sub_pattern)]
+                if transition != "none" and st_name != "hard_cut" and cum_dur > 0.6 and seg_dur > 0.6:
+                    st_dur = 0.35 if st_name == "zoomin" else 0.25
+                    offset = cum_dur - st_dur
                     vm_filters.append(
-                        f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={sub_trans_dur:.2f}:offset={offset:.3f}[vmx{idx_s}];"
+                        f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={st_dur:.2f}:offset={offset:.3f}[vmx{idx_s}];"
                     )
                     cur_tag = f"[vmx{idx_s}]"
                     cum_dur = offset + seg_dur
                 else:
-                    vm_filters.append(f"{cur_tag}[vm{idx_s}]concat=n=2:v=1:a=0[vmx{idx_s}];")
+                    vm_filters.append(f"{cur_tag}[vm{idx_s}]concat=n=2:v=1:a=0,settb=AVTB[vmx{idx_s}];")
                     cur_tag = f"[vmx{idx_s}]"
                     cum_dur += seg_dur
 
@@ -576,7 +604,9 @@ def render_hook_video(
         if comm_idx is not None:
             c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
             c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
-            delay_ms = int(round((trans_offset if use_xfade else actual_hook_dur) * 1000))
+            hook_voice_out_dur = voice_dur / voice_tempo
+            natural_next = min(trans_offset if use_xfade else actual_hook_dur, hook_voice_out_dur + 0.18)
+            delay_ms = max(0, int(round(natural_next * 1000)))
             filters.append(
                 f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
                 f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
@@ -614,6 +644,9 @@ def extract_thumbnail(video_mp4: Path, thumb_jpg: Path, timestamp: float = 1.8) 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Auto Hook Editor - Mẫu 1 Màu Xanh & Lách Content ID")
     parser.add_argument("-i", "--input", default="input_videos", help="Thư mục hoặc file video nguồn")
+    parser.add_argument("--extra-inputs", nargs="*", default=[], help="Danh sách video nguồn bổ sung (khi gửi 2+ video)")
+    parser.add_argument("--hook-video-index", type=int, default=0, help="Chỉ số video dùng làm Hook (0-based)")
+    parser.add_argument("--segments-json", default="", help="JSON danh sách phân đoạn cắt ghép từ nhiều video")
     parser.add_argument("-o", "--output", default="output_videos", help="Thư mục xuất thành phẩm")
     parser.add_argument("--name", default=None, help="Tên thư mục/file video đầu ra")
     parser.add_argument("--hook-text", default="", help="Nội dung thẻ tin tức; đặt cụm nhấn mạnh trong {...}")
@@ -645,6 +678,8 @@ def main() -> int:
     args = parser.parse_args()
 
     clips = collect_clips(Path(args.input))
+    for extra in (args.extra_inputs or []):
+        clips.extend(collect_clips(Path(extra)))
     if not clips:
         print(f"[ERROR] Không tìm thấy video trong: {args.input}", file=sys.stderr)
         return 1
@@ -654,11 +689,21 @@ def main() -> int:
     target_dir = Path(args.output).resolve() / today_str / video_slug
     target_dir.mkdir(parents=True, exist_ok=True)
     output_mp4 = target_dir / f"{video_slug}.mp4"
+    output_audio = target_dir / f"{video_slug}_audio.mp3"
     output_thumb = target_dir / "thumbnail.jpg"
+
+    parsed_segments = None
+    if args.segments_json.strip():
+        try:
+            raw_segs = json.loads(args.segments_json.strip())
+            if isinstance(raw_segs, list) and raw_segs:
+                parsed_segments = raw_segs
+        except Exception as exc:
+            print(f"[WARN] Không parse được --segments-json: {exc}", file=sys.stderr)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        src_video = concatenate_clips(clips, tmp_dir / "merged.mp4")
+        src_video = clips[0] if (parsed_segments or len(clips) == 1) else concatenate_clips(clips, tmp_dir / "merged.mp4")
 
         commentary_mp3 = None
         if args.commentary_audio.strip():
@@ -717,12 +762,16 @@ def main() -> int:
                 transition=args.transition,
                 remix=args.remix,
                 cut_points=parsed_cuts,
+                source_clips=clips,
+                hook_video_index=args.hook_video_index,
+                segments_spec=parsed_segments,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)
             return 1
 
     extract_thumbnail(output_mp4, output_thumb, timestamp=min(1.8, args.hook_duration * 0.55))
+    run_cmd(["ffmpeg", "-y", "-i", str(output_mp4), "-vn", "-c:a", "libmp3lame", "-b:a", "192k", str(output_audio)])
 
     if not args.keep_source:
         for c in clips:
@@ -730,6 +779,8 @@ def main() -> int:
             print(f"[DELETED SOURCE] {c.name}")
 
     print(f"[DONE] {output_mp4}")
+    if output_audio.exists():
+        print(f"[AUDIO] {output_audio}")
     print(f"[THUMB] {output_thumb}")
     return 0
 

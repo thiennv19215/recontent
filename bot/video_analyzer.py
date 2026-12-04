@@ -160,15 +160,27 @@ def _build_prompt(
     is_contact_sheet: bool = False,
     step: float = 1.0,
     tiles: int = 1,
+    durations: list[float] | None = None,
 ) -> str:
-    min_start = round(min(3.5, max(1.0, duration * 0.25)), 1)
-    max_start = round(max(min_start + 0.5, duration - 3.2), 1)
+    dur_list = durations or [duration]
+    multi_video = len(dur_list) > 1
+    total_dur = sum(dur_list)
+    first_dur = dur_list[0]
+    min_start = round(min(3.5, max(1.0, first_dur * 0.25)), 1)
+    max_start = round(max(min_start + 0.5, first_dur - 3.2), 1)
     hint_line = f"Gợi ý từ người dùng: {hint}\n" if hint else ""
-    media_desc = (
-        f"Ảnh đính kèm là contact sheet của video dài {duration:.1f}s ({tiles} ô, mỗi ô cách {step:.2f}s)."
-        if is_contact_sheet
-        else f"Hãy xem kỹ cả hình ảnh lẫn âm thanh trong video dài {duration:.1f} giây này."
-    )
+    if multi_video:
+        dur_desc = ", ".join(f"Video {i} dài {d:.1f}s" for i, d in enumerate(dur_list))
+        media_desc = (
+            f"Bạn nhận được {len(dur_list)} video nguồn ({dur_desc}). "
+            "Hãy xem kỹ cả hình ảnh lẫn âm thanh của TẤT CẢ các video để chọn lọc các đoạn đắt giá nhất từ mỗi video và cắt ghép mượt mà thành 1 video thống nhất."
+        )
+    else:
+        media_desc = (
+            f"Ảnh đính kèm là contact sheet của video dài {duration:.1f}s ({tiles} ô, mỗi ô cách {step:.2f}s)."
+            if is_contact_sheet
+            else f"Hãy xem kỹ cả hình ảnh lẫn âm thanh trong video dài {duration:.1f} giây này."
+        )
 
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
@@ -177,14 +189,15 @@ def _build_prompt(
     )
 
     # Rate 1.30x speaks ~4.0-4.5 Vietnamese words/sec; enforce full-clip coverage + clear CTA
+    ref_dur = total_dur if multi_video else duration
     if commentary_mode and commentary_style == "review5":
         # Commercial review sweet spot: 25-35s (~100-145 words) even if raw clip is shorter (video will remix/loop highlights)
-        target_sec = max(25.0, min(35.0, max(duration, 27.0)))
+        target_sec = max(25.0, min(35.0, max(ref_dur, 27.0)))
         min_words = int(round(target_sec * 3.9))
         max_words = int(round(target_sec * 4.4))
     else:
-        min_words = max(35, int(round(duration * 3.9)))
-        max_words = max(min_words + 15, int(round(duration * 4.6)))
+        min_words = max(35, int(round(ref_dur * 3.9)))
+        max_words = max(min_words + 15, int(round(ref_dur * 4.6)))
     if commentary_mode and commentary_style == "rewrite":
         comm_rule = (
             f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '
@@ -195,8 +208,8 @@ def _build_prompt(
         comm_rule = (
             f'  "commentary": "<lời nói tự nhiên như người thật vừa cầm/dùng thử món đồ vừa kể cho bạn nghe. '
             f'BẮT BUỘC viết ĐỦ DÀI từ {min_words} đến {max_words} từ để đọc KÍN HẾT từ đầu tới giây cuối của clip (tuyệt đối không viết ngắn bị hụt tiếng ở cuối). '
-            'Mở đầu vào thẳng cảm nhận thật (không chào hỏi sáo rỗng), bám sát chi tiết nhìn thấy trong scenes (chất liệu, màu sắc, thao tác thật, 1 điểm dễ hiểu nhầm), '
-            'dùng câu ngắn gọn đời thường có dấu phẩy ngắt nhịp, tránh văn mẫu AI (không dùng siêu phẩm, tính ứng dụng, hạn chế tình trạng, không ghi giá tiền). '
+            'Mở đầu nối liền mạch từ câu hook (KHÔNG chào hỏi sáo rỗng), MẮT THẤY GÌ MIỆNG NÓI NẤY: chỉ mô tả đúng cảnh/thao tác thật có trong scenes (không bịa cảnh không có trên hình), '
+            'dùng câu ngắn gọn đời thường 8-12 từ có dấu phẩy ngắt nhịp, tránh văn mẫu AI (không dùng siêu phẩm, tính ứng dụng, hạn chế tình trạng, không ghi giá tiền). '
             'BẮT BUỘC câu cuối là 1 lời CTA rõ ràng, tự nhiên (vd: Mình gắn sẵn ở giỏ hàng góc trái bên dưới, mọi người bấm vào xem đúng mẫu nhé)>",\n'
         )
     elif commentary_mode:
@@ -221,13 +234,19 @@ def _build_prompt(
         "   - Thay bằng trải nghiệm cá nhân an toàn: 'cá nhân mình thấy...', 'dùng khá tiện', 'hỗ trợ...', 'bấm giỏ hàng góc trái xem ưu đãi nhé'.\n\n"
         "{\n"
         '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
+        f'  "hook_video_index": <số nguyên 0..{len(dur_list)-1}, chọn video có cảnh cao trào tốt nhất làm Hook>,\n'
         f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'
         '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
-        f'  "main_end": <số thực <= {duration:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {duration:.1f}>,\n'
-        '  "cut_points": [<2 đến 5 mốc giây tăng dần trong phần chính (cách nhau 3.5-5.5s, tránh cắt ngang thao tác) để chèn chuyển cảnh tự nhiên lúc đổi góc/chuyển ý>],\n'
-        f"{hook_rule}"
+        f'  "main_end": <số thực <= {first_dur:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {first_dur:.1f}>,\n'
+        '  "cut_points": [<3 đến 7 mốc giây tăng dần trong phần chính (nhịp cắt nhanh 1.4-2.0s/cảnh, tránh cắt ngang thao tác)>],\n'
+        + (
+            '  "segments": [<danh sách 5-8 đoạn đắt giá nhất lấy xen kẽ từ các video, mỗi đoạn 1.4-2.5s: {"video_index": 0, "start": 0.0, "end": 2.2, "hflip": false}>],\n'
+            if multi_video
+            else ""
+        )
+        + f"{hook_rule}"
         f"{comm_rule}"
-        '  "voice_text": "<câu đọc mở đầu ngắn 10-15 từ đọc trọn trong 3s, không dấu {}>",\n'
+        '  "voice_text": "<câu Hook mở đầu 8-14 từ giữ chân người xem: gọi đúng tệp + nỗi đau hoặc nói ngược gây tò mò (vd: Ai hay... / Sợ... thì né cái này ra), đọc trọn 2.5-3.0s để nối liền mạch sang commentary, không dấu {}>",\n'
         '  "title_slug": "<ten_khong_dau_gach_duoi>"\n'
         "}"
     )
@@ -248,9 +267,26 @@ def analyze_video(
     commentary_mode: bool = False,
     commentary_style: str = "funny",
 ) -> dict:
+    return analyze_videos(
+        [video_path],
+        hint=hint,
+        custom_hook=custom_hook,
+        commentary_mode=commentary_mode,
+        commentary_style=commentary_style,
+    )
+
+
+def analyze_videos(
+    video_paths: list[Path],
+    hint: str = "",
+    custom_hook: str = "",
+    commentary_mode: bool = False,
+    commentary_style: str = "funny",
+) -> dict:
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     load_dotenv(Path(__file__).resolve().parent / ".env")
-    dur = probe_duration(video_path)
+    durations = [probe_duration(p) for p in video_paths]
+    dur = durations[0]
     min_interval = float(os.getenv("GEMINI_MIN_INTERVAL_SEC", "15"))
 
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -262,19 +298,20 @@ def analyze_video(
 
     if gemini_key and not gemini_key.startswith("AQ.") and not (vision_base and vision_key):
         model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        file_uri = _upload_video_gemini(video_path, gemini_key)
+        parts: list[dict] = []
+        for vp in video_paths:
+            file_uri = _upload_video_gemini(vp, gemini_key)
+            parts.append({"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}})
         prompt = _build_prompt(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
-            is_contact_sheet=False,
+            is_contact_sheet=False, durations=durations,
         )
+        parts.append({"text": prompt})
         payload = {
             "contents": [{
                 "role": "user",
-                "parts": [
-                    {"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}},
-                    {"text": prompt},
-                ],
+                "parts": parts,
             }],
             "generationConfig": {"temperature": 0.75},
         }
@@ -297,17 +334,23 @@ def analyze_video(
                 raise
         text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
     else:
+        img_b64_list: list[str] = []
+        step, tiles = 1.0, 1
         with tempfile.TemporaryDirectory() as tmp:
-            contact_jpg = Path(tmp) / "contact.jpg"
-            step, tiles = extract_contact_sheet(video_path, contact_jpg)
-            img_b64 = base64.b64encode(contact_jpg.read_bytes()).decode("ascii")
+            for idx_vp, vp in enumerate(video_paths):
+                contact_jpg = Path(tmp) / f"contact_{idx_vp}.jpg"
+                step, tiles = extract_contact_sheet(vp, contact_jpg)
+                img_b64_list.append(base64.b64encode(contact_jpg.read_bytes()).decode("ascii"))
 
         prompt = _build_prompt(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
-            is_contact_sheet=True, step=step, tiles=tiles,
+            is_contact_sheet=True, step=step, tiles=tiles, durations=durations,
         )
         if vision_base and vision_key:
+            content_parts: list[dict] = [{"type": "text", "text": prompt}]
+            for img_b64 in img_b64_list:
+                content_parts.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}})
             resp = _post_with_retry(
                 f"{vision_base}/chat/completions",
                 headers={"Authorization": f"Bearer {vision_key}", "Content-Type": "application/json"},
@@ -316,10 +359,7 @@ def analyze_video(
                     "temperature": 0.75,
                     "messages": [{
                         "role": "user",
-                        "content": [
-                            {"type": "text", "text": prompt},
-                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
-                        ],
+                        "content": content_parts,
                     }],
                 },
             )
@@ -327,15 +367,15 @@ def analyze_video(
         elif gemini_key:
             model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
             endpoint = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={gemini_key}"
+            g_parts: list[dict] = [{"text": prompt}]
+            for img_b64 in img_b64_list:
+                g_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": img_b64}})
             resp = _post_with_retry(
                 endpoint,
                 payload={
                     "contents": [{
                         "role": "user",
-                        "parts": [
-                            {"text": prompt},
-                            {"inline_data": {"mime_type": "image/jpeg", "data": img_b64}},
-                        ],
+                        "parts": g_parts,
                     }],
                     "generationConfig": {"temperature": 0.75},
                 },
@@ -345,8 +385,12 @@ def analyze_video(
             raise RuntimeError("Missing GEMINI_API_KEY or VISION_BASE_URL + VISION_API_KEY in .env")
 
     data = _extract_json(text)
-    hook_start = float(data.get("hook_start", max(3.5, dur * 0.5)))
-    hook_start = max(1.0, min(hook_start, max(1.0, dur - 3.2)))
+    hook_video_index = int(data.get("hook_video_index", 0) or 0)
+    hook_video_index = max(0, min(hook_video_index, len(durations) - 1))
+    hook_dur_src = durations[hook_video_index]
+
+    hook_start = float(data.get("hook_start", max(1.5, hook_dur_src * 0.45)))
+    hook_start = max(1.0, min(hook_start, max(1.0, hook_dur_src - 3.2)))
 
     main_start = max(0.0, min(float(data.get("main_start", 0.0)), max(0.0, dur - 4.0)))
     main_end = min(dur, float(data.get("main_end", dur)))
@@ -362,11 +406,32 @@ def analyze_video(
                 cp = float(item)
             except (TypeError, ValueError):
                 continue
-            if cp >= last_cp + 3.0 and cp <= main_end - 2.0:
+            if cp >= last_cp + 1.4 and cp <= main_end - 1.0:
                 cut_points.append(round(cp, 2))
                 last_cp = cp
-            if len(cut_points) >= 5:
+            if len(cut_points) >= 8:
                 break
+
+    raw_segs = data.get("segments") or []
+    segments: list[dict] = []
+    if isinstance(raw_segs, list):
+        for sp in raw_segs:
+            if not isinstance(sp, dict):
+                continue
+            try:
+                v_idx = max(0, min(int(sp.get("video_index", 0)), len(durations) - 1))
+                v_d = durations[v_idx]
+                s0 = max(0.0, float(sp.get("start", 0.0)))
+                s1 = min(v_d, float(sp.get("end", v_d)))
+                if s1 - s0 >= 0.8:
+                    segments.append({
+                        "video_index": v_idx,
+                        "start": round(s0, 2),
+                        "end": round(s1, 2),
+                        "hflip": bool(sp.get("hflip", False)),
+                    })
+            except (TypeError, ValueError):
+                continue
 
     hook_text = custom_hook.strip() if custom_hook.strip() else str(data.get("hook_text", "")).strip()
     voice_text = re.sub(r"[{}]", "", hook_text) if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or re.sub(r"[{}]", "", hook_text))
@@ -375,10 +440,12 @@ def analyze_video(
     return {
         "duration": dur,
         "scenes": str(data.get("scenes", "")).strip(),
+        "hook_video_index": hook_video_index,
         "hook_start": round(hook_start, 2),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,
+        "segments": segments,
         "hook_text": hook_text,
         "voice_text": voice_text,
         "commentary": str(data.get("commentary", "")).strip(),

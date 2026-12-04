@@ -32,7 +32,7 @@ from telegram.ext import (
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from drive_uploader import upload_to_drive
-from video_analyzer import analyze_video, load_dotenv
+from video_analyzer import analyze_video, analyze_videos, load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 PYTHON_BIN = str(ROOT / ".venv" / "bin" / "python")
@@ -432,10 +432,18 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
     await update.message.reply_text(
-        "Cách dùng cực đơn giản:\n"
-        "1) Bấm /menu chọn sẵn kiểu chạy + màu + lớp phủ + tiếng gốc (chỉ cần chọn 1 lần).\n"
-        "2) Gửi thẳng video vào đây — bot tự chạy luôn theo cấu hình đó, không hỏi lại!\n\n"
-        "Mẹo: Gửi video kèm caption `{từ nhấn}` hoặc `10.8 | Tiêu đề {...}` để đặt tiêu đề nhanh.",
+        "🎬 *Hướng dẫn dùng Bot Edit Bán Content*\n\n"
+        "1️⃣ Bấm /menu để chọn sẵn cấu hình (mặc định: *AI tự động review*, màu *Tối lì*, lớp phủ *Full suốt video*, chuyển cảnh *Zoom in*).\n"
+        "2️⃣ *Gửi 1 video* hoặc *gửi Album 2+ video cùng lúc*:\n"
+        "   • Nếu gửi **1 video**: AI tự cắt đoạn thừa, chọn Hook cao trào 3.2s, lồng thoại nối liền mạch & xuất thành phẩm.\n"
+        "   • Nếu gửi **Album 2+ video**: AI xem tất cả các video, lọc những đoạn đắt giá nhất từ mỗi clip để cắt ghép thành 1 video thống nhất!\n"
+        "3️⃣ *Mẹo gửi kèm caption:*\n"
+        "   • Ghi `{từ nhấn}` để tự đặt tiêu đề thẻ (vd: `Bỏ ngay cuộn màng bọc {rối tung}`).\n"
+        "   • Ghi `10.8 | Tiêu đề {...}` để chọn giây Hook + tiêu đề.\n"
+        "   • Hoặc ghi gợi ý kịch bản (vd: `Kịch bản tập trung cảnh nhà máy`).\n"
+        "4️⃣ *Đầu ra:* Tự động xuất cả video `.mp4` và file âm thanh `_audio.mp3` lên Google Drive (hoặc gửi trực tiếp qua Telegram).\n\n"
+        "Lệnh nhanh: /menu | /huongdan | /mode full | /preset dark_matte",
+        parse_mode="Markdown",
         reply_markup=ReplyKeyboardRemove(),
     )
 
@@ -529,6 +537,13 @@ def _render_from_plan_sync(
         "--flip-mode", prefs.get("flip_mode", "off"),
         "--transition", prefs.get("transition", "zoomin"),
     ]
+    if plan.get("extra_paths"):
+        cmd.append("--extra-inputs")
+        cmd.extend(str(p) for p in plan["extra_paths"])
+    if plan.get("hook_video_index") is not None:
+        cmd.extend(["--hook-video-index", str(plan["hook_video_index"])])
+    if plan.get("segments"):
+        cmd.extend(["--segments-json", json.dumps(plan["segments"], ensure_ascii=False)])
     if plan.get("cut_points"):
         cmd.extend(["--cut-points", ",".join(str(x) for x in plan["cut_points"])])
     if plan.get("commentary"):
@@ -562,10 +577,13 @@ def _render_from_plan_sync(
         raise RuntimeError(f"Render error:\n{tail[-800:]}")
 
     mp4_path = None
+    audio_path = None
     thumb_path = None
     for line in out_lines:
         if line.startswith("[DONE] "):
             mp4_path = Path(line.replace("[DONE] ", "", 1).strip())
+        elif line.startswith("[AUDIO] "):
+            audio_path = Path(line.replace("[AUDIO] ", "", 1).strip())
         elif line.startswith("[THUMB] "):
             thumb_path = Path(line.replace("[THUMB] ", "", 1).strip())
     if not mp4_path or not mp4_path.exists():
@@ -575,11 +593,14 @@ def _render_from_plan_sync(
     folder_id = os.getenv("GDRIVE_FOLDER_ID", "").strip()
     if folder_id:
         if progress_cb is not None:
-            progress_cb("Đang tải video lên Google Drive...")
+            progress_cb("Đang tải video & audio lên Google Drive...")
         public_link = os.getenv("GDRIVE_PUBLIC_LINK", "true").strip().lower() in {"1", "true", "yes"}
         drive_info = upload_to_drive(mp4_path, folder_id, public_link=public_link)
+        if audio_path and audio_path.exists():
+            audio_drive = upload_to_drive(audio_path, folder_id, public_link=public_link)
+            drive_info["audio_webViewLink"] = audio_drive.get("webViewLink", "")
 
-    return mp4_path, thumb_path, drive_info
+    return mp4_path, audio_path, thumb_path, drive_info
 
 
 async def _enqueue_render_plan(
@@ -622,7 +643,7 @@ async def _enqueue_render_plan(
 
     try:
         async with PROCESS_LOCK:
-            mp4_path, thumb_path, drive_info = await asyncio.to_thread(
+            mp4_path, audio_path, thumb_path, drive_info = await asyncio.to_thread(
                 _render_from_plan_sync, src_path, plan, prefs, _on_progress
             )
             size_mb = mp4_path.stat().st_size / (1024 * 1024)
@@ -635,7 +656,9 @@ async def _enqueue_render_plan(
                 caption += f"\n🎙️ Thoại: {plan['commentary'][:250]}..."
             menu_markup = InlineKeyboardMarkup([[InlineKeyboardButton("🎛️ Đổi chế độ (/menu)", callback_data="act:menu")]])
             if drive_info:
-                caption += f"\n\nLink xem/tải Drive:\n{drive_info['webViewLink']}"
+                caption += f"\n\n🎬 Video Drive:\n{drive_info['webViewLink']}"
+                if drive_info.get("audio_webViewLink"):
+                    caption += f"\n🎵 Audio Drive:\n{drive_info['audio_webViewLink']}"
                 if thumb_path and thumb_path.exists():
                     with thumb_path.open("rb") as tf:
                         await reply_target.reply_photo(photo=tf, caption=caption[:1024], reply_markup=menu_markup)
@@ -658,12 +681,15 @@ async def _enqueue_render_plan(
                     if cmp_res.returncode == 0 and slim_mp4.exists():
                         mp4_path = slim_mp4
                         size_mb = mp4_path.stat().st_size / (1024 * 1024)
-                await status.edit_text(f"Đã dựng xong ({size_mb:.1f}MB)! Đang gửi video lên Telegram...")
+                await status.edit_text(f"Đã dựng xong ({size_mb:.1f}MB)! Đang gửi video & audio lên Telegram...")
                 if thumb_path and thumb_path.exists():
                     with thumb_path.open("rb") as tf:
                         await reply_target.reply_photo(photo=tf)
                 with mp4_path.open("rb") as vf:
                     await reply_target.reply_video(video=vf, caption=caption[:1024], supports_streaming=True, reply_markup=menu_markup)
+                if audio_path and audio_path.exists():
+                    with audio_path.open("rb") as af:
+                        await reply_target.reply_audio(audio=af, title=audio_path.stem)
 
             shutil.rmtree(mp4_path.parent, ignore_errors=True)
             _cleanup_stale_files()
@@ -676,6 +702,8 @@ async def _enqueue_render_plan(
         QUEUED_COUNT = max(0, QUEUED_COUNT - 1)
         if cleanup_src:
             src_path.unlink(missing_ok=True)
+            for ep in (plan.get("extra_paths") or []):
+                Path(ep).unlink(missing_ok=True)
         if plan.get("commentary_audio"):
             Path(plan["commentary_audio"]).unlink(missing_ok=True)
 
@@ -1194,6 +1222,39 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
     await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True)
 
 
+MEDIA_GROUP_BUFFERS: dict[str, dict] = {}
+
+
+async def _process_media_group_after_delay(group_id: str) -> None:
+    await asyncio.sleep(2.2)
+    buf = MEDIA_GROUP_BUFFERS.pop(group_id, None)
+    if not buf:
+        return
+    paths: list[Path] = buf["paths"]
+    msg = buf["msg"]
+    user_id: int = buf["user_id"]
+    hint: str = buf["hint"]
+    custom_hook: str = buf["custom_hook"]
+    manual_start = buf["manual_start"]
+    prefs = _get_prefs(user_id)
+    run_mode = prefs.get("run_mode", "ai_review")
+    c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if prefs["commentary_mode"] in {"review5", "full"} or run_mode == "ai_review" else "funny")
+    is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (prefs["commentary_mode"] in {"full", "review5"})
+    dl_msg = await msg.reply_text(f"🤖 Đang phân tích & cắt ghép {len(paths)} video thành 1 video hoàn chỉnh...")
+    try:
+        plan = await asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style)
+        if manual_start is not None:
+            plan["hook_start"] = manual_start
+        if len(paths) > 1:
+            plan["extra_paths"] = [str(p) for p in paths[1:]]
+        await dl_msg.delete()
+        await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True)
+    except Exception as exc:
+        for p in paths:
+            p.unlink(missing_ok=True)
+        await dl_msg.edit_text(f"❌ Lỗi phân tích album {len(paths)} video: {exc}")
+
+
 async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     if not _is_authorized(user.id if user else None):
@@ -1217,6 +1278,37 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     prefs = _get_prefs(user.id)
     hint, custom_hook, manual_start = _parse_caption_or_hook(msg.caption or "", prefs.get("pending_hook", ""))
     prefs["pending_hook"] = ""
+
+    if msg.media_group_id:
+        gid = f"{user.id}_{msg.media_group_id}"
+        src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+        try:
+            tg_file = await media.get_file()
+            await tg_file.download_to_drive(custom_path=str(src_path))
+        except BadRequest as exc:
+            await msg.reply_text(f"Không tải được video trong album: {exc}")
+            return
+        if gid not in MEDIA_GROUP_BUFFERS:
+            MEDIA_GROUP_BUFFERS[gid] = {
+                "paths": [src_path],
+                "msg": msg,
+                "user_id": user.id,
+                "hint": hint,
+                "custom_hook": custom_hook,
+                "manual_start": manual_start,
+                "task": asyncio.create_task(_process_media_group_after_delay(gid)),
+            }
+        else:
+            MEDIA_GROUP_BUFFERS[gid]["paths"].append(src_path)
+            if hint and not MEDIA_GROUP_BUFFERS[gid]["hint"]:
+                MEDIA_GROUP_BUFFERS[gid]["hint"] = hint
+            if custom_hook and not MEDIA_GROUP_BUFFERS[gid]["custom_hook"]:
+                MEDIA_GROUP_BUFFERS[gid]["custom_hook"] = custom_hook
+            if manual_start is not None and MEDIA_GROUP_BUFFERS[gid]["manual_start"] is None:
+                MEDIA_GROUP_BUFFERS[gid]["manual_start"] = manual_start
+            MEDIA_GROUP_BUFFERS[gid]["task"].cancel()
+            MEDIA_GROUP_BUFFERS[gid]["task"] = asyncio.create_task(_process_media_group_after_delay(gid))
+        return
 
     # Run directly using configured run_mode in /menu (default: ai_review)
     run_mode = prefs.get("run_mode", "ai_review")
@@ -1384,6 +1476,7 @@ def main() -> None:
         .build()
     )
     app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("huongdan", cmd_start))
     app.add_handler(CommandHandler("menu", cmd_menu))
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("myid", cmd_myid))

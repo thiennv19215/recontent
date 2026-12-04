@@ -23,7 +23,17 @@ def upload_to_drive(file_path: Path, folder_id: str, public_link: bool = True) -
     """Upload a file into folder_id and return {'id', 'webViewLink', 'webContentLink'}."""
     svc = _build_drive_service()
     metadata = {"name": file_path.name, "parents": [folder_id]}
-    media = MediaFileUpload(str(file_path), mimetype="video/mp4", resumable=True)
+    ext = file_path.suffix.lower()
+    mime_map = {
+        ".mp4": "video/mp4",
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+    }
+    mimetype = mime_map.get(ext, "application/octet-stream")
+    media = MediaFileUpload(str(file_path), mimetype=mimetype, resumable=True)
     created = (
         svc.files()
         .create(body=metadata, media_body=media, fields="id,name,webViewLink,webContentLink")
