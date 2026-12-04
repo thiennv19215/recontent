@@ -612,7 +612,11 @@ def _render_from_plan_sync(
             out_lines.append(line)
             if line.startswith("[PROGRESS] ") and progress_cb is not None:
                 progress_cb(line.replace("[PROGRESS] ", "", 1).strip())
-    rc = proc.wait()
+    try:
+        rc = proc.wait(timeout=300)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        raise RuntimeError("Render quá thời gian (300s), đã tự động hủy để không treo hàng chờ.")
     if rc != 0:
         tail = "\n".join(out_lines[-20:])
         raise RuntimeError(f"Render error:\n{tail[-800:]}")
@@ -658,23 +662,24 @@ async def _enqueue_render_plan(
 
     QUEUED_COUNT += 1
     pos = QUEUED_COUNT
-    tag = f"[Task #{ticket}] " if ticket is not None else ""
     if status_msg is not None:
         status = status_msg
         if PROCESS_LOCK.locked():
+            waiting = max(1, pos - 1)
             try:
-                await status.edit_text(f"⏳ {tag}Đã xếp hàng render (vị trí #{pos})...")
+                await status.edit_text(f"⏳ Đang trong hàng chờ render (còn {waiting} video phía trước)...")
             except Exception:
                 pass
         else:
             try:
-                await status.edit_text(f"🎬 {tag}Đang chuẩn bị giọng đọc & bắt đầu render...")
+                await status.edit_text("🎬 Đang chuẩn bị giọng đọc & bắt đầu render...")
             except Exception:
                 pass
     elif PROCESS_LOCK.locked():
-        status = await reply_target.reply_text(f"⏳ {tag}Đã xếp hàng render (vị trí #{pos})...")
+        waiting = max(1, pos - 1)
+        status = await reply_target.reply_text(f"⏳ Đang trong hàng chờ render (còn {waiting} video phía trước)...")
     else:
-        status = await reply_target.reply_text(f"🎬 {tag}Đang chuẩn bị giọng đọc & bắt đầu render...")
+        status = await reply_target.reply_text("🎬 Đang chuẩn bị giọng đọc & bắt đầu render...")
 
     loop = asyncio.get_running_loop()
     last_edit_ts = 0.0
@@ -695,12 +700,13 @@ async def _enqueue_render_plan(
             return
         last_edit_ts = now
         last_label = label
-        asyncio.run_coroutine_threadsafe(_safe_edit(f"⏳ {tag}Đang render: {label}"), loop)
+        asyncio.run_coroutine_threadsafe(_safe_edit(f"⏳ Đang render: {label}"), loop)
 
     try:
         async with PROCESS_LOCK:
-            mp4_path, audio_path, thumb_path, drive_info = await asyncio.to_thread(
-                _render_from_plan_sync, src_path, plan, prefs, _on_progress
+            mp4_path, audio_path, thumb_path, drive_info = await asyncio.wait_for(
+                asyncio.to_thread(_render_from_plan_sync, src_path, plan, prefs, _on_progress),
+                timeout=360,
             )
             size_mb = mp4_path.stat().st_size / (1024 * 1024)
             caption = (
@@ -1339,17 +1345,20 @@ async def _process_media_group_after_delay(group_id: str) -> None:
     exact_script = _extract_exact_script(hint)
     ticket, ahead = _claim_task_ticket()
     if ahead > 0:
-        dl_msg = await msg.reply_text(f"⏳ [Task #{ticket}] Đã xếp hàng Album {len(paths)} video (còn {ahead} task phía trước)...")
+        dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
     else:
-        dl_msg = await msg.reply_text(f"🤖 [Task #{ticket}] Đang phân tích & cắt ghép {len(paths)} video...")
+        dl_msg = await msg.reply_text(f"🤖 Đang phân tích & cắt ghép {len(paths)} video...")
     try:
         async with ANALYSIS_LOCK:
             if ahead > 0:
                 try:
-                    await dl_msg.edit_text(f"🤖 [Task #{ticket}] Đến lượt! Đang phân tích Album {len(paths)} video...")
+                    await dl_msg.edit_text(f"🤖 Đến lượt xử lý! Đang phân tích Album {len(paths)} video...")
                 except Exception:
                     pass
-            plan = await asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style)
+            plan = await asyncio.wait_for(
+                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style),
+                timeout=180,
+            )
         if exact_script:
             plan["commentary"] = exact_script
             plan["skip_hook_voice"] = True
@@ -1358,10 +1367,14 @@ async def _process_media_group_after_delay(group_id: str) -> None:
         if len(paths) > 1:
             plan["extra_paths"] = [str(p) for p in paths[1:]]
         await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
+    except asyncio.TimeoutError:
+        for p in paths:
+            p.unlink(missing_ok=True)
+        await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (180s), đã tự hủy để không treo hàng chờ.")
     except Exception as exc:
         for p in paths:
             p.unlink(missing_ok=True)
-        await dl_msg.edit_text(f"❌ [Task #{ticket}] Lỗi phân tích album {len(paths)} video: {exc}")
+        await dl_msg.edit_text(f"❌ Lỗi xử lý Album {len(paths)} video: {exc}")
     finally:
         _release_task_ticket()
 
@@ -1458,28 +1471,34 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 prefs["overlay_mode"] = "hook_3s"
             ticket, ahead = _claim_task_ticket()
             if ahead > 0:
-                dl_msg = await msg.reply_text(f"⏳ [Task #{ticket}] Đã xếp hàng (còn {ahead} task phía trước)...")
+                dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
             else:
-                dl_msg = await msg.reply_text(f"🤖 [Task #{ticket}] Đang tải video, viết kịch bản & render tự động...")
+                dl_msg = await msg.reply_text("🤖 Đang tải video, viết kịch bản & render tự động...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:
-                tg_file = await media.get_file()
-                await tg_file.download_to_drive(custom_path=str(src_path))
+                tg_file = await asyncio.wait_for(media.get_file(), timeout=60)
+                await asyncio.wait_for(tg_file.download_to_drive(custom_path=str(src_path)), timeout=90)
                 async with ANALYSIS_LOCK:
                     if ahead > 0:
                         try:
-                            await dl_msg.edit_text(f"🤖 [Task #{ticket}] Đến lượt! Đang phân tích & viết kịch bản...")
+                            await dl_msg.edit_text("🤖 Đến lượt xử lý! Đang phân tích & viết kịch bản...")
                         except Exception:
                             pass
-                    plan = await asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style)
+                    plan = await asyncio.wait_for(
+                        asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style),
+                        timeout=180,
+                    )
                 exact_script = _extract_exact_script(hint)
                 if exact_script:
                     plan["commentary"] = exact_script
                     plan["skip_hook_voice"] = True
                 await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
+            except asyncio.TimeoutError:
+                src_path.unlink(missing_ok=True)
+                await dl_msg.edit_text("❌ Lỗi: Tải video hoặc phân tích AI quá thời gian, đã tự hủy để không treo hàng chờ.")
             except Exception as exc:
                 src_path.unlink(missing_ok=True)
-                await dl_msg.edit_text(f"❌ [Task #{ticket}] Lỗi phân tích: {exc}")
+                await dl_msg.edit_text(f"❌ Lỗi xử lý video: {exc}")
             finally:
                 _release_task_ticket()
             return
