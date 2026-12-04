@@ -601,14 +601,17 @@ def render_hook_video(
 
         if comm_idx is not None:
             if skip_hook_voice:
-                c_tf = ""
+                avail_comm_dur = max(1.0, total_out_dur - 0.15)
+                c_tempo = min(1.35, c_dur / avail_comm_dur) if c_dur > avail_comm_dur else 1.0
+                c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
                 delay_ms = 0
             else:
-                c_tempo = min(1.28, c_dur / main_out_dur) if (c_dur > main_out_dur + 0.2 and main_out_dur > 1.0) else 1.0
-                c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
                 hook_voice_out_dur = voice_dur / voice_tempo
                 natural_next = min(trans_offset if use_xfade else actual_hook_dur, hook_voice_out_dur + 0.18)
                 delay_ms = max(0, int(round(natural_next * 1000)))
+                avail_comm_dur = max(1.0, total_out_dur - (delay_ms / 1000.0) - 0.15)
+                c_tempo = min(1.45, c_dur / avail_comm_dur) if c_dur > avail_comm_dur else 1.0
+                c_tf = f"atempo={c_tempo:.3f}," if c_tempo > 1.01 else ""
             filters.append(
                 f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,{c_tf}"
                 f"adelay={delay_ms}|{delay_ms},volume=2.2,apad[acomm];"
