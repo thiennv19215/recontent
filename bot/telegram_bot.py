@@ -136,7 +136,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
     return USER_PREFS.setdefault(user_id, {
         "workflow": "auto",        # auto | manual
         "commentary_mode": "review5", # hook | review5 | rewrite
-        "run_mode": "ai_review",   # hook_auto | ai_review | ai_rewrite | manual | color_only
+        "run_mode": "ai_review",   # ai_review | ai_review_sp | hook_auto | ai_rewrite | manual | color_only
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
         "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "dark_matte"),
         "voice": os.getenv("DEFAULT_VOICE", "the_anh_28"),
@@ -146,7 +146,12 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "transition": os.getenv("DEFAULT_TRANSITION", "zoomin"),
         "pending_hook": "",
         "product_info": "",
+        "ask_sp": False,
     })
+
+
+def _is_ask_sp_enabled(prefs: dict) -> bool:
+    return prefs.get("run_mode") == "ai_review_sp" or bool(prefs.get("ask_sp", False))
 
 
 def _mark(active: bool, label: str) -> str:
@@ -215,7 +220,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return f"✓ {label}" if cond else label
 
     rm_names = {
-        "ai_review": "🤖 AI Review bán hàng",
+        "ai_review": "🤖 AI Review tự động (Mặc định)",
+        "ai_review_sp": "📦 AI Review + Hỏi tên SP",
         "ai_rewrite": "📝 Viết lại thoại gốc",
         "hook_auto": "⚡ Chỉ Hook 3s đầu",
         "manual": "🎤 Tự nhập / Gửi audio",
@@ -245,15 +251,10 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     }
 
     if submenu == "rm":
-        text = (
-            "🎯 CHỌN KIỂU LÀM VIDEO MẶC ĐỊNH\n"
-            "(Chọn xong, lần sau chỉ cần gửi video là bot tự chạy luôn)\n\n"
-            "• AI Review bán hàng: AI tự xem video, cắt cảnh nhanh & viết lời bình.\n"
-            "• Viết lại thoại gốc: Giữ ý thoại gốc, đổi nhẹ câu chữ tránh trùng.\n"
-            "• Tự nhập / Gửi audio: Dùng tiêu đề hoặc file thu âm của riêng bạn."
-        )
+        text = "🎯 CHỌN KIỂU LÀM VIDEO"
         keyboard = [
-            [InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Review bán hàng (Khuyên dùng)"), callback_data="vid:set_rm:ai_review")],
+            [InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Review tự động (Mặc định)"), callback_data="vid:set_rm:ai_review")],
+            [InlineKeyboardButton(_p(rm == "ai_review_sp", "📦 AI Review + Hỏi tên SP"), callback_data="vid:set_rm:ai_review_sp")],
             [
                 InlineKeyboardButton(_p(rm == "ai_rewrite", "📝 Viết lại thoại gốc"), callback_data="vid:set_rm:ai_rewrite"),
                 InlineKeyboardButton(_p(rm == "hook_auto", "⚡ Chỉ Hook 3s đầu"), callback_data="vid:set_rm:hook_auto"),
@@ -267,11 +268,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "col":
-        text = (
-            "🎨 CHỌN TÔNG MÀU LỌC VIDEO\n"
-            "• Đen mờ: Tối lì sang trọng, lách màu tốt (Khuyên dùng).\n"
-            "• Tự nhiên / Vàng ấm / Xanh mát: Tùy chỉnh theo sản phẩm."
-        )
+        text = "🎨 CHỌN TÔNG MÀU LỌC VIDEO"
         keyboard = [
             [
                 InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ (Mặc định)"), callback_data="vid:set_col:dark_matte"),
@@ -286,11 +283,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "ov":
-        text = (
-            "🖼 CHỌN KIỂU KHUNG PHỦ (OVERLAY)\n"
-            "• Thương mại (Full): Hiện thẻ suốt video — hợp video bán hàng.\n"
-            "• Tin tức (3.2s): Chỉ hiện 3.2s đầu rồi ẩn — hợp video tin tức/kể chuyện."
-        )
+        text = "🖼 CHỌN KIỂU KHUNG PHỦ"
         keyboard = [
             [
                 InlineKeyboardButton(_p(ov == "full", "Thương mại (Full)"), callback_data="vid:set_ov:full"),
@@ -302,11 +295,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "flip":
-        text = (
-            "🔄 CHỌN ĐỔI GÓC QUAY (LÁCH BẢN QUYỀN)\n"
-            "• Giữ góc: Giữ nguyên chiều gốc (chọn nếu sản phẩm có chữ).\n"
-            "• Lật ngang / Lật 4s: Đảo góc trái-phải giúp lách trùng lặp."
-        )
+        text = "🔄 CHỌN ĐỔI GÓC QUAY"
         keyboard = [
             [
                 InlineKeyboardButton(_p(flip == "off", "Giữ góc"), callback_data="vid:set_flip:off"),
@@ -318,11 +307,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "trans":
-        text = (
-            "✨ CHỌN CHUYỂN CẢNH TẠI MỐC 3.2S\n"
-            "• Zoom In: Phóng nhẹ hút mắt (Khuyên dùng).\n"
-            "• Mờ dần / Cắt thẳng: Nhẹ nhàng, tự nhiên."
-        )
+        text = "✨ CHỌN CHUYỂN CẢNH TẠI 3.2S"
         keyboard = [
             [InlineKeyboardButton(_p(trans == "zoomin", "Zoom In (Khuyên dùng)"), callback_data="vid:set_trans:zoomin")],
             [
@@ -334,11 +319,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "tpl":
-        text = (
-            "🧩 CHỌN MẪU BANNER & THẺ CHỮ\n\n"
-            f"Đang dùng: {tpl_names.get(tpl, tpl)}\n"
-            "Bấm vào mẫu bên dưới để đổi (tự động nhận mọi mẫu trong assets/templates/):"
-        )
+        text = f"🧩 CHỌN MẪU KHUNG\nĐang dùng: {tpl_names.get(tpl, tpl)}"
         keyboard = [
             [InlineKeyboardButton(_p(tpl == tid, tname), callback_data=f"vid:set_tpl:{tid}")]
             for tid, tname in tpl_items
@@ -350,26 +331,13 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     if submenu == "sp":
         if sp_info:
             preview = sp_info if len(sp_info) <= 900 else sp_info[:900] + "…"
-            text = (
-                "📦 THÔNG TIN SẢN PHẨM ĐANG LƯU\n\n"
-                f"{preview}\n\n"
-                "• Bot sẽ tự động đưa mô tả này cho AI cho mọi video/album bạn gửi tiếp theo để AI nói đúng sản phẩm, không đoán sai.\n"
-                "• Để đổi sản phẩm khác: gửi tin nhắn `sp: <mô tả mới>` hoặc `/sp <mô tả mới>`.\n"
-                "• Để tắt: bấm nút Xóa bên dưới."
-            )
+            text = f"📦 THÔNG TIN SẢN PHẨM ĐANG LƯU\n\n{preview}"
             keyboard = [
-                [InlineKeyboardButton("🗑 Xóa thông tin sản phẩm", callback_data="vid:clear_sp")],
+                [InlineKeyboardButton("🗑 Xóa thông tin SP", callback_data="vid:clear_sp")],
                 [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
             ]
         else:
-            text = (
-                "📦 CHƯA CÓ THÔNG TIN SẢN PHẨM\n\n"
-                "Bạn có thể gửi mô tả sản phẩm (copy từ Shopee / TikTok Shop đều được) để AI nói chuẩn 100%, không đoán sai theo hình:\n\n"
-                "• Cách 1: Nhắn trực tiếp `sp: <tên + mô tả sản phẩm>` (hoặc `/sp <mô tả>`)\n"
-                "• Cách 2: Gõ mô tả ngắn ngay vào phần Caption khi gửi video.\n\n"
-                "Ví dụ:\n"
-                "`sp: Đèn hoa sen LED đặt bàn thờ, dùng pin AAA gọn nhẹ, ánh sáng vàng ấm, không tỏa nhiệt, an toàn thắp cả ngày.`"
-            )
+            text = "📦 CHƯA LƯU THÔNG TIN SẢN PHẨM\nNhắn: sp: <tên + mô tả sản phẩm>"
             keyboard = [[InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")]]
         return text, InlineKeyboardMarkup(keyboard)
 
@@ -379,18 +347,20 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     sp_line = (
         f"• Thông tin SP: ✅ {sp_info[:42]}{'…' if len(sp_info) > 42 else ''}\n"
         if sp_info
-        else "• Thông tin SP: (Chưa nhập — AI tự nhìn video)\n"
+        else "• Thông tin SP: (Chưa nhập)\n"
     )
     sp_btn_label = "📦 Thông tin SP: Đang bật ✅" if sp_info else "📦 Nhập thông tin SP"
+    ask_active = _is_ask_sp_enabled(prefs)
+    ask_btn = "❓ Hỏi SP: BẬT ✅" if ask_active else "❓ Hỏi SP: Tắt"
+    ask_line = "Bật (hỏi mỗi video)" if ask_active else "Tắt (chạy thẳng)"
     text = (
         "🎛️ BẢNG ĐIỀU KHIỂN BOT EDIT VIDEO\n\n"
         f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
+        f"• Hỏi tên SP mỗi video: {ask_line}\n"
         f"• Mẫu khung: {tpl_names.get(tpl, tpl)}\n"
         f"{sp_line}"
-        f"• Khung phủ: {ov_names.get(ov, ov)}\n"
-        f"• Màu lọc: {col_names.get(col, col)}\n"
-        f"• Góc quay: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}\n\n"
-        "👉 Cách dùng: Gửi thẳng 1 video hoặc Album 2+ video vào đây, bot sẽ tự làm theo cấu hình trên!"
+        f"• Khung phủ: {ov_names.get(ov, ov)} | Màu: {col_names.get(col, col)}\n"
+        f"• Góc quay: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}"
     )
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
@@ -405,7 +375,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
             InlineKeyboardButton(f"✨ {trans_names.get(trans, trans)}", callback_data="vid:sub:trans"),
         ],
         [
-            InlineKeyboardButton("📖 Hướng dẫn nhanh", callback_data="act:help"),
+            InlineKeyboardButton(ask_btn, callback_data="vid:toggle_ask_sp"),
             InlineKeyboardButton("♻️ Mặc định", callback_data="act:reset"),
         ],
     ]
@@ -462,7 +432,6 @@ def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
         [InlineKeyboardButton(_p("color_only", "4. Chỉ đổi màu (Không phủ)"), callback_data="pre:color_only")],
         [
             InlineKeyboardButton("Tùy chỉnh chi tiết", callback_data="act:adv"),
-            InlineKeyboardButton("Hướng dẫn", callback_data="act:help"),
         ],
     ]
     return text, InlineKeyboardMarkup(keyboard)
@@ -571,24 +540,9 @@ def _parse_caption_or_hook(
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
-    await update.message.reply_text(
-        "🎬 *Hướng dẫn dùng Bot Edit Bán Content*\n\n"
-        "1️⃣ Bấm /menu để chọn sẵn cấu hình (mặc định: *AI tự động review*, màu *Tối lì*, lớp phủ *Full suốt video*, chuyển cảnh *Zoom in*).\n"
-        "2️⃣ *Gửi 1 video* hoặc *gửi Album 2+ video cùng lúc*:\n"
-        "   • Nếu gửi **1 video**: AI tự cắt đoạn thừa, chọn Hook cao trào 3.2s, lồng thoại nối liền mạch & xuất thành phẩm.\n"
-        "   • Nếu gửi **Album 2+ video**: AI xem tất cả các video, lọc những đoạn đắt giá nhất từ mỗi clip để cắt ghép thành 1 video thống nhất!\n"
-        "3️⃣ *Mẹo gửi kèm thông tin / kịch bản:*\n"
-        "   • Gửi video xong bot sẽ hỏi: *📝 Nhập thông tin sản phẩm* hoặc *⏭️ Bỏ qua* — nhắn mô tả sản phẩm để AI nói đúng, không đoán sai theo hình.\n"
-        "   • Làm nhiều video cùng 1 sản phẩm: nhắn `sp: <mô tả>` 1 lần để bot nhớ và không hỏi lại (`/sp off` để xóa).\n"
-        "   • Ghi `{từ nhấn}` để tự đặt tiêu đề thẻ (vd: `Bỏ ngay cuộn màng bọc {rối tung}`).\n"
-        "   • Ghi `10.8 | Tiêu đề {...}` để chọn giây Hook + tiêu đề.\n"
-        "   • Ghi `thoại: <nội dung>` để bot đọc **nguyên văn 100%** kịch bản của bạn.\n"
-        "   • Hoặc gửi video ở chế độ *4. Tự nhập / Giọng riêng* rồi gửi tiếp file audio/voice note.\n"
-        "4️⃣ *Đầu ra:* Tự động xuất cả video `.mp4` và file âm thanh `_audio.mp3` lên Google Drive (hoặc gửi trực tiếp qua Telegram).\n\n"
-        "Lệnh nhanh: /menu | /huongdan | /mode full | /preset dark_matte",
-        parse_mode="Markdown",
-        reply_markup=ReplyKeyboardRemove(),
-    )
+    prefs = _get_prefs(update.effective_user.id)
+    text, markup = _build_video_settings_card(prefs)
+    await update.message.reply_text(text, reply_markup=markup)
 
 
 async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -994,16 +948,27 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if data == "sp:enter":
                 pend["waiting_text"] = True
                 await query.edit_message_text(
-                    "📝 Nhắn tên + mô tả sản phẩm vào đây (chất liệu, công dụng, dùng ở đâu...).\n"
-                    "Có thể dán nguyên mô tả từ Shopee / TikTok Shop, bot tự lọc giá & từ cấm.",
+                    "📝 Nhắn tên + mô tả sản phẩm vào đây:",
                     reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton("⏭️ Thôi, bỏ qua", callback_data="sp:skip")],
+                        [
+                            InlineKeyboardButton("⏭️ Bỏ qua", callback_data="sp:skip"),
+                            InlineKeyboardButton("🔕 Bỏ hỏi từ sau", callback_data="sp:skip_off"),
+                        ],
                     ]),
                 )
                 return
             if data == "sp:skip":
                 pend = _discard_pending_sp(user.id, delete_files=False)
-                await query.edit_message_text("⏭️ Bỏ qua — AI tự xem video để viết.")
+                await query.edit_message_text("⏭️ Bỏ qua — AI tự xem video.")
+                await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
+                return
+            if data == "sp:skip_off":
+                prefs["ask_sp"] = False
+                if prefs.get("run_mode") == "ai_review_sp":
+                    prefs["run_mode"] = "ai_review"
+                _save_prefs()
+                pend = _discard_pending_sp(user.id, delete_files=False)
+                await query.edit_message_text("🔕 Đã tắt hỏi mỗi video — AI tự chạy luôn.")
                 await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
                 return
         if data.startswith("pre:"):
@@ -1070,7 +1035,18 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     await query.edit_message_text("Đã lưu cài đặt mặc định! Giờ bạn chỉ cần gửi video vào đây.")
                 return
             if action.startswith("set_rm:"):
-                prefs["run_mode"] = action.split(":", 1)[1]
+                new_rm = action.split(":", 1)[1]
+                prefs["run_mode"] = new_rm
+                prefs["ask_sp"] = (new_rm == "ai_review_sp")
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "toggle_ask_sp":
+                new_ask = not _is_ask_sp_enabled(prefs)
+                prefs["ask_sp"] = new_ask
+                if not new_ask and prefs.get("run_mode") == "ai_review_sp":
+                    prefs["run_mode"] = "ai_review"
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
@@ -1194,21 +1170,18 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             text, markup = _build_main_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "act:menu":
-            text, markup = _build_main_menu(prefs)
+            text, markup = _build_video_settings_card(prefs)
             await query.message.reply_text(text, reply_markup=markup)
         elif data == "act:help":
-            await query.message.reply_text(
-                "Hướng dẫn nhanh @Reuo1bot:\n"
-                "1) Bấm /menu chọn sẵn kiểu chạy (Hook 3s / AI Review / Viết lại thoại / Tự nhập / Chỉ đổi màu), sau đó cứ gửi video là tự chạy luôn.\n"
-                "2) Nếu muốn mỗi video chọn lại từ đầu, chọn nút `Hỏi mỗi video` trong /menu.\n"
-                "3) Gửi video kèm caption `Tiêu đề {nhấn màu}` hoặc `10.8 | Tiêu đề {nhấn màu}` để đặt tiêu đề nhanh."
-            )
+            text, markup = _build_video_settings_card(prefs)
+            await query.edit_message_text(text, reply_markup=markup)
         elif data == "act:reset":
             _clear_manual_session(user.id)
             _clear_review_session(user.id)
+            _discard_pending_sp(user.id)
             USER_PREFS.pop(user.id, None)
             _save_prefs()
-            text, markup = _build_main_menu(_get_prefs(user.id))
+            text, markup = _build_video_settings_card(_get_prefs(user.id))
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "man:cancel":
             _clear_manual_session(user.id)
@@ -1548,7 +1521,7 @@ async def _run_ai_pipeline(
     """AI review/rewrite/hook_auto pipeline for 1 video or an album: analyze -> render."""
     prefs = _get_prefs(user_id)
     run_mode = prefs.get("run_mode", "ai_review")
-    is_comm = run_mode in {"ai_review", "ai_rewrite"}
+    is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite"}
     c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if is_comm else "funny")
     prefs["commentary_mode"] = c_style if is_comm else "hook"
     if prefs["overlay_mode"] == "off":
@@ -1620,19 +1593,18 @@ async def _sp_auto_skip(user_id: int) -> None:
 async def _ask_product_info(
     msg, user_id: int, paths: list[Path], hint: str, custom_hook: str, manual_start: float | None
 ) -> None:
-    """Ask: skip (AI looks at the video) or type product info before analysis."""
+    """Ask: skip, stop asking, or type product info before analysis."""
     _discard_pending_sp(user_id)  # a newer video replaces an unanswered one
     n = len(paths)
     markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📝 Nhập thông tin sản phẩm", callback_data="sp:enter")],
-        [InlineKeyboardButton("⏭️ Bỏ qua (AI tự xem video)", callback_data="sp:skip")],
+        [InlineKeyboardButton("📝 Nhập thông tin SP", callback_data="sp:enter")],
+        [
+            InlineKeyboardButton("⏭️ Bỏ qua", callback_data="sp:skip"),
+            InlineKeyboardButton("🔕 Bỏ hỏi từ sau", callback_data="sp:skip_off"),
+        ],
     ])
     prompt_msg = await msg.reply_text(
-        f"📥 Đã nhận {'Album ' + str(n) + ' video' if n > 1 else 'video'}!\n\n"
-        "Bạn có muốn đưa thông tin sản phẩm để AI viết chuẩn hơn không?\n"
-        "• 📝 Nhập thông tin: nhắn tên + mô tả sản phẩm (copy từ Shopee / TikTok Shop cũng được).\n"
-        "• ⏭️ Bỏ qua: AI tự xem video để viết.\n\n"
-        f"(Không trả lời sau {SP_PROMPT_TIMEOUT // 60} phút bot sẽ tự Bỏ qua.)",
+        f"📥 Đã nhận {'Album ' + str(n) + ' video' if n > 1 else 'video'} — Nhập thông tin sản phẩm hay bỏ qua?",
         reply_markup=markup,
     )
     PENDING_SP[user_id] = {
@@ -1688,8 +1660,8 @@ async def _process_media_group_after_delay(group_id: str) -> None:
             )
         return
 
-    if run_mode in {"ai_review", "ai_rewrite", "hook_auto"} and not custom_hook and manual_start is None:
-        if not hint.strip():
+    if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto"} and not custom_hook and manual_start is None:
+        if _is_ask_sp_enabled(prefs) and not hint.strip():
             await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
         else:
             await _run_ai_pipeline(msg, user_id, paths, hint, custom_hook, manual_start)
@@ -1765,7 +1737,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         hint = f"{saved_sp}\n{hint}".strip() if hint else saved_sp
     run_mode = prefs.get("run_mode", "ai_review")
     print(
-        f"[VIDEO] user={user.id} mode={run_mode} ask_sp={not bool(hint.strip())} caption_len={len(msg.caption or '')}",
+        f"[VIDEO] user={user.id} mode={run_mode} ask_sp={_is_ask_sp_enabled(prefs) and not bool(hint.strip())} caption_len={len(msg.caption or '')}",
         flush=True,
     )
 
@@ -1830,7 +1802,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 reply_markup=markup,
             )
             return
-        if run_mode in {"ai_review", "ai_rewrite", "hook_auto"}:
+        if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto"}:
             dl_msg = await msg.reply_text("📥 Đang tải video...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:
@@ -1844,7 +1816,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 await dl_msg.delete()
             except Exception:
                 pass
-            if not hint.strip():
+            if _is_ask_sp_enabled(prefs) and not hint.strip():
                 await _ask_product_info(msg, user.id, [src_path], hint, "", None)
             else:
                 await _run_ai_pipeline(msg, user.id, [src_path], hint, "", None)
