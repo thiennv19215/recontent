@@ -39,10 +39,12 @@ description: >-
   - **Thẻ trắng bo góc:** Đặt tại `Y = 1204`, rộng `x = 68..1012` (`944px`, khớp `blank_card.png`), nền trắng, viền đen mảnh `4px`, bóng đổ 3D lệch góc dưới phải màu xanh ngọc `#0CA866`, thanh nhấn nhỏ góc trên phải. Đáy thẻ + bóng 3D không vượt quá `Y = 1680` (tự đẩy nhẹ lên nếu chữ dài) để không đè caption TikTok.
   - **Dịch khung hình:** Dịch video gốc lên `160px` (`crop=1080:1500:0:160,pad=1080:1920:0:0`) để sản phẩm nằm trọn phía trên thẻ — mặc định dịch suốt video khi dùng overlay full.
   - **Chữ trên thẻ — 2 tầng căn giữa kiểu Bim Beauty (ngăn bằng `||`):**
-    - **Tầng 1:** Tiêu đề IN HOA 5–8 từ (`50px`, 1–2 dòng, màu xanh nhấn `#06804C`, hoặc chỉ tô xanh cụm trong `{...}`).
-    - **Tầng 2:** Mô tả ngắn 14–22 từ (`34px`, 2–3 dòng, chữ đen `#111111`), cách tầng 1 `22px`, viết văn nói đời thường, cùng chủ đề và không gian với tầng 1.
-    - **Bắt buộc chia dòng cân bằng độ rộng** cho cả 2 tầng, không để rớt 1–2 từ cụt xuống dòng cuối. Không ghi giá tiền, không dùng từ cấm.
-    - Ví dụ: `NỒI NIÊU SÁNG BÓNG NHỜ CHAI XỊT NÀY || Vết bẩn cứng đầu trên bếp ga hay mặt bếp xịt một lượt là sạch bong, nhìn đã mắt thật sự`
+    - **Tầng 1:** Tiêu đề IN HOA 4–8 từ (`50px`, 1–2 dòng), ưu tiên đặt `{...}` quanh 2–4 từ đinh để tô xanh `#06804C` trên chữ đen tạo tương phản (khơi tò mò hoặc nêu tình huống mạnh, không spoil hết).
+    - **Tầng 2:** Văn nói ngắn 10–18 từ (`34px`, 2–3 dòng, chữ đen `#111111`), cách tầng 1 `22px`, **lật góc / nêu bối cảnh / cảm xúc thật** chứ không lặp lại ý Tầng 1 như tờ rơi thông số.
+    - **Luân phiên 4 kiểu thẻ** (tò mò lật góc, đánh nỗi đau, soi chi tiết đinh, nhận xét kèm lưu ý), **bắt buộc chia dòng cân bằng độ rộng** cho cả 2 tầng không để rớt 1–2 từ cụt xuống dòng cuối. Không ghi giá, không từ cấm.
+    - Ví dụ đa dạng:
+      - `NHÌN MỎNG MÀ {CHỊU LỰC KHỎE GHÊ} || Tưởng kéo nhẹ là rách ai dè chụp vừa cả tô lớn lẫn đĩa sành`
+      - `ĂN NHAU Ở {PHẦN CHÂN ĐẾ NÀY} || Đặt bàn thờ hay góc phòng gọn gàng ấm cúng, dùng pin chẳng vướng dây điện`
   - **Thời lượng hiển thị:** Mặc định **Full suốt video**, không fade out. Chỉ khi người dùng yêu cầu kiểu tin tức mới hiện **3.2s đầu** (fade out 0.5s từ mốc 2.7s – 3.2s).
 - **Giọng đọc ngọc huyền v1 (mặc định, KHÔNG bắt buộc CapCut):**
   - Agent dùng giọng **ngọc huyền v1** cho mọi video (VieNeu-TTS v3 Turbo, ref `~/workspace/vieneu-tts/cloned-voices/voicenote-20261203/ref-b.wav` 4,78s, 48kHz; ở v3 Turbo `infer()` không dùng `ref_text`, chỉ `ref_audio` quyết định giọng; chạy với `HF_HUB_DISABLE_XET=1`). Đây KHÔNG phải preset Ngọc Huyền OmniVoice cũ (đã xóa cùng VoiceStudio).
@@ -62,9 +64,9 @@ description: >-
 - **Đồng bộ tốc độ:** Video bán hàng / có thoại chạy **1.3x** và giọng cũng **1.3x** (`atempo=1.3`) để lời bình khớp cảnh. Video thường không thoại dùng **1.2x**.
 - **Lật góc (`--flip-mode`):** `off` (giữ nguyên), `hflip` (lật ngang toàn bộ), hoặc `split_flip` (lật trái ↔ phải luân phiên mỗi 4s).
 - **Khung hình chuẩn:** Giữ góc nhìn rộng tự nhiên, **KHÔNG zoom cận mặt** quá đà.
-- **Thoại Bình Luận Xuyên Suốt:** Agent xem kỹ từng cảnh trên contact sheet, viết lời bình **văn nói đời thường** bám đúng hình ảnh đang chiếu (hoặc **Viết Lại Nhẹ Theo Thoại Gốc**: paraphrase ~20–30% nhưng giữ cấu trúc & thứ tự ý). Lời bình **nối liền** câu hook (nghỉ ~0.15–0.25s, không lặp lại câu hook), đọc kín hết clip (`~3.9–4.6 từ/giây` ở `1.30x`), **kết bằng CTA** về giỏ hàng góc trái. Cấm văn mẫu AI (*"siêu phẩm", "chân ái", "không thể thiếu", "tính ứng dụng", "hạn chế tình trạng", "nâng tầm", "giải pháp"*).
-- **Ưu tiên thông tin sản phẩm người dùng đưa:** Nếu người dùng cung cấp tên / mô tả sản phẩm thì dùng đúng thông tin đó (tên, chất liệu, công dụng, nơi sử dụng), không đoán theo hình. Mô tả copy từ sàn có giá, khuyến mãi, link, số điện thoại thì tự bỏ đi.
-- **Học kịch bản Beaubybim (@beaubybim, Bim Beauty):** Luân phiên 7 góc mở đầu tự nhiên (kể tình huống đời thường, nói ngược hài hước, giải đáp nghi ngờ của khách, so sánh trước–sau, soi chi tiết nhỏ, gọi đúng tệp người dùng, chia sẻ thật sau khi dùng), không lặp mãi một kiểu mở đầu, không chào hỏi sáo rỗng. Sau hook là demo ngay, kết chốt nhẹ, **không đưa giá**. Nếu người dùng tự đưa kịch bản thì làm đúng kịch bản đó.
+- **Thoại Bình Luận Xuyên Suốt:** Agent xem kỹ từng cảnh trên contact sheet, kiểm tra các video vừa làm trong `output_videos/<YYYY-MM-DD>/` để **không lặp góc/vai/CTA** với video trước. Viết một hơi nối tiếp NGAY SAU câu hook (nghỉ `~0.15–0.25s`, không lặp lại hook, chọn đúng **1 trọng tâm đắt giá** có thật trên hình thay vì ép 5 bước cứng nhắc hoặc bịa hiểu nhầm/mẹo bảo quản). Nhịp câu co giãn tự nhiên (`~3.8–4.3 từ/giây` ở `1.30x`, câu ngắn `3–6 từ` xen câu `10–16 từ`, chừa nhịp thở `0.2–0.4s` ở cảnh đẹp), luân phiên 5 kiểu chốt tự nhiên. Cấm văn mẫu AI (*"siêu phẩm", "chân ái", "không thể thiếu", "tính ứng dụng", "hạn chế tình trạng", "nâng tầm", "giải pháp", "cá nhân mình thấy", "dùng khá tiện", "hỗ trợ..."*) — thay bằng miêu tả hành động/cảm giác thật thấy trên hình.
+- **Ưu tiên thông tin sản phẩm người dùng đưa:** Mặc định Agent tự xem video và làm thẳng không cần hỏi thêm (chỉ hỏi ngắn **Nhập thông tin sản phẩm** hay **Bỏ qua** khi người dùng bật chế độ hỏi). Nếu người dùng cung cấp tên / mô tả sản phẩm thì bắt buộc dùng đúng thông tin đó làm nguồn chuẩn, gọi tên tự nhiên trong câu chuyện (không đọc nguyên tên danh mục TMĐT), và tự lọc giá/từ cấm nếu dán từ sàn.
+- **Đổi vai & Góc kể kiểu Beaubybim (@beaubybim, Bim Beauty):** Xoay vòng **8 góc kể** + **5 vai người nói** (bạn thân buôn chuyện, người khó tính hay soi, dân bận rộn nói gọn, bình luận dí dỏm, chia sẻ nhẹ nhàng), không khóa cứng xưng *mình – mọi người*, không lặp mãi một kiểu mở đầu, không chào hỏi sáo rỗng, **không đưa giá**. Nếu người dùng tự đưa kịch bản thì làm đúng kịch bản đó.
 
 ---
 

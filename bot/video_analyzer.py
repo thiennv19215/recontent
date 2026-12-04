@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import base64
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None  # Windows dev testing
 import json
 import math
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -32,7 +36,7 @@ def load_dotenv(env_path: Path) -> None:
 
 def _wait_rate_limit(min_interval: float) -> None:
     """Enforce minimum spacing between Vision API calls across processes."""
-    if min_interval <= 0:
+    if min_interval <= 0 or fcntl is None:
         return
     LAST_CALL_FILE.parent.mkdir(parents=True, exist_ok=True)
     with LAST_CALL_FILE.open("a+", encoding="utf-8") as lock_f:
@@ -151,14 +155,177 @@ def _upload_video_gemini(video_path: Path, api_key: str) -> str:
     raise TimeoutError("Gemini video file processing timeout")
 
 
-TTS_WORDS_PER_SEC = 3.9  # CapCut voice at rate 1.30 measured ~3.8-4.2 Vietnamese words/sec
+TTS_WORDS_PER_SEC = 4.1  # CapCut voice at rate 1.30 measured ~3.8-4.3 Vietnamese words/sec
+_HISTORY_FILE = Path(tempfile.gettempdir()) / "editbancontent_recent_scripts.json"
+_HISTORY_MAX_ITEMS = 12
 
-# Price / promo talk that TikTok Shop may flag (comparisons, "cheap", promos)
+# Price / promo talk that TikTok Shop flags (do NOT match non-money phrases like "tiết kiệm diện tích" or "đỡ tốn công")
 _PRICE_RE = re.compile(
-    r"\b(rẻ|đắt|hời|ưu đãi|giảm giá|khuyến mãi|tiết kiệm|trợ giá|săn sale|giá tốt|giá hời|"
-    r"tốn kém|khá tốn|đỡ tốn|tốn tiền)\b",
+    r"\b(rẻ|đắt|hời|ưu đãi|giảm giá|khuyến mãi|trợ giá|săn sale|giá tốt|giá hời|"
+    r"giá rẻ|siêu rẻ|tiết kiệm tiền|tiết kiệm chi phí|tiết kiệm được khối tiền|"
+    r"đỡ tốn tiền|tốn tiền|tốn kém tiền|miễn phí vận chuyển|miễn ship|freeship|xả lỗ|thanh lý)\b"
+    r"|\b\d+(?:[.,]\d+)?\s*(?:k|nghìn|ngàn|đồng|vnđ|vnd)\b",
     re.IGNORECASE,
 )
+
+# Matrix for controlled anti-repeat variation across consecutive videos
+_STORY_ANGLES: list[tuple[str, str, str]] = [
+    (
+        "banter_situation",
+        "Kể tình huống bực mình/lỉnh kỉnh có thật rồi bật sang cảnh trên hình",
+        "Ví dụ giọng mở đầu: 'Khổ nhất là lúc vừa nấu xong lại đi tìm màng bọc...', không dùng mẫu 'Sợ...' hay 'Ai hay...'.",
+    ),
+    (
+        "reverse_twist",
+        "Nói ngược / tự thú ban đầu tưởng dở hoặc không thèm dùng, sau quay xe vì cảnh thật trên hình",
+        "Ví dụ giọng mở đầu: 'Ban đầu nhìn tưởng món đồ chơi linh tinh thôi, tới lúc bật thử mới thấy khác hẳn.'",
+    ),
+    (
+        "myth_bust",
+        "Bắt thẳng 1 nghi ngờ cụ thể mà người mua hay ngại nhìn từ hình (vd sợ lỏng, sợ vướng, sợ nhanh rách) rồi kiểm chứng ngay bằng thao tác",
+        "Ví dụ giọng mở đầu: 'Nhìn mép mỏng thế kia cứ lo kéo mạnh là bục, mà test thật mới bất ngờ.'",
+    ),
+    (
+        "before_after",
+        "So sánh cách làm cũ rườm rà với đúng thao tác gọn lẹ đang diễn ra trên video",
+        "Chỉ so khi nhìn rõ lợi ích thao tác; đi thẳng vào hành động, không kể lể dài dòng.",
+    ),
+    (
+        "micro_detail",
+        "Soi thẳng vào 1 chi tiết nhỏ ít ai để ý trên sản phẩm (mép bo, độ bám, tiếng lách cách, chân đế, ánh sáng) rồi kéo ra cảm giác dùng thật",
+        "Ví dụ giọng mở đầu: 'Khoan, để ý kỹ phần viền của cái này mới thấy vì sao nó giữ chắc.'",
+    ),
+    (
+        "callout_niche",
+        "Gọi đúng nhóm người dùng theo tình huống thật đang hiện (tránh tuyệt đối câu mở 'Ai hay...' / 'Bạn nào hay...')",
+        "Ví dụ giọng mở đầu: 'Mấy bà hay trữ đồ tủ lạnh nhìn cảnh chụp phát ăn ngay này mê liền.'",
+    ),
+    (
+        "honest_verdict",
+        "Nhận xét thật sau khi cầm/dùng: khen đúng 1 chỗ đáng tiền và nhắc khéo 1 lưu ý nhỏ cho người mua biết trước",
+        "Lưu ý nhỏ giúp video nghe cực kỳ người thật; tránh khen 100% kiểu quảng cáo.",
+    ),
+    (
+        "straight_demo",
+        "Vào thẳng hành động đang diễn ra ở giây hook như đang ngồi cạnh bình luận trực tiếp màn hình",
+        "Ví dụ giọng mở đầu: 'Nhìn tay người ta gạt nhẹ dưới đáy là cả bông hoa bừng sáng luôn nè.'",
+    ),
+]
+
+_PERSONAS: list[tuple[str, str]] = [
+    ("bestie_chat", "Cô bạn thân đang buôn chuyện thật tay — tự nhiên, có cảm thán ngắn ('thiệt luôn', 'mê ghê', 'hết ý'), linh hoạt 'mình / mấy bà / mọi người'."),
+    ("picky_tester", "Người kỹ tính hay soi lỗi trước khi khen — xưng 'tôi / các bác' hoặc 'mình / các bác', nói thẳng thắn, câu gãy gọn, chỉ khen đúng chi tiết đã mắt."),
+    ("busy_pragmatic", "Dân bận rộn ưa gọn nhanh — bỏ qua mọi câu rào đón, nói thẳng vào thao tác nhanh gọn ở từng cảnh."),
+    ("witty_commentator", "Giọng kể hóm hỉnh, hơi trêu nhẹ tình huống — thỉnh thoảng tự hỏi tự đáp 1 câu ngắn 3-5 từ để giữ nhịp mắt."),
+    ("calm_sharer", "Giọng chia sẻ ấm áp, điềm tĩnh — kể chậm rãi vừa phải, ưu tiên cảm giác thật khi cầm/đặt đồ vật trong không gian."),
+]
+
+_CARD_PATTERNS: list[tuple[str, str]] = [
+    (
+        "curiosity_contrast",
+        "Tầng 1 gợi tò mò + nhấn xanh {...} ở 2-4 từ đinh || Tầng 2 kể sự thật/lật kèo ngắn (10-18 từ). VD: 'NHÌN MỎNG MÀ {CHỊU LỰC KHỎE GHÊ} || Tưởng kéo nhẹ là rách ai dè chụp vừa cả tô lớn lẫn đĩa sành'",
+    ),
+    (
+        "pain_relief",
+        "Tầng 1 đánh đúng nỗi khó chịu + nhấn xanh {...} || Tầng 2 mô tả cảm giác nhẹ việc (10-18 từ). VD: 'KHỎI CẢNH {CẮT MÀNG BỌC RỐI TUNG} || Chụp phát ăn ngay trong vài giây, cất tủ lạnh không lo ám mùi đồ ăn'",
+    ),
+    (
+        "detail_spotlight",
+        "Tầng 1 soi thẳng chi tiết ăn tiền + nhấn xanh {...} || Tầng 2 giải thích tác dụng thật (10-18 từ). VD: 'ĂN NHAU Ở {PHẦN CHÂN ĐẾ NÀY} || Đặt bàn thờ hay góc phòng gọn gàng ấm cúng, dùng pin chẳng vướng dây điện'",
+    ),
+    (
+        "verdict_note",
+        "Tầng 1 chốt nhận xét sắc + nhấn xanh {...} || Tầng 2 kèm bối cảnh dùng hợp nhất (10-18 từ). VD: '{CHẠY PIN GỌN NHẸ} MÀ SÁNG ĐỀU || Tắt điện phòng là cả góc thờ lên ánh vàng dịu mắt không lo khói lửa'",
+    ),
+]
+
+_CTA_PATTERNS: list[tuple[str, str]] = [
+    ("variant_pick", "Gợi ý chọn phân loại/màu/cỡ hợp nhu cầu + chỉ nhẹ góc trái (vd 'Có mấy cỡ lận, mọi người bấm thử góc trái lựa đúng loại nhà mình nhé')."),
+    ("situational_nudge", "Gắn CTA vào đúng tình huống vừa nói ở thân, KHÔNG copy nguyên văn 'bấm giỏ hàng góc trái xem chi tiết nhé' (vd 'Nhà nào hay trữ đồ lạnh cứ ghé góc trái ngó thử một bịch xem sao')."),
+    ("casual_drop", "Chốt tự nhiên kiểu buông nhẹ cuối câu chuyện (vd 'Dùng quen rồi lười quay lại kiểu cũ luôn, chỗ đặt mình để ngay bên dưới nha')."),
+    ("question_hook", "Hỏi gợi bình luận ngắn + hất nhẹ chỗ xem đồ (vd 'Có bác nào dùng kiểu này rồi thấy ổn không, ai chưa thử liếc góc trái coi nha')."),
+    ("subtle_end", "Khép lại bằng trải nghiệm còn đọng lại rồi nhắc khéo 1 câu cực ngắn (vd 'Gọn vậy là đủ xài cả mấy tháng, mình gắn sẵn bên góc trái rồi đó')."),
+]
+
+_AI_CLICHE_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
+    (re.compile(r"\bcá nhân mình thấy\s*,?\s*", re.IGNORECASE), "", "cá nhân mình thấy"),
+    (re.compile(r"\bhạn chế tình trạng\b", re.IGNORECASE), "giảm hẳn cảnh", "hạn chế tình trạng"),
+    (re.compile(r"\btính ứng dụng(?:\s+cao)?\b", re.IGNORECASE), "dùng được nhiều việc", "tính ứng dụng"),
+    (re.compile(r"\bsiêu phẩm\b", re.IGNORECASE), "món này", "siêu phẩm"),
+    (re.compile(r"\bchân ái\b", re.IGNORECASE), "hợp ý ghê", "chân ái"),
+    (re.compile(r"\bkhông thể thiếu\b", re.IGNORECASE), "rất đáng có", "không thể thiếu"),
+    (re.compile(r"\bnâng tầm(?:\s+không gian)?\b", re.IGNORECASE), "làm gọn đẹp hẳn", "nâng tầm"),
+    (re.compile(r"\bgiải pháp(?:\s+hoàn hảo|\s+tối ưu)?\b", re.IGNORECASE), "cách này", "giải pháp"),
+    (re.compile(r"\bmột cách dễ dàng\b", re.IGNORECASE), "nhanh gọn", "một cách dễ dàng"),
+    (re.compile(r"\bdùng khá tiện\b", re.IGNORECASE), "cầm lên thao tác gọn lẹ", "dùng khá tiện"),
+    (re.compile(r"\bđáng đồng tiền(?:\s+bát gạo)?\b", re.IGNORECASE), "xài ổn áp thật sự", "đáng đồng tiền"),
+]
+
+
+def _load_script_history() -> list[dict]:
+    if not _HISTORY_FILE.exists():
+        return []
+    try:
+        data = json.loads(_HISTORY_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_script_history(items: list[dict]) -> None:
+    try:
+        _HISTORY_FILE.write_text(
+            json.dumps(items[-_HISTORY_MAX_ITEMS:], ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
+def _pick_creative_brief(history: list[dict]) -> dict:
+    """Pick angle/persona/card/cta excluding recently used options so consecutive scripts stay fresh."""
+    def _pick_non_recent(pool: list[tuple], key: str, exclude_n: int):
+        recent = [h.get(key) for h in history[-exclude_n:] if h.get(key)]
+        candidates = [item for item in pool if item[0] not in recent]
+        if not candidates:
+            # Drop only the single most-recent if pool is smaller than exclude_n
+            last_one = history[-1].get(key) if history else None
+            candidates = [item for item in pool if item[0] != last_one] or pool
+        return random.choice(candidates)
+
+    angle = _pick_non_recent(_STORY_ANGLES, "angle_id", 4)
+    persona = _pick_non_recent(_PERSONAS, "persona_id", 3)
+    card_pat = _pick_non_recent(_CARD_PATTERNS, "card_pattern_id", 2)
+    cta_pat = _pick_non_recent(_CTA_PATTERNS, "cta_pattern_id", 3)
+
+    recent_voices = [str(h.get("voice_text", "")).strip() for h in history[-5:] if h.get("voice_text")]
+    recent_ctas = [str(h.get("cta_tail", "")).strip() for h in history[-5:] if h.get("cta_tail")]
+    return {
+        "angle_id": angle[0],
+        "angle_desc": angle[1],
+        "angle_example": angle[2],
+        "persona_id": persona[0],
+        "persona_desc": persona[1],
+        "card_pattern_id": card_pat[0],
+        "card_pattern_desc": card_pat[1],
+        "cta_pattern_id": cta_pat[0],
+        "cta_pattern_desc": cta_pat[1],
+        "recent_voices": recent_voices,
+        "recent_ctas": recent_ctas,
+    }
+
+
+def _clean_ai_cliches(text: str) -> tuple[str, list[str]]:
+    hits: list[str] = []
+    out = text
+    for pat, repl, label in _AI_CLICHE_PATTERNS:
+        if pat.search(out):
+            hits.append(label)
+            out = pat.sub(repl, out)
+    out = re.sub(r"\s{2,}", " ", out).strip()
+    if out and out[0].islower():
+        out = out[0].upper() + out[1:]
+    return out, hits
 
 
 def _plan_durations(durations: list[float]) -> dict:
@@ -222,25 +389,26 @@ def _trim_words(text: str, limit: int) -> str:
 
 
 def _fit_commentary(text: str, max_words: int) -> str:
-    """Drop middle sentences (keep the opening and the closing CTA) until the body fits the word budget."""
+    """Only trim genuinely overlong commentary cleanly without jumping from sentence 1 straight to CTA."""
     if len(text.split()) <= max_words:
         return text
     sentences = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", text.strip()) if s.strip()]
     if len(sentences) <= 1:
         return _trim_words(text, max_words)
+    # Keep first sentence + closing CTA; drop trailing excess middle sentences first while keeping flow intact
     last = sentences[-1]
-    kept: list[str] = []
-    used = len(last.split())
-    for s in sentences[:-1]:
+    middle = sentences[1:-1]
+    head = sentences[0]
+    used = len(head.split()) + len(last.split())
+    kept_mid: list[str] = []
+    for s in middle:
         n = len(s.split())
         if used + n <= max_words:
-            kept.append(s)
+            kept_mid.append(s)
             used += n
-        else:
-            break
-    if not kept and len(last.split()) > max_words:
-        return _trim_words(last, max_words)
-    return " ".join(kept + [last])
+    if not kept_mid and used > max_words and len(head.split()) + len(last.split()) > max_words:
+        return _trim_words(f"{head} {last}", max_words)
+    return " ".join([head] + kept_mid + [last])
 
 
 def _build_prompt(
@@ -253,6 +421,7 @@ def _build_prompt(
     step: float = 1.0,
     tiles: int = 1,
     durations: list[float] | None = None,
+    brief: dict | None = None,
 ) -> str:
     dur_list = durations or [duration]
     multi_video = len(dur_list) > 1
@@ -260,13 +429,16 @@ def _build_prompt(
     first_dur = dur_list[0]
     min_start = round(min(3.5, max(1.0, first_dur * 0.25)), 1)
     max_start = round(max(min_start + 0.5, first_dur - 3.2), 1)
+    if brief is None:
+        brief = _pick_creative_brief(_load_script_history())
+
     hint_line = (
         "=== THÔNG TIN SẢN PHẨM CHÍNH THỨC DO NGƯỜI DÙNG CUNG CẤP (NGUỒN CHUẨN BẮT BUỘC) ===\n"
         f"{hint}\n"
         "QUY TẮC BẮT BUỘC KHI CÓ THÔNG TIN SẢN PHẨM TRÊN:\n"
         "- BẮT BUỘC dùng đúng tên sản phẩm, chất liệu, công dụng, cách dùng và không gian sử dụng theo đúng mô tả người dùng cung cấp (nếu hình ảnh dễ nhìn nhầm thì ƯU TIÊN TUYỆT ĐỐI thông tin người dùng, KHÔNG tự đoán sai hoặc bịa thêm công dụng lệch mô tả).\n"
-        "- Dùng hình ảnh video để mô tả thao tác tay, cảnh cận và đồng bộ nhịp chuyển cảnh cho khớp với thông tin sản phẩm trên.\n"
-        "- Nếu đoạn mô tả người dùng dán từ sàn TMĐT có dính giá tiền, khuyến mãi, link, số điện thoại hay từ cấm TikTok Shop thì TỰ ĐỘNG LỌC BỎ, chỉ giữ thông tin sản phẩm và trải nghiệm an toàn.\n"
+        "- Gọi sản phẩm bằng ngôn ngữ tự nhiên đúng ngữ cảnh nói chuyện, KHÔNG đọc máy móc nguyên tiêu đề danh mục TMĐT.\n"
+        "- Nếu đoạn mô tả người dùng dán từ sàn TMĐT có dính giá tiền, khuyến mãi, link, số điện thoại hay từ cấm TikTok Shop thì TỰ ĐỘNG LỌC BỎ.\n"
         "=========================================================================\n"
         if hint
         else ""
@@ -284,60 +456,76 @@ def _build_prompt(
             else f"Hãy xem kỹ cả hình ảnh lẫn âm thanh trong video dài {duration:.1f} giây này."
         )
 
+    anti_repeat_block = ""
+    if brief.get("recent_voices") or brief.get("recent_ctas"):
+        lines_ar = ["CHỐNG LẶP KỊCH BẢN (ĐÃ DÙNG Ở CÁC VIDEO TRƯỚC — TUYỆT ĐỐI KHÔNG VIẾT NA NÁ):"]
+        if brief.get("recent_voices"):
+            lines_ar.append("- Câu mở hook vừa dùng gần đây (phải đổi hẳn cấu trúc & cách vào): " + " | ".join(f'"{v}"' for v in brief["recent_voices"]))
+        if brief.get("recent_ctas"):
+            lines_ar.append("- Câu kết/CTA vừa dùng gần đây (phải đổi hẳn cách chốt): " + " | ".join(f'"{c}"' for c in brief["recent_ctas"]))
+        anti_repeat_block = "\n".join(lines_ar) + "\n"
+
+    creative_block = (
+        f"=== ĐỊNH HƯỚNG SÁNG TẠO RIÊNG CHO VIDEO NÀY (BẮT BUỘC THEO ĐÚNG SẮC THÁI) ===\n"
+        f"- Góc kể chuyện [{brief['angle_id']}]: {brief['angle_desc']}. ({brief['angle_example']})\n"
+        f"- Vai người nói / Persona [{brief['persona_id']}]: {brief['persona_desc']}\n"
+        f"- Kiểu thẻ 2 tầng [{brief['card_pattern_id']}]: {brief['card_pattern_desc']}\n"
+        f"- Kiểu kết/CTA [{brief['cta_pattern_id']}]: {brief['cta_pattern_desc']}\n"
+        f"{anti_repeat_block}"
+        "==============================================================================\n"
+    )
+
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
         if custom_hook
-        else '  "hook_text": "<ĐỊNH DẠNG 2 TẦNG ngăn bằng dấu || kiểu Bim Beauty: Tầng 1 là TIÊU ĐỀ NGẮN 5-8 TỪ (1-2 dòng, nổi bật điểm đắt giá sản phẩm) || Tầng 2 là mô tả ngắn 14-22 từ (2-3 dòng viết bằng văn nói tiếng Việt đời thường, tự nhiên như người dùng thật chia sẻ, ĐỒNG NHẤT chủ đề và không gian với Tầng 1, KHÔNG dịch máy lủng củng, KHÔNG ghi giá tiền, KHÔNG dùng từ cấm). Ví dụ: NỒI NIÊU SÁNG BÓNG NHỜ CHAI XỊT NÀY || Vết bẩn cứng đầu trên bếp ga hay mặt bếp xịt một lượt là sạch bong, nhìn đã mắt thật sự>",\n'
+        else (
+            '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
+            'Tầng 1: 4-8 từ IN HOA khơi tò mò hoặc nêu tình huống đinh, đặt {...} quanh 2-4 từ đắt giá để tô xanh (không spoil hết tên/công dụng nếu chưa cần) || '
+            'Tầng 2: 10-18 từ văn nói tự nhiên lật góc, bổ sung bối cảnh hoặc cảm xúc thật (TUYỆT ĐỐI không lặp lại ý Tầng 1 kiểu tờ rơi thông số, không giá, không từ cấm). '
+            f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
+        )
     )
 
-    # Pre-calculate the expected output length before writing the script (mirrors auto_hook_editor.py):
-    # - Multi-video: ideal 25-42s of interleaved highlights (trim down if the sources are long)
-    # - Single video: natural length; the hook range is dropped from the body when >= 9s of other footage remains
     plan_d = _plan_durations(dur_list)
-    ref_dur = total_dur if multi_video else duration
     target_total = plan_d["target_total"]
     body_sec = plan_d["body_sec"]
     min_words = plan_d["min_words"]
     max_words = plan_d["max_words"]
     n_segs_min, n_segs_max = plan_d["n_segs_min"], plan_d["n_segs_max"]
+
+    voice_rule = (
+        '  "voice_text": "<Câu Hook mở đầu 8-13 từ (TỐI ĐA 13 từ), đọc trọn 2.4-3.0s ở đoạn hook. '
+        f'Viết đúng theo Góc [{brief["angle_id"]}] và Vai [{brief["persona_id"]}]. '
+        'Đời thường như đang buôn chuyện với người xem, KHÔNG dấu {}, KHÔNG dùng các mẫu sáo như Sợ... thì né..., Ai hay..., Nếu bạn đang...>",\n'
+    )
+
     if commentary_mode and commentary_style == "rewrite":
-        comm_rule = (
-            f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '
-            f'BẮT BUỘC giữ nguyên cấu trúc, thứ tự từng ý, tông giọng và viết ĐỦ DÀI ({min_words} đến {max_words} từ) để đọc kín tới hết clip (không để hụt trống cuối video). '
-            'Nếu cuối clip còn thiếu lời hoặc chưa có kêu gọi, kết thúc bằng 1 câu CTA tự nhiên hướng dẫn bấm giỏ hàng góc trái. KHÔNG ghi giá tiền cụ thể>",\n'
-        )
+        if is_contact_sheet:
+            comm_rule = (
+                f'  "commentary": "<Chỉ có hình ảnh từng mốc giây, nối tiếp NGAY SAU câu voice_text vừa viết ở trên (khoảng {body_sec:.1f}s, tối đa {max_words} từ). '
+                'Kể tự nhiên diễn biến từng cảnh theo đúng Vai người nói đã chọn, câu dài ngắn xen kẽ có nhịp thở, không bịa lời không có trên hình, không giá tiền>",\n'
+            )
+        else:
+            comm_rule = (
+                f'  "commentary": "<Nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (đổi khoảng 20-30% từ ngữ/cách diễn đạt để tránh trùng), '
+                f'nối tiếp NGAY SAU câu voice_text vừa viết ở trên, giữ đúng mạch ý và tông giọng của bản gốc (tối đa {max_words} từ, '
+                f'độ dài vừa vặn {min_words}-{max_words} từ). Nếu cuối clip chưa có lời kết, khép theo kiểu [{brief["cta_pattern_id"]}]. KHÔNG ghi giá tiền>",\n'
+            )
     elif commentary_mode and commentary_style == "review5":
-        story_angles = [
-            "GÓC KỂ CHUYỆN ĐỜI THƯỜNG: Mở đầu bằng một tình huống bực mình/bất tiện có thật trong sinh hoạt hằng ngày, rồi kể tự nhiên như đang buôn chuyện với bạn thân khi chuyển sang dùng món đồ trên hình.",
-            "GÓC NÓI NGƯỢC / TRÊU NHẸ GÂY TÒ MÒ: Mở đầu bằng một câu nói ngược hoặc tự trêu hài hước liên quan trực tiếp tới cảnh đang chiếu, rồi lật ý ngay ở câu thứ 2.",
-            "GÓC BẮT BỆNH / GIẢI NGHI NGỜ CỦA KHÁCH: Mở đầu bằng một băn khoăn thật mà người mua hay ngại (vd nhìn tưởng mỏng, tưởng khó dùng, sợ nhanh hỏng...) rồi chứng minh bằng đúng cảnh trên hình.",
-            "GÓC SO SÁNH TRƯỚC & SAU: Nhắc ngắn gọn cách cũ lỉnh kỉnh/mất thời gian trước đây, đối chiếu ngay với thao tác gọn lẹ đang diễn ra trên video.",
-            "GÓC SOI CHI TIẾT NHỎ BẤT NGỜ: Bắt ngay vào một chi tiết nhỏ ít ai để ý trên sản phẩm (viền, chất liệu, độ đàn hồi, cách đóng gói, thao tác một tay) rồi dẫn sang trải nghiệm thật.",
-            "GÓC GỌI ĐÚNG TỆP NGƯỜI DÙNG: Gọi thẳng nhóm người dùng cụ thể đang hiện tình huống trên hình (vd người hay nấu ăn, mẹ bỉm, dân văn phòng, hay đi mưa...) bằng giọng gần gũi, không sáo rỗng.",
-            "GÓC CHIA SẺ THẬT SAU KHI DÙNG: Vào thẳng cảm nhận thật tay/thật mắt khi cầm món đồ trên hình, khen đúng chỗ đáng khen và nhắc khéo 1 lưu ý nhỏ cho khách biết trước.",
-        ]
-        hint_line += (
-            "Sau khi quan sát cảnh, chọn góc kể phù hợp nhất cho voice_text và triển khai tiếp trong commentary. "
-            "Ưu tiên chi tiết hoặc thao tác nhìn rõ ở đoạn hook. Chỉ so sánh trước và sau khi có hình minh họa cả hai. "
-            "Các góc dưới đây là gợi ý, có thể mở thẳng vào chi tiết nếu không góc nào hợp:\n- "
-            + "\n- ".join(story_angles) + "\n"
-        )
         comm_rule = (
-            f'  "commentary": "<Phần thân sau lời hook, dự kiến có khoảng {body_sec:.1f} giây. '
-            'Canh lời theo thời lượng các đoạn thực sự giữ lại sau cắt và tăng tốc. '
-            f'TỐI ĐA {max_words} từ (đếm kỹ, viết dài hơn sẽ bị cắt bớt câu), không có số từ tối thiểu. '
-            'Clip ít chi tiết chỉ cần một ý hữu ích và một câu chốt. Chừa nhịp thở ngắn, không thêm câu đệm cho đủ chữ. '
-            'Mở đầu nối liền mạch tiếp ý từ câu voice_text (TUYỆT ĐỐI KHÔNG lặp lại câu voice_text hay tiêu đề hook_text ở đầu commentary, KHÔNG chào hỏi xin chào, nhắc tên sản phẩm tự nhiên trong câu thay vì đọc như bảng thông số). '
-            'MẮT THẤY GÌ MIỆNG NÓI NẤY: chỉ mô tả đúng cảnh/thao tác thật có trong scenes (không bịa cảnh không có trên hình). '
-            'Dùng văn nói đời thường, thay đổi độ dài câu theo ý và ngắt nhịp tự nhiên. '
-            'TUYỆT ĐỐI CẤM văn mẫu AI & cụm từ sáo rỗng lặp đi lặp lại: không dùng siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, Mình biết lý do tại sao, không ghi giá tiền. '
-            'Chốt nhẹ một câu về giỏ hàng góc trái, ưu tiên gắn với chi tiết hoặc nhu cầu vừa nhắc và không bịa thông tin sản phẩm>",\n'
+            f'  "commentary": "<Phần thoại nối tiếp NGAY SAU dấu ngắt của voice_text vừa viết ở trên — đọc liền thành một hơi kể chuyện thống nhất (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ, không cần ép nhồi chữ nếu clip ngắn ít cảnh). '
+            'TUYỆT ĐỐI KHÔNG lặp lại ý hay cụm từ của voice_text/hook_text, KHÔNG chào hỏi sáo rỗng, KHÔNG kể theo kiểu báo cáo 5 gạch đầu dòng cứng nhắc hay bịa ra hiểu nhầm/mẹo bảo quản nếu hình không có. '
+            'CHỌN ĐÚNG 1 ĐIỂM ĐINH có thật trên scenes để kể sâu và tự nhiên theo Vai đã giao; mắt thấy thao tác nào nói đúng thao tác đó. '
+            'NHỊP CÂU CO GIÃN TỰ NHIÊN: xen kẽ câu cực ngắn 3-6 từ để nhấn nhịp (vd: Nhìn kỹ chỗ này., Khác hẳn luôn., Khoan đã.) với câu kể trôi chảy 10-16 từ; dùng từ nối khẩu ngữ (nhưng mà, tính ra, nói thiệt, cái hay là); không viết đều tăm tắp mỗi câu 10 từ. '
+            'CẤM VĂN AI: tuyệt đối không dùng siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ, một cách dễ dàng, Mình biết lý do tại sao. '
+            f'Khép lại đúng kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}>",\n'
         )
     elif commentary_mode:
         comm_rule = (
-            f'  "commentary": "<lời bình luận tự nhiên suốt video, BẮT BUỘC viết ĐỦ DÀI từ {min_words} đến {max_words} từ để đọc KÍN HẾT tới giây cuối clip (không để hụt trống cuối video). '
-            'Bám sát diễn biến thật trong scenes, nói như người thật đang kể/nhận xét cùng bạn bè, câu ngắn gọn có ngắt nhịp, không sáo rỗng, KHÔNG ghi giá tiền, '
-            'và câu cuối có CTA rõ ràng (vd: bấm giỏ hàng góc trái hoặc theo dõi kênh)>",\n'
+            f'  "commentary": "<Lời bình luận tự nhiên nối tiếp NGAY SAU voice_text vừa viết ở trên (~{body_sec:.1f}s, khoảng {min_words}-{max_words} từ nhưng chừa nhịp thở nhẹ, không nhồi chữ vô nghĩa). '
+            f'Giữ đúng Góc [{brief["angle_id"]}] và Vai [{brief["persona_id"]}], bám sát từng cảnh trong scenes, câu dài ngắn đan xen dí dỏm, '
+            'cấm văn mẫu AI (siêu phẩm, chân ái, cá nhân mình thấy, dùng khá tiện, hạn chế tình trạng), KHÔNG giá tiền, '
+            f'kết tự nhiên theo kiểu [{brief["cta_pattern_id"]}]>",\n'
         )
     else:
         comm_rule = ""
@@ -345,19 +533,20 @@ def _build_prompt(
     return (
         f"{media_desc}\n"
         f"{hint_line}"
+        f"{creative_block}"
         "Làm theo đúng 2 bước trong đầu rồi trả về DUY NHẤT một JSON hợp lệ (không markdown):\n"
-        "1. Quan sát & ghi ngắn gọn diễn biến thật từng cảnh vào trường `scenes`.\n"
-        "2. Dựa đúng vào `scenes` đó, chọn giây cao trào và viết lời thoại 100% tiếng Việt thuần Việt để giọng đọc AI không bị ngọng hay đọc sang tiếng Anh (KHÔNG dùng từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tương đương hoặc phiên âm tiếng Việt; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị như phần trăm).\n"
+        "1. Quan sát kỹ diễn biến thật từng cảnh, ghi ngắn vào `scenes`.\n"
+        "2. Viết lời thoại 100% tiếng Việt khẩu ngữ tự nhiên để giọng đọc AI không đọc ngọng (KHÔNG từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tự nhiên hoặc phiên âm; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị phần trăm).\n"
         "3. TUYỆT ĐỐI TUÂN THỦ CHÍNH SÁCH TIKTOK SHOP trong cả `hook_text`, `voice_text` và `commentary`:\n"
-        "   - CẤM từ khẳng định tuyệt đối / phóng đại: tuyệt đối, 100%, một trăm phần trăm, duy nhất, số 1, tốt nhất, rẻ nhất, đỉnh nhất, vĩnh viễn, hoàn hảo, cam kết, đảm bảo.\n"
-        "   - CẤM từ dễ vi phạm TikTok Shop: miễn ship, miễn phí vận chuyển, giá tiền cụ thể, xả lỗ, thanh lý toàn bộ, inbox, nhắn tin riêng, Zalo, Facebook, chuyển khoản, đặt ngoài.\n"
-        "   - CẤM từ y tế / thần thánh hóa: thần thánh, dứt điểm, khỏi hẳn, chữa khỏi, đặc trị, trị tận gốc, giảm cân cấp tốc, trắng bật tông ngay lập tức, siêu phẩm.\n"
-        "   - CẤM nói về giá & so sánh giá: không so với chợ/siêu thị/nơi khác, không dùng rẻ, rẻ hơn, rẻ bất ngờ, đắt, đắt quá, hời, giá tốt, giá hời, tiết kiệm hơn, đỡ tốn kém, ưu đãi, khuyến mãi, giảm giá, trợ giá, săn sale.\n"
-        "   - Thay bằng trải nghiệm cá nhân an toàn: 'cá nhân mình thấy...', 'dùng khá tiện', 'hỗ trợ...', 'bấm giỏ hàng góc trái xem chi tiết nhé'.\n"
-        "4. BẮT BUỘC nói rõ đây là sản phẩm gì (tên gọi thông dụng hoặc công dụng nhìn thấy trên hình, vd 'túi bọc thực phẩm có chun') ít nhất 1 lần trong voice_text hoặc commentary. Ghi tên đó vào `scenes`. Không bịa thông số hay chất liệu không nhìn thấy.\n\n"
+        "   - CẤM từ phóng đại tuyệt đối: tuyệt đối, 100%, một trăm phần trăm, duy nhất, số 1, tốt nhất, rẻ nhất, đỉnh nhất, vĩnh viễn, hoàn hảo, cam kết, đảm bảo.\n"
+        "   - CẤM kéo traffic & giao dịch: miễn ship, miễn phí vận chuyển, giá tiền cụ thể (30k, 99k...), xả lỗ, thanh lý toàn bộ, inbox, nhắn tin riêng, Zalo, Facebook, chuyển khoản, đặt ngoài.\n"
+        "   - CẤM y tế / thần thánh: thần thánh, dứt điểm, khỏi hẳn, chữa khỏi, đặc trị, trị tận gốc, giảm cân cấp tốc, trắng bật tông, siêu phẩm.\n"
+        "   - CẤM nói giá & so sánh giá: không so với chợ/siêu thị; không dùng rẻ, đắt, hời, giá tốt, giá hời, ưu đãi, khuyến mãi, giảm giá, trợ giá, săn sale, tiết kiệm tiền, đỡ tốn tiền.\n"
+        "   - CÁCH NÓI AN TOÀN MÀ ĐỜI THƯỜNG: thay vì dùng từ sáo rỗng ('cá nhân mình thấy', 'dùng khá tiện'), hãy tả thẳng hành động hoặc cảm giác mắt thấy ('kéo một phát ôm khít', 'cầm đầm tay', 'khỏi lo tràn nước').\n"
+        "4. Gọi rõ món đồ đó là gì một cách tự nhiên giữa câu chuyện (vd 'cặp đèn sen này', 'bịch túi chun bọc bát'), KHÔNG đọc cứng như tên sản phẩm trên sàn TMĐT. Không bịa thông số hay chi tiết không thấy trên hình.\n\n"
         "{\n"
         '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
-        f'  "hook_video_index": <số nguyên 0..{len(dur_list)-1}, chọn video có cảnh cao trào tốt nhất làm Hook>,\n'
+        f'  "hook_video_index": <số nguyên 0..{len(dur_list)-1}, chọn video có cảnh cao trào nhất làm Hook>,\n'
         f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'
         '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
         f'  "main_end": <số thực <= {first_dur:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {first_dur:.1f}>,\n'
@@ -368,8 +557,8 @@ def _build_prompt(
             else ""
         )
         + f"{hook_rule}"
+        f"{voice_rule}"
         f"{comm_rule}"
-        '  "voice_text": "<câu Hook mở đầu 8-14 từ (TỐI ĐA 14 từ) thật đời thường, sáng tạo và khớp đúng góc tiếp cận đã chọn (TUYỆT ĐỐI tránh lặp lại mãi các mẫu sáo như Sợ... thì né... hay Ai hay... thì xem ngay...), đọc trọn 2.5-3.0s để nối liền mạch sang commentary, không dấu {}>",\n'
         '  "title_slug": "<ten_khong_dau_gach_duoi>"\n'
         "}"
     )
@@ -418,6 +607,12 @@ def analyze_videos(
     vision_model = os.getenv("VISION_MODEL", "gemini-2.5-flash").strip()
 
     _wait_rate_limit(min_interval)
+    history = _load_script_history()
+    brief = _pick_creative_brief(history)
+    print(
+        f"[BRIEF] angle={brief['angle_id']} persona={brief['persona_id']} card={brief['card_pattern_id']} cta={brief['cta_pattern_id']}",
+        flush=True,
+    )
 
     data: dict | None = None
     if gemini_key and not gemini_key.startswith("AQ.") and not (vision_base and vision_key):
@@ -429,7 +624,7 @@ def analyze_videos(
         prompt = _build_prompt(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
-            is_contact_sheet=False, durations=durations,
+            is_contact_sheet=False, durations=durations, brief=brief,
         )
         parts.append({"text": prompt})
         payload = {
@@ -437,7 +632,7 @@ def analyze_videos(
                 "role": "user",
                 "parts": parts,
             }],
-            "generationConfig": {"temperature": 0.88, "responseMimeType": "application/json"},
+            "generationConfig": {"temperature": 0.95, "topP": 0.95, "responseMimeType": "application/json"},
         }
 
         def _gemini_generate(p: dict) -> str:
@@ -481,7 +676,7 @@ def analyze_videos(
         prompt = _build_prompt(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
-            is_contact_sheet=True, step=step, tiles=tiles, durations=durations,
+            is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
         )
         if vision_base and vision_key:
             content_parts: list[dict] = [{"type": "text", "text": prompt}]
@@ -492,7 +687,7 @@ def analyze_videos(
                 headers={"Authorization": f"Bearer {vision_key}", "Content-Type": "application/json"},
                 payload={
                     "model": vision_model,
-                    "temperature": 0.88,
+                    "temperature": 0.95,
                     "messages": [{
                         "role": "user",
                         "content": content_parts,
@@ -513,7 +708,7 @@ def analyze_videos(
                         "role": "user",
                         "parts": g_parts,
                     }],
-                    "generationConfig": {"temperature": 0.88},
+                    "generationConfig": {"temperature": 0.95, "topP": 0.95},
                 },
             )
             text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
@@ -587,24 +782,37 @@ def analyze_videos(
                 if fs_clean == vt_clean or (len(fs_clean.split()) >= 4 and fs_clean.split()[:5] == vt_words[:5]):
                     commentary_str = commentary_str[len(first_sent_m.group(1)):].lstrip(" ,.-")
 
-    # Hard limits so the voice never has to be rushed or cut off at the end
+    # Hard limits + AI cliché soft-scrubbing
     if not custom_hook.strip():
+        hook_text, hc_hits = _clean_ai_cliches(hook_text)
+        voice_text, vc_hits = _clean_ai_cliches(voice_text)
+        if hc_hits or vc_hits:
+            print(f"[SCRIPT][CLICHE] hook/voice cleaned: {hc_hits + vc_hits}", flush=True)
         if "||" in hook_text:
             h_t, h_s = hook_text.split("||", 1)
-            hook_text = f"{_trim_words(h_t.strip(), 10)} || {_trim_words(h_s.strip(), 24)}"
+            hook_text = f"{_trim_words(h_t.strip(), 10)} || {_trim_words(h_s.strip(), 22)}"
         else:
             hook_text = _trim_words(hook_text, 11)
-        hook_title_only = re.sub(r"[{}]", "", hook_text.split("||", 1)[0]).strip()
         # The renderer can squeeze up to ~16 words into the 3.2s hook; only trim clearly overlong lines
         voice_text = _trim_words(voice_text, 20)
-        # Price talk slipped into the spoken hook: fall back to the (clean) card title
-        if _PRICE_RE.search(voice_text) and hook_title_only and not _PRICE_RE.search(hook_title_only):
-            print(f"[SCRIPT] voice_text có nói về giá, thay bằng tiêu đề thẻ: {voice_text}", flush=True)
-            voice_text = hook_title_only
+        # Price talk slipped into the spoken hook: scrub offending phrase instead of reading ALL-CAPS card title
+        if _PRICE_RE.search(voice_text):
+            cleaned_vt = re.sub(r"\s{2,}", " ", _PRICE_RE.sub("", voice_text)).strip(" ,.-")
+            if len(cleaned_vt.split()) >= 4:
+                print(f"[SCRIPT] Scrub cụm giá khỏi voice_text: {voice_text} -> {cleaned_vt}", flush=True)
+                voice_text = cleaned_vt
+            elif "||" in hook_text:
+                sub_t = re.sub(r"[{}]", "", hook_text.split("||", 1)[1]).strip()
+                if sub_t and not _PRICE_RE.search(sub_t):
+                    print(f"[SCRIPT] Thay voice_text dính giá bằng tầng 2: {voice_text}", flush=True)
+                    voice_text = _trim_words(sub_t, 16)
     if _PRICE_RE.search(hook_text):
         print(f"[SCRIPT][WARN] Tiêu đề thẻ có nói về giá: {hook_text}", flush=True)
     if commentary_str:
         commentary_str = re.sub(r"xem\s+(mức\s+)?ưu đãi(\s+hôm nay)?", "xem chi tiết", commentary_str, flags=re.IGNORECASE)
+        commentary_str, cc_hits = _clean_ai_cliches(commentary_str)
+        if cc_hits:
+            print(f"[SCRIPT][CLICHE] commentary cleaned: {cc_hits}", flush=True)
         sentences = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", commentary_str) if s.strip()]
         if len(sentences) > 1:
             kept = [s for s in sentences[:-1] if not _PRICE_RE.search(s)] + [sentences[-1]]
@@ -613,10 +821,26 @@ def analyze_videos(
                 commentary_str = " ".join(kept)
         word_budget = _plan_durations(durations)["max_words"]
         before = len(commentary_str.split())
-        commentary_str = _fit_commentary(commentary_str, int(round(word_budget * 1.1)))
+        commentary_str = _fit_commentary(commentary_str, int(round(word_budget * 1.22)))
         after = len(commentary_str.split())
         if after < before:
             print(f"[SCRIPT] Commentary {before} -> {after} words (budget {word_budget})", flush=True)
+
+    # Persist anti-repeat history for subsequent requests
+    cta_tail = ""
+    if commentary_str:
+        sents_hist = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", commentary_str) if s.strip()]
+        cta_tail = sents_hist[-1] if sents_hist else ""
+    history.append({
+        "ts": round(time.time(), 1),
+        "angle_id": brief["angle_id"],
+        "persona_id": brief["persona_id"],
+        "card_pattern_id": brief["card_pattern_id"],
+        "cta_pattern_id": brief["cta_pattern_id"],
+        "voice_text": voice_text,
+        "cta_tail": cta_tail,
+    })
+    _save_script_history(history)
 
     return {
         "duration": dur,
