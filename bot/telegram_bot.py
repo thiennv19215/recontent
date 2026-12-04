@@ -97,6 +97,9 @@ def _cleanup_stale_files() -> None:
 USER_PREFS: dict[int, dict[str, str]] = _load_prefs()
 MANUAL_SESSIONS: dict[int, dict] = {}
 REVIEW_SESSIONS: dict[int, dict] = {}
+# Videos waiting for the user to either skip or type product info before AI analysis
+PENDING_SP: dict[int, dict] = {}
+SP_PROMPT_TIMEOUT = 180  # seconds before auto-skip
 PROCESS_LOCK = asyncio.Lock()
 ANALYSIS_LOCK = asyncio.Lock()
 QUEUED_COUNT = 0
@@ -549,7 +552,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "   • Nếu gửi **1 video**: AI tự cắt đoạn thừa, chọn Hook cao trào 3.2s, lồng thoại nối liền mạch & xuất thành phẩm.\n"
         "   • Nếu gửi **Album 2+ video**: AI xem tất cả các video, lọc những đoạn đắt giá nhất từ mỗi clip để cắt ghép thành 1 video thống nhất!\n"
         "3️⃣ *Mẹo gửi kèm thông tin / kịch bản:*\n"
-        "   • Nhắn `sp: <mô tả sản phẩm>` hoặc `/sp <mô tả>` (copy từ Shopee/TikTok Shop) để AI nói **chuẩn 100% đúng sản phẩm**, không đoán sai theo hình (`/sp off` để xóa).\n"
+        "   • Gửi video xong bot sẽ hỏi: *📝 Nhập thông tin sản phẩm* hoặc *⏭️ Bỏ qua* — nhắn mô tả sản phẩm để AI nói đúng, không đoán sai theo hình.\n"
+        "   • Làm nhiều video cùng 1 sản phẩm: nhắn `sp: <mô tả>` 1 lần để bot nhớ và không hỏi lại (`/sp off` để xóa).\n"
         "   • Ghi `{từ nhấn}` để tự đặt tiêu đề thẻ (vd: `Bỏ ngay cuộn màng bọc {rối tung}`).\n"
         "   • Ghi `10.8 | Tiêu đề {...}` để chọn giây Hook + tiêu đề.\n"
         "   • Ghi `thoại: <nội dung>` để bot đọc **nguyên văn 100%** kịch bản của bạn.\n"
@@ -956,6 +960,26 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     prefs = _get_prefs(user.id)
 
     try:
+        if data.startswith("sp:"):
+            pend = PENDING_SP.get(user.id)
+            if not pend:
+                await query.edit_message_text("Video chờ đã hết hạn hoặc đã xử lý, bạn gửi lại video nhé.")
+                return
+            if data == "sp:enter":
+                pend["waiting_text"] = True
+                await query.edit_message_text(
+                    "📝 Nhắn tên + mô tả sản phẩm vào đây (chất liệu, công dụng, dùng ở đâu...).\n"
+                    "Có thể dán nguyên mô tả từ Shopee / TikTok Shop, bot tự lọc giá & từ cấm.",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("⏭️ Thôi, bỏ qua", callback_data="sp:skip")],
+                    ]),
+                )
+                return
+            if data == "sp:skip":
+                pend = _discard_pending_sp(user.id, delete_files=False)
+                await query.edit_message_text("⏭️ Bỏ qua — AI tự xem video để viết.")
+                await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
+                return
         if data.startswith("pre:"):
             key = data.split(":", 1)[1]
             if key == "hook_auto":
@@ -1277,6 +1301,19 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     prefs = _get_prefs(user.id)
 
+    # 0. Product info for a video waiting on the "Skip / Enter product info" prompt
+    pend = PENDING_SP.get(user.id)
+    if pend:
+        pend = _discard_pending_sp(user.id, delete_files=False)
+        sp_text = txt[:3500]
+        hint = f"{sp_text}\n{pend['hint']}".strip() if pend["hint"] else sp_text
+        try:
+            await pend["prompt_msg"].edit_text("✅ Đã nhận thông tin sản phẩm, AI sẽ bám đúng mô tả này.")
+        except Exception:
+            pass
+        await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], hint, pend["custom_hook"], pend["manual_start"])
+        return
+
     # 1. Editing commentary in review mode
     rev = REVIEW_SESSIONS.get(user.id)
     if rev and rev.get("editing"):
@@ -1479,6 +1516,110 @@ def _extract_exact_script(hint: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+async def _run_ai_pipeline(
+    msg, user_id: int, paths: list[Path], hint: str, custom_hook: str, manual_start: float | None
+) -> None:
+    """AI review/rewrite pipeline for 1 video or an album: analyze -> render."""
+    prefs = _get_prefs(user_id)
+    run_mode = prefs.get("run_mode", "ai_review")
+    c_style = "rewrite" if run_mode == "ai_rewrite" else "review5"
+    prefs["commentary_mode"] = c_style
+    if prefs["overlay_mode"] == "off":
+        prefs["overlay_mode"] = "hook_3s"
+    exact_script = _extract_exact_script(hint)
+    n = len(paths)
+    label = f"Album {n} video" if n > 1 else "video"
+    ticket, ahead = _claim_task_ticket()
+    if ahead > 0:
+        dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
+    else:
+        dl_msg = await msg.reply_text(f"🤖 Đang phân tích {label}, viết kịch bản & render tự động...")
+    try:
+        async with ANALYSIS_LOCK:
+            if ahead > 0:
+                try:
+                    await dl_msg.edit_text(f"🤖 Đến lượt xử lý! Đang phân tích {label}...")
+                except Exception:
+                    pass
+            plan = await asyncio.wait_for(
+                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, True, c_style),
+                timeout=120 + 60 * n,
+            )
+        if exact_script:
+            plan["commentary"] = exact_script
+            plan["skip_hook_voice"] = True
+        if manual_start is not None:
+            plan["hook_start"] = manual_start
+        if n > 1:
+            plan["extra_paths"] = [str(p) for p in paths[1:]]
+        await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
+    except asyncio.TimeoutError:
+        for p in paths:
+            p.unlink(missing_ok=True)
+        await dl_msg.edit_text("❌ Lỗi: Phân tích AI quá thời gian, đã tự hủy để không treo hàng chờ.")
+    except Exception as exc:
+        for p in paths:
+            p.unlink(missing_ok=True)
+        await dl_msg.edit_text(f"❌ Lỗi xử lý {label}: {exc}")
+    finally:
+        _release_task_ticket()
+
+
+def _discard_pending_sp(user_id: int, delete_files: bool = True) -> dict | None:
+    pend = PENDING_SP.pop(user_id, None)
+    if not pend:
+        return None
+    task = pend.get("task")
+    if task and not task.done() and task is not asyncio.current_task():
+        task.cancel()
+    if delete_files:
+        for p in pend["paths"]:
+            Path(p).unlink(missing_ok=True)
+    return pend
+
+
+async def _sp_auto_skip(user_id: int) -> None:
+    await asyncio.sleep(SP_PROMPT_TIMEOUT)
+    pend = _discard_pending_sp(user_id, delete_files=False)
+    if not pend:
+        return
+    try:
+        await pend["prompt_msg"].edit_text("⏭️ Không thấy thông tin sản phẩm, bot tự chạy với AI xem video.")
+    except Exception:
+        pass
+    await _run_ai_pipeline(pend["msg"], user_id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
+
+
+async def _ask_product_info(
+    msg, user_id: int, paths: list[Path], hint: str, custom_hook: str, manual_start: float | None
+) -> None:
+    """Ask: skip (AI looks at the video) or type product info before analysis."""
+    _discard_pending_sp(user_id)  # a newer video replaces an unanswered one
+    n = len(paths)
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("📝 Nhập thông tin sản phẩm", callback_data="sp:enter")],
+        [InlineKeyboardButton("⏭️ Bỏ qua (AI tự xem video)", callback_data="sp:skip")],
+    ])
+    prompt_msg = await msg.reply_text(
+        f"📥 Đã nhận {'Album ' + str(n) + ' video' if n > 1 else 'video'}!\n\n"
+        "Bạn có muốn đưa thông tin sản phẩm để AI viết chuẩn hơn không?\n"
+        "• 📝 Nhập thông tin: nhắn tên + mô tả sản phẩm (copy từ Shopee / TikTok Shop cũng được).\n"
+        "• ⏭️ Bỏ qua: AI tự xem video để viết.\n\n"
+        f"(Không trả lời sau {SP_PROMPT_TIMEOUT // 60} phút bot sẽ tự Bỏ qua.)",
+        reply_markup=markup,
+    )
+    PENDING_SP[user_id] = {
+        "paths": paths,
+        "msg": msg,
+        "hint": hint,
+        "custom_hook": custom_hook,
+        "manual_start": manual_start,
+        "prompt_msg": prompt_msg,
+        "waiting_text": False,
+        "task": asyncio.create_task(_sp_auto_skip(user_id)),
+    }
+
+
 async def _process_media_group_after_delay(group_id: str) -> None:
     await asyncio.sleep(2.2)
     buf = MEDIA_GROUP_BUFFERS.pop(group_id, None)
@@ -1518,6 +1659,13 @@ async def _process_media_group_after_delay(group_id: str) -> None:
                 f"📥 Đã nhận Album {len(paths)} video!\nBước 1: Nhắn tiêu đề Hook (đặt cụm nhấn trong {{...}}) hoặc bấm để AI tự viết.",
                 reply_markup=markup,
             )
+        return
+
+    if run_mode in {"ai_review", "ai_rewrite"} and not custom_hook:
+        if not hint.strip():
+            await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
+        else:
+            await _run_ai_pipeline(msg, user_id, paths, hint, custom_hook, manual_start)
         return
 
     c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if prefs["commentary_mode"] in {"review5", "full"} or run_mode == "ai_review" else "funny")
@@ -1648,6 +1796,22 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             )
             return
         if run_mode in {"ai_review", "ai_rewrite"}:
+            if not hint.strip():
+                dl_msg = await msg.reply_text("📥 Đang tải video...")
+                src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+                try:
+                    tg_file = await asyncio.wait_for(media.get_file(), timeout=60)
+                    await asyncio.wait_for(tg_file.download_to_drive(custom_path=str(src_path)), timeout=90)
+                except Exception as exc:
+                    src_path.unlink(missing_ok=True)
+                    await dl_msg.edit_text(f"❌ Không tải được video: {exc}")
+                    return
+                try:
+                    await dl_msg.delete()
+                except Exception:
+                    pass
+                await _ask_product_info(msg, user.id, [src_path], hint, "", None)
+                return
             c_style = "rewrite" if run_mode == "ai_rewrite" else "review5"
             prefs["commentary_mode"] = c_style
             if prefs["overlay_mode"] == "off":
