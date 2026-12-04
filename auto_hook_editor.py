@@ -473,16 +473,16 @@ def _render_hook_video_impl(
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
-    # Shift video up by 120px when overlay is visible so product/subject sits above Y=1380 card (78% moving video)
+    # Shift video up by 160px when overlay is visible so product/subject sits cleanly above Y=1204 card
     visual_grade_shifted = (
         "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
-        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='120+15*cos(t*0.9)',pad=1080:1920:0:0,{hook_flip}"
+        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='160+15*cos(t*0.9)',pad=1080:1920:0:0,{hook_flip}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
     visual_grade_shifted_main = (
         "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
-        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='120+15*cos(t*0.9)',pad=1080:1920:0:0,{main_flip}"
+        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='160+15*cos(t*0.9)',pad=1080:1920:0:0,{main_flip}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
@@ -518,7 +518,7 @@ def _render_hook_video_impl(
                 if shifted:
                     return (
                         "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
-                        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='120+15*cos(t*0.9)',pad=1080:1920:0:0,{flip_part}"
+                        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='160+15*cos(t*0.9)',pad=1080:1920:0:0,{flip_part}"
                         f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
                     )
                 return (

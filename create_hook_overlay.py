@@ -102,9 +102,13 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "text_color": tuple(data.get("text_color", [17, 17, 17, 255])),
                 "border_color": tuple(data.get("border_color", [15, 15, 15, 255])),
                 "card_top": int(data.get("card_top", 1040)),
+                "card_left": int(data.get("card_left", 68)),
+                "card_right": int(data.get("card_right", 1012)),
+                "card_bottom_max": int(data.get("card_bottom_max", 1920)),
             }
     cfg = dict(THEMES[theme])
     cfg["card_top"] = 1040
+    cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1920
     return cfg
 
 
@@ -129,7 +133,8 @@ def make_card_overlay(
 
     draw = ImageDraw.Draw(image)
 
-    card_left, card_right = 68, 1012
+    # Card width comes from the template so it can stay clear of TikTok's right-side buttons
+    card_left, card_right = cfg["card_left"], cfg["card_right"]
     pad_x = 54
     max_text_width = (card_right - card_left) - pad_x * 2
 
@@ -138,19 +143,23 @@ def make_card_overlay(
     fnt = font(FONT_BOLD, font_size)
     lines = wrap_tokens(draw, tokens, fnt, max_text_width)
 
-    # Slightly tighten font if text wraps to 5+ lines so the card stays above the world map
-    if len(lines) >= 5:
+    # Slightly tighten font if text wraps to 4+ lines so the card stays compact
+    if len(lines) >= 4:
         font_size = 42
         fnt = font(FONT_BOLD, font_size)
         lines = wrap_tokens(draw, tokens, fnt, max_text_width)
 
     line_height = int(font_size * 1.38)
-    text_start_y = top_y + 84
     line_count = len(lines) if lines else 4
-    card_bottom = text_start_y + line_count * line_height + 46
-
     radius = 32
     shadow_dx, shadow_dy = 16, 18
+
+    # Keep the card above TikTok's caption/username area: move it up if a long title would run too low
+    card_h = 84 + line_count * line_height + 46
+    if top_y + card_h + shadow_dy > cfg["card_bottom_max"]:
+        top_y = max(900, cfg["card_bottom_max"] - card_h - shadow_dy)
+    text_start_y = top_y + 84
+    card_bottom = top_y + card_h
 
     # 1. Offset 3D accent shadow card behind the main white card
     draw.rounded_rectangle(
