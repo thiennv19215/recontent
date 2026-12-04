@@ -277,7 +277,7 @@ def _build_prompt(
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
         if custom_hook
-        else '  "hook_text": "<tiêu đề ngắn gọn 6-10 từ (TỐI ĐA 10 từ, tối đa 2 dòng để tránh lỗi quá nhiều văn bản), đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
+        else '  "hook_text": "<ĐỊNH DẠNG 2 TẦNG ngăn bằng dấu || kiểu Bim Beauty: Tầng 1 là TIÊU ĐỀ NGẮN 5-8 TỪ (1-2 dòng, nổi bật điểm đắt giá sản phẩm) || Tầng 2 là mô tả ngắn 14-22 từ (2-3 dòng chia sẻ trải nghiệm/công dụng thật, KHÔNG ghi giá tiền, KHÔNG dùng từ cấm). Ví dụ: NỒI NIÊU SÁNG BÓNG NHỜ CHAI XỊT NÀY || Vết bẩn cứng đầu trên bếp ga hay mặt bếp xịt một lượt là sạch bong, nhìn đã mắt thật sự>",\n'
     )
 
     # Pre-calculate the expected output length before writing the script (mirrors auto_hook_editor.py):
@@ -561,7 +561,8 @@ def analyze_videos(
                 continue
 
     hook_text = custom_hook.strip() if custom_hook.strip() else str(data.get("hook_text", "")).strip()
-    voice_text = re.sub(r"[{}]", "", hook_text) if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or re.sub(r"[{}]", "", hook_text))
+    hook_title_only = re.sub(r"[{}]", "", hook_text.split("||", 1)[0]).strip()
+    voice_text = hook_title_only if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or hook_title_only)
     title_slug = str(data.get("title_slug", "video_auto")).strip()
 
     commentary_str = str(data.get("commentary", "")).strip()
@@ -578,13 +579,18 @@ def analyze_videos(
 
     # Hard limits so the voice never has to be rushed or cut off at the end
     if not custom_hook.strip():
-        hook_text = _trim_words(hook_text, 11)
+        if "||" in hook_text:
+            h_t, h_s = hook_text.split("||", 1)
+            hook_text = f"{_trim_words(h_t.strip(), 10)} || {_trim_words(h_s.strip(), 24)}"
+        else:
+            hook_text = _trim_words(hook_text, 11)
+        hook_title_only = re.sub(r"[{}]", "", hook_text.split("||", 1)[0]).strip()
         # The renderer can squeeze up to ~16 words into the 3.2s hook; only trim clearly overlong lines
         voice_text = _trim_words(voice_text, 20)
         # Price talk slipped into the spoken hook: fall back to the (clean) card title
-        if _PRICE_RE.search(voice_text) and hook_text and not _PRICE_RE.search(hook_text):
+        if _PRICE_RE.search(voice_text) and hook_title_only and not _PRICE_RE.search(hook_title_only):
             print(f"[SCRIPT] voice_text có nói về giá, thay bằng tiêu đề thẻ: {voice_text}", flush=True)
-            voice_text = re.sub(r"[{}]", "", hook_text)
+            voice_text = hook_title_only
     if _PRICE_RE.search(hook_text):
         print(f"[SCRIPT][WARN] Tiêu đề thẻ có nói về giá: {hook_text}", flush=True)
     if commentary_str:

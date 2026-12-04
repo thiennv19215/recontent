@@ -809,7 +809,7 @@ def main() -> int:
             make_card_overlay(overlay_png, args.hook_text, template=args.template)
 
             voice_mp3 = tmp_dir / "hook_voice.mp3"
-            tts_text = args.voice_text or strip_highlight_braces(args.hook_text)
+            tts_text = args.voice_text or strip_highlight_braces(args.hook_text.split("||", 1)[0])
             generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
 
             parsed_cuts = [

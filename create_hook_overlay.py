@@ -104,12 +104,51 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "card_top": int(data.get("card_top", 1204)),
                 "card_left": int(data.get("card_left", 68)),
                 "card_right": int(data.get("card_right", 1012)),
-                "card_bottom_max": int(data.get("card_bottom_max", 1720)),
+                "card_bottom_max": int(data.get("card_bottom_max", 1680)),
+                "text_align": str(data.get("text_align", "center_2tier")),
             }
     cfg = dict(THEMES[theme])
     cfg["card_top"] = 1204
-    cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1720
+    cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1680
+    cfg["text_align"] = "center_2tier"
     return cfg
+
+
+def split_card_tiers(text: str) -> tuple[str, str]:
+    """Split hook text into (title, subtitle) using '||' or newline."""
+    raw = text.strip()
+    if "||" in raw:
+        title, sub = raw.split("||", 1)
+        return title.strip(), sub.strip()
+    if "\n" in raw:
+        parts = [p.strip() for p in raw.splitlines() if p.strip()]
+        if len(parts) >= 2:
+            return parts[0], " ".join(parts[1:])
+    return raw, ""
+
+
+def _draw_token_line(
+    draw: ImageDraw.ImageDraw,
+    line: list[tuple[str, bool]],
+    fnt: ImageFont.FreeTypeFont,
+    y: int,
+    x_left: int,
+    x_right: int,
+    align: str,
+    default_color: tuple[int, int, int, int],
+    highlight_color: tuple[int, int, int, int],
+) -> None:
+    space_w = draw.textlength(" ", font=fnt)
+    word_widths = [draw.textlength(w, font=fnt) for w, _ in line]
+    line_w = sum(word_widths) + space_w * max(0, len(line) - 1)
+    if align == "center":
+        x = x_left + max(0.0, ((x_right - x_left) - line_w) / 2.0)
+    else:
+        x = float(x_left)
+    for (word, is_hl), ww in zip(line, word_widths):
+        color = highlight_color if is_hl else default_color
+        draw.text((x, y), word, font=fnt, fill=color)
+        x += ww + space_w
 
 
 def make_card_overlay(
@@ -133,33 +172,69 @@ def make_card_overlay(
 
     draw = ImageDraw.Draw(image)
 
-    # Card width comes from the template so it can stay clear of TikTok's right-side buttons
     card_left, card_right = cfg["card_left"], cfg["card_right"]
     pad_x = 54
     max_text_width = (card_right - card_left) - pad_x * 2
-
-    tokens = parse_highlight_tokens(text)
-    font_size = 48
-    fnt = font(FONT_BOLD, font_size)
-    lines = wrap_tokens(draw, tokens, fnt, max_text_width)
-
-    # Slightly tighten font if text wraps to 4+ lines so the card stays compact
-    if len(lines) >= 4:
-        font_size = 42
-        fnt = font(FONT_BOLD, font_size)
-        lines = wrap_tokens(draw, tokens, fnt, max_text_width)
-
-    line_height = int(font_size * 1.38)
-    line_count = len(lines) if lines else 4
     radius = 32
     shadow_dx, shadow_dy = 16, 18
+    text_align = cfg.get("text_align", "center_2tier")
 
-    # Keep the card above TikTok's caption/username area: move it up if a long title would run too low
-    card_h = 84 + line_count * line_height + 46
-    if top_y + card_h + shadow_dy > cfg["card_bottom_max"]:
-        top_y = max(900, cfg["card_bottom_max"] - card_h - shadow_dy)
-    text_start_y = top_y + 84
-    card_bottom = top_y + card_h
+    if text_align == "center_2tier":
+        title_raw, sub_raw = split_card_tiers(text)
+        title_tokens = [(w.upper(), hl) for w, hl in parse_highlight_tokens(title_raw)]
+        has_title_hl = any(hl for _, hl in title_tokens)
+        # If title has explicit {...}, highlight those words; otherwise render the whole uppercase title in accent green
+        title_default_color = cfg["text_color"] if has_title_hl else cfg["highlight_text"]
+
+        title_size = 50
+        title_fnt = font(FONT_BOLD, title_size)
+        title_lines = wrap_tokens(draw, title_tokens, title_fnt, max_text_width)
+        if len(title_lines) >= 3:
+            title_size = 44
+            title_fnt = font(FONT_BOLD, title_size)
+            title_lines = wrap_tokens(draw, title_tokens, title_fnt, max_text_width)
+        title_lh = int(title_size * 1.24)
+
+        sub_lines: list[list[tuple[str, bool]]] = []
+        sub_fnt = font(FONT_BOLD, 34)
+        sub_lh = int(34 * 1.38)
+        tier_gap = 0
+        if sub_raw:
+            sub_tokens = parse_highlight_tokens(sub_raw)
+            sub_size = 34
+            sub_fnt = font(FONT_BOLD, sub_size)
+            sub_lines = wrap_tokens(draw, sub_tokens, sub_fnt, max_text_width)
+            if len(sub_lines) >= 4:
+                sub_size = 30
+                sub_fnt = font(FONT_BOLD, sub_size)
+                sub_lines = wrap_tokens(draw, sub_tokens, sub_fnt, max_text_width)
+            sub_lh = int(sub_size * 1.38)
+            tier_gap = 22
+
+        pad_top = 74
+        pad_bottom = 44
+        title_block_h = len(title_lines) * title_lh
+        sub_block_h = len(sub_lines) * sub_lh
+        card_h = pad_top + title_block_h + tier_gap + sub_block_h + pad_bottom
+        if top_y + card_h + shadow_dy > cfg["card_bottom_max"]:
+            top_y = max(960, cfg["card_bottom_max"] - card_h - shadow_dy)
+        card_bottom = top_y + card_h
+    else:
+        tokens = parse_highlight_tokens(text)
+        font_size = 48
+        fnt = font(FONT_BOLD, font_size)
+        lines = wrap_tokens(draw, tokens, fnt, max_text_width)
+        if len(lines) >= 4:
+            font_size = 42
+            fnt = font(FONT_BOLD, font_size)
+            lines = wrap_tokens(draw, tokens, fnt, max_text_width)
+        line_height = int(font_size * 1.38)
+        line_count = len(lines) if lines else 4
+        card_h = 84 + line_count * line_height + 46
+        if top_y + card_h + shadow_dy > cfg["card_bottom_max"]:
+            top_y = max(900, cfg["card_bottom_max"] - card_h - shadow_dy)
+        text_start_y = top_y + 84
+        card_bottom = top_y + card_h
 
     # 1. Offset 3D accent shadow card behind the main white card
     draw.rounded_rectangle(
@@ -191,16 +266,31 @@ def make_card_overlay(
         width=3,
     )
 
-    # 4. Left-aligned bold text with inline highlight spans
-    space_w = draw.textbbox((0, 0), " ", font=fnt)[2]
-    for idx, line in enumerate(lines):
-        x = card_left + pad_x
-        y = text_start_y + idx * line_height
-        for word, is_hl in line:
-            color = cfg["highlight_text"] if is_hl else cfg["text_color"]
-            draw.text((x, y), word, font=fnt, fill=color)
-            word_w = draw.textbbox((0, 0), word, font=fnt)[2]
-            x += word_w + space_w
+    # 4. Draw text inside the card
+    x_text_left = card_left + pad_x
+    x_text_right = card_right - pad_x
+    if text_align == "center_2tier":
+        cur_y = top_y + pad_top
+        for line in title_lines:
+            _draw_token_line(
+                draw, line, title_fnt, cur_y, x_text_left, x_text_right,
+                align="center", default_color=title_default_color, highlight_color=cfg["highlight_text"],
+            )
+            cur_y += title_lh
+        if sub_lines:
+            cur_y += tier_gap
+            for line in sub_lines:
+                _draw_token_line(
+                    draw, line, sub_fnt, cur_y, x_text_left, x_text_right,
+                    align="center", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
+                )
+                cur_y += sub_lh
+    else:
+        for idx, line in enumerate(lines):
+            _draw_token_line(
+                draw, line, fnt, text_start_y + idx * line_height, x_text_left, x_text_right,
+                align="left", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
+            )
 
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output)
