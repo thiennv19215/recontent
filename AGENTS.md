@@ -99,7 +99,7 @@
   - **Tránh từ kéo traffic ngoài & giật gân vi phạm TikTok Shop:** *"inbox", "ib", "nhắn tin riêng", "Zalo", "Facebook", "chuyển khoản", "đặt ngoài", "xả lỗ", "thanh lý toàn bộ"* (nếu không phải sự thật), thông tin liên hệ / số điện thoại / QR ngoài.
   - **Cách diễn đạt thay thế an toàn:** Dùng góc nhìn trải nghiệm cá nhân, chân thật: *"cá nhân mình thấy...", "dùng khá tiện", "hỗ trợ...", "mọi người tham khảo ở giỏ hàng góc trái nhé"*.
 - **KHÔNG ZOOM PHÓNG RUNG LẮC:** Giữ chuyển động mượt mà, ổn định tự nhiên.
-- **Zero Silence & Thoại nối liền mạch:** Không để khoảng lặng lúc mở đầu video, và **lời thoại hook phải nối liền tự nhiên sang lời bình phần thân** (chỉ nghỉ nhịp thở ~0.15–0.25s, tuyệt đối không để hụt/ngắt quãng >0.5s giữa câu hook và câu thân).
+- **Zero Silence & Thoại nối liền mạch:** Không để khoảng lặng lúc mở đầu video, **lời thoại hook phải nối liền tự nhiên sang lời bình phần thân** (chỉ nghỉ nhịp thở ~0.15–0.25s, tuyệt đối không để hụt/ngắt quãng >0.5s giữa câu hook và câu thân), và **tuyệt đối KHÔNG đọc lặp lại câu Hook ở đầu phần thân** (câu thân phải nối tiếp ý mới ngay).
 
 ## 🧩 Mẫu layout tham chiếu
 - **Mẫu 1 — Màu Xanh Bản Đồ (Mặc định cho mọi agent):**

@@ -97,7 +97,23 @@ USER_PREFS: dict[int, dict[str, str]] = _load_prefs()
 MANUAL_SESSIONS: dict[int, dict] = {}
 REVIEW_SESSIONS: dict[int, dict] = {}
 PROCESS_LOCK = asyncio.Lock()
+ANALYSIS_LOCK = asyncio.Lock()
 QUEUED_COUNT = 0
+TASK_SEQ = 0
+ACTIVE_TASKS = 0
+
+
+def _claim_task_ticket() -> tuple[int, int]:
+    global TASK_SEQ, ACTIVE_TASKS
+    TASK_SEQ += 1
+    ahead = ACTIVE_TASKS
+    ACTIVE_TASKS += 1
+    return TASK_SEQ, ahead
+
+
+def _release_task_ticket() -> None:
+    global ACTIVE_TASKS
+    ACTIVE_TASKS = max(0, ACTIVE_TASKS - 1)
 
 
 def _allowed_users() -> set[int]:
@@ -634,16 +650,31 @@ async def _enqueue_render_plan(
     src_path: Path,
     plan: dict,
     cleanup_src: bool = False,
+    ticket: int | None = None,
+    status_msg=None,
 ) -> None:
     global QUEUED_COUNT
     prefs = _get_prefs(user_id)
 
     QUEUED_COUNT += 1
     pos = QUEUED_COUNT
-    if PROCESS_LOCK.locked():
-        status = await reply_target.reply_text(f"⏳ Đã xếp hàng render (vị trí #{pos})...")
+    tag = f"[Task #{ticket}] " if ticket is not None else ""
+    if status_msg is not None:
+        status = status_msg
+        if PROCESS_LOCK.locked():
+            try:
+                await status.edit_text(f"⏳ {tag}Đã xếp hàng render (vị trí #{pos})...")
+            except Exception:
+                pass
+        else:
+            try:
+                await status.edit_text(f"🎬 {tag}Đang chuẩn bị giọng đọc & bắt đầu render...")
+            except Exception:
+                pass
+    elif PROCESS_LOCK.locked():
+        status = await reply_target.reply_text(f"⏳ {tag}Đã xếp hàng render (vị trí #{pos})...")
     else:
-        status = await reply_target.reply_text("🎬 Đang chuẩn bị giọng đọc & bắt đầu render...")
+        status = await reply_target.reply_text(f"🎬 {tag}Đang chuẩn bị giọng đọc & bắt đầu render...")
 
     loop = asyncio.get_running_loop()
     last_edit_ts = 0.0
@@ -664,7 +695,7 @@ async def _enqueue_render_plan(
             return
         last_edit_ts = now
         last_label = label
-        asyncio.run_coroutine_threadsafe(_safe_edit(f"⏳ Đang render: {label}"), loop)
+        asyncio.run_coroutine_threadsafe(_safe_edit(f"⏳ {tag}Đang render: {label}"), loop)
 
     try:
         async with PROCESS_LOCK:
@@ -1306,9 +1337,19 @@ async def _process_media_group_after_delay(group_id: str) -> None:
     c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if prefs["commentary_mode"] in {"review5", "full"} or run_mode == "ai_review" else "funny")
     is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (prefs["commentary_mode"] in {"full", "review5"})
     exact_script = _extract_exact_script(hint)
-    dl_msg = await msg.reply_text(f"🤖 Đang phân tích & cắt ghép {len(paths)} video thành 1 video hoàn chỉnh...")
+    ticket, ahead = _claim_task_ticket()
+    if ahead > 0:
+        dl_msg = await msg.reply_text(f"⏳ [Task #{ticket}] Đã xếp hàng Album {len(paths)} video (còn {ahead} task phía trước)...")
+    else:
+        dl_msg = await msg.reply_text(f"🤖 [Task #{ticket}] Đang phân tích & cắt ghép {len(paths)} video...")
     try:
-        plan = await asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style)
+        async with ANALYSIS_LOCK:
+            if ahead > 0:
+                try:
+                    await dl_msg.edit_text(f"🤖 [Task #{ticket}] Đến lượt! Đang phân tích Album {len(paths)} video...")
+                except Exception:
+                    pass
+            plan = await asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style)
         if exact_script:
             plan["commentary"] = exact_script
             plan["skip_hook_voice"] = True
@@ -1316,12 +1357,13 @@ async def _process_media_group_after_delay(group_id: str) -> None:
             plan["hook_start"] = manual_start
         if len(paths) > 1:
             plan["extra_paths"] = [str(p) for p in paths[1:]]
-        await dl_msg.delete()
-        await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True)
+        await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
     except Exception as exc:
         for p in paths:
             p.unlink(missing_ok=True)
-        await dl_msg.edit_text(f"❌ Lỗi phân tích album {len(paths)} video: {exc}")
+        await dl_msg.edit_text(f"❌ [Task #{ticket}] Lỗi phân tích album {len(paths)} video: {exc}")
+    finally:
+        _release_task_ticket()
 
 
 async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1414,21 +1456,32 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             prefs["commentary_mode"] = c_style
             if prefs["overlay_mode"] == "off":
                 prefs["overlay_mode"] = "hook_3s"
-            dl_msg = await msg.reply_text("🤖 Đang tải video, viết kịch bản & render tự động...")
+            ticket, ahead = _claim_task_ticket()
+            if ahead > 0:
+                dl_msg = await msg.reply_text(f"⏳ [Task #{ticket}] Đã xếp hàng (còn {ahead} task phía trước)...")
+            else:
+                dl_msg = await msg.reply_text(f"🤖 [Task #{ticket}] Đang tải video, viết kịch bản & render tự động...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:
                 tg_file = await media.get_file()
                 await tg_file.download_to_drive(custom_path=str(src_path))
-                plan = await asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style)
+                async with ANALYSIS_LOCK:
+                    if ahead > 0:
+                        try:
+                            await dl_msg.edit_text(f"🤖 [Task #{ticket}] Đến lượt! Đang phân tích & viết kịch bản...")
+                        except Exception:
+                            pass
+                    plan = await asyncio.to_thread(analyze_video, src_path, hint, "", True, c_style)
                 exact_script = _extract_exact_script(hint)
                 if exact_script:
                     plan["commentary"] = exact_script
                     plan["skip_hook_voice"] = True
-                await dl_msg.delete()
-                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True)
+                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
             except Exception as exc:
                 src_path.unlink(missing_ok=True)
-                await dl_msg.edit_text(f"❌ Lỗi phân tích: {exc}")
+                await dl_msg.edit_text(f"❌ [Task #{ticket}] Lỗi phân tích: {exc}")
+            finally:
+                _release_task_ticket()
             return
         if run_mode == "color_only":
             with tempfile.TemporaryDirectory() as tmp:

@@ -189,18 +189,19 @@ def _build_prompt(
         else '  "hook_text": "<tiêu đề ngắn gọn 6-10 từ (tối đa 2 dòng để tránh lỗi quá nhiều văn bản), đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
     )
 
-    # Rate 1.30x speaks ~4.0-4.5 Vietnamese words/sec; match natural clip length (no forced looping on short clips)
+    # Rate 1.30x speaks ~3.8-4.2 Vietnamese words/sec; count body words from remaining duration AFTER the ~2.8s hook
     ref_dur = total_dur if multi_video else duration
     if commentary_mode and commentary_style == "review5":
         if multi_video:
-            target_sec = max(16.0, min(28.0, total_dur * 0.85))
+            body_sec = max(13.0, min(25.0, total_dur * 0.85 - 2.8))
         else:
-            target_sec = max(9.0, min(32.0, duration))
-        min_words = max(32, int(round(target_sec * 3.8)))
-        max_words = max(min_words + 10, int(round(target_sec * 4.3)))
+            body_sec = max(5.5, min(29.0, duration - 2.8))
+        min_words = max(20, int(round(body_sec * 3.5)))
+        max_words = max(min_words + 8, int(round(body_sec * 4.2)))
     else:
-        min_words = max(32, int(round(ref_dur * 3.8)))
-        max_words = max(min_words + 12, int(round(ref_dur * 4.4)))
+        body_sec = max(5.5, ref_dur - 2.8)
+        min_words = max(20, int(round(body_sec * 3.5)))
+        max_words = max(min_words + 10, int(round(body_sec * 4.2)))
     if commentary_mode and commentary_style == "rewrite":
         comm_rule = (
             f'  "commentary": "<nghe kỹ lời thoại gốc trong video và VIẾT LẠI NHẸ NHÀNG (paraphrase khoảng 20-30%% từ ngữ/cách mở đầu để tránh trùng lặp), '
@@ -229,7 +230,7 @@ def _build_prompt(
         comm_rule = (
             f'  "commentary": "<{chosen_angle} '
             f'BẮT BUỘC viết ĐỦ DÀI từ {min_words} đến {max_words} từ để đọc KÍN HẾT từ đầu tới giây cuối của clip (tuyệt đối không viết ngắn bị hụt tiếng ở cuối). '
-            'Mở đầu nối liền mạch từ câu hook (KHÔNG chào hỏi xin chào, KHÔNG đọc tên sản phẩm khô khan). '
+            'Mở đầu nối liền mạch tiếp ý từ câu voice_text (TUYỆT ĐỐI KHÔNG lặp lại câu voice_text hay tiêu đề hook_text ở đầu commentary, KHÔNG chào hỏi xin chào, KHÔNG đọc tên sản phẩm khô khan). '
             'MẮT THẤY GÌ MIỆNG NÓI NẤY: chỉ mô tả đúng cảnh/thao tác thật có trong scenes (không bịa cảnh không có trên hình). '
             'Văn nói đời thường 100% như người thật đang trò chuyện, câu ngắn 8-12 từ có dấu phẩy ngắt nhịp tự nhiên. '
             'TUYỆT ĐỐI CẤM văn mẫu AI & cụm từ sáo rỗng lặp đi lặp lại: không dùng siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, Mình biết lý do tại sao, không ghi giá tiền. '
@@ -460,6 +461,18 @@ def analyze_videos(
     voice_text = re.sub(r"[{}]", "", hook_text) if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or re.sub(r"[{}]", "", hook_text))
     title_slug = str(data.get("title_slug", "video_auto")).strip()
 
+    commentary_str = str(data.get("commentary", "")).strip()
+    # Safety net: strip duplicate voice_text if model repeated it at the start of commentary
+    if voice_text and commentary_str:
+        vt_clean = re.sub(r"[^\w\s]", "", voice_text.lower()).strip()
+        vt_words = vt_clean.split()
+        if len(vt_words) >= 4:
+            first_sent_m = re.match(r"^([^.!?,\n]+[.!?,]?\s*)", commentary_str)
+            if first_sent_m:
+                fs_clean = re.sub(r"[^\w\s]", "", first_sent_m.group(1).lower()).strip()
+                if fs_clean == vt_clean or (len(fs_clean.split()) >= 4 and fs_clean.split()[:5] == vt_words[:5]):
+                    commentary_str = commentary_str[len(first_sent_m.group(1)):].lstrip(" ,.-")
+
     return {
         "duration": dur,
         "scenes": str(data.get("scenes", "")).strip(),
@@ -471,7 +484,7 @@ def analyze_videos(
         "segments": segments,
         "hook_text": hook_text,
         "voice_text": voice_text,
-        "commentary": str(data.get("commentary", "")).strip(),
+        "commentary": commentary_str,
         "title_slug": title_slug,
     }
 
