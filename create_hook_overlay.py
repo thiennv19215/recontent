@@ -101,14 +101,14 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "highlight_text": tuple(data.get("highlight_text", [6, 128, 76, 255])),
                 "text_color": tuple(data.get("text_color", [17, 17, 17, 255])),
                 "border_color": tuple(data.get("border_color", [15, 15, 15, 255])),
-                "card_top": int(data.get("card_top", 1040)),
+                "card_top": int(data.get("card_top", 1204)),
                 "card_left": int(data.get("card_left", 68)),
                 "card_right": int(data.get("card_right", 1012)),
-                "card_bottom_max": int(data.get("card_bottom_max", 1920)),
+                "card_bottom_max": int(data.get("card_bottom_max", 1720)),
             }
     cfg = dict(THEMES[theme])
-    cfg["card_top"] = 1040
-    cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1920
+    cfg["card_top"] = 1204
+    cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1720
     return cfg
 
 
