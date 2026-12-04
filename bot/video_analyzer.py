@@ -185,7 +185,7 @@ def _build_prompt(
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
         if custom_hook
-        else '  "hook_text": "<tiêu đề tin tức tiếng Việt 12-18 từ, đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
+        else '  "hook_text": "<tiêu đề ngắn gọn 6-10 từ (tối đa 2 dòng để tránh lỗi quá nhiều văn bản), đặt 1 cụm đắt giá trong {...} để tô màu nhấn, KHÔNG ghi giá tiền>",\n'
     )
 
     # Rate 1.30x speaks ~4.0-4.5 Vietnamese words/sec; match natural clip length (no forced looping on short clips)
