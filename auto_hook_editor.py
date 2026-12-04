@@ -373,29 +373,19 @@ def render_hook_video(
         spec_src_dur = main_src_dur
         pass1_overlap = len(valid_cuts) * 0.15 if valid_cuts else 0.0
 
+    # Keep natural clip duration (never artificially stretch/loop footage)
     remix_needed = False
-    v_tempo = (1.25 if commentary_mp3 else 1.20) if remix else 1.20
-    if c_dur > 1.0:
-        if skip_hook_voice:
-            # User audio plays from 0.0s across hook + main
-            needed_main = max(1.0, c_dur - actual_hook_dur + (0.60 if transition != "none" else 0.0))
-            base_main_dur = spec_src_dur / v_tempo
-            main_out_dur = max(base_main_dur, needed_main)
-        else:
+    v_tempo = 1.25 if commentary_mp3 else 1.20
+    pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
+    if c_dur > 1.0 and skip_hook_voice:
+        needed_main = max(1.0, c_dur - actual_hook_dur + (0.60 if transition != "none" else 0.0))
+        if needed_main > pass1_dur:
+            v_tempo = max(1.00, min(1.25, spec_src_dur / max(1.0, needed_main + pass1_overlap)))
             pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-            # Adjust tempo gently (down to 1.05x) to fit commentary naturally instead of looping scenes
-            if c_dur > pass1_dur + 0.3:
-                v_tempo = max(1.05, min(1.28, spec_src_dur / max(1.0, c_dur + pass1_overlap)))
-                pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-            main_out_dur = max(pass1_dur, c_dur)
-        if main_out_dur > (spec_src_dur / v_tempo - pass1_overlap) + 1.5 and remix:
-            remix_needed = True
-    elif remix:
+    elif c_dur > pass1_dur + 0.3:
+        v_tempo = max(1.08, min(1.25, spec_src_dur / max(1.0, c_dur + pass1_overlap)))
         pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-        main_out_dur = pass1_dur
-    else:
-        v_tempo = 1.20
-        main_out_dur = spec_src_dur / v_tempo
+    main_out_dur = pass1_dur
     use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
     trans_dur = 0.60 if use_xfade else 0.0
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
