@@ -88,6 +88,75 @@ def wrap_tokens(
     return lines
 
 
+def wrap_tokens_balanced(
+    draw: ImageDraw.ImageDraw,
+    tokens: list[tuple[str, bool]],
+    fnt: ImageFont.FreeTypeFont,
+    max_width: int,
+) -> list[list[tuple[str, bool]]]:
+    """Wrap tokens into the minimum number of lines while balancing line widths evenly."""
+    greedy = wrap_tokens(draw, tokens, fnt, max_width)
+    k = len(greedy)
+    n = len(tokens)
+    if k <= 1 or n <= 2:
+        return greedy
+
+    # Precompute pixel width of every candidate span tokens[i:j]
+    def span_width(i: int, j: int) -> float:
+        return draw.textlength(" ".join(w for w, _ in tokens[i:j]), font=fnt)
+
+    widths: dict[tuple[int, int], float] = {}
+    for i in range(n):
+        for j in range(i + 1, n + 1):
+            w = span_width(i, j)
+            if w <= max_width or j == i + 1:
+                widths[(i, j)] = w
+            else:
+                break
+
+    total_w = span_width(0, n)
+    target_w = total_w / k
+
+    # DP over (line_idx, start_token_idx) minimizing sum of squared deviations from target_w
+    INF = float("inf")
+    dp = [[INF] * (n + 1) for _ in range(k + 1)]
+    nxt = [[-1] * (n + 1) for _ in range(k + 1)]
+    dp[k][n] = 0.0
+
+    for line_idx in range(k - 1, -1, -1):
+        for i in range(n):
+            best_cost = INF
+            best_j = -1
+            for j in range(i + 1, n + 1):
+                w = widths.get((i, j))
+                if w is None:
+                    break
+                if dp[line_idx + 1][j] == INF:
+                    continue
+                diff = w - target_w
+                # Slightly penalize a very short last line (widow/orphan)
+                penalty = diff * diff + (target_w * 0.35) ** 2 if (line_idx == k - 1 and w < target_w * 0.65) else diff * diff
+                cost = penalty + dp[line_idx + 1][j]
+                if cost < best_cost:
+                    best_cost = cost
+                    best_j = j
+            dp[line_idx][i] = best_cost
+            nxt[line_idx][i] = best_j
+
+    if dp[0][0] == INF:
+        return greedy
+
+    balanced: list[list[tuple[str, bool]]] = []
+    pos = 0
+    for line_idx in range(k):
+        j = nxt[line_idx][pos]
+        if j == -1:
+            return greedy
+        balanced.append(tokens[pos:j])
+        pos = j
+    return balanced
+
+
 def resolve_template_config(template: str | None, theme: str) -> dict:
     """Load template config from assets/templates/<template>/config.json, or fallback to THEMES[theme]."""
     if template:
@@ -188,11 +257,11 @@ def make_card_overlay(
 
         title_size = 50
         title_fnt = font(FONT_BOLD, title_size)
-        title_lines = wrap_tokens(draw, title_tokens, title_fnt, max_text_width)
+        title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
         if len(title_lines) >= 3:
             title_size = 44
             title_fnt = font(FONT_BOLD, title_size)
-            title_lines = wrap_tokens(draw, title_tokens, title_fnt, max_text_width)
+            title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
         title_lh = int(title_size * 1.24)
 
         sub_lines: list[list[tuple[str, bool]]] = []
@@ -203,11 +272,11 @@ def make_card_overlay(
             sub_tokens = parse_highlight_tokens(sub_raw)
             sub_size = 34
             sub_fnt = font(FONT_BOLD, sub_size)
-            sub_lines = wrap_tokens(draw, sub_tokens, sub_fnt, max_text_width)
+            sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width)
             if len(sub_lines) >= 4:
                 sub_size = 30
                 sub_fnt = font(FONT_BOLD, sub_size)
-                sub_lines = wrap_tokens(draw, sub_tokens, sub_fnt, max_text_width)
+                sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width)
             sub_lh = int(sub_size * 1.38)
             tier_gap = 22
 
