@@ -571,11 +571,14 @@ def _build_prompt(
         '  },\n'
         f'  "hook_video_index": <số nguyên 0..{len(dur_list)-1}, chọn video có cảnh cao trào nhất làm Hook>,\n'
         f'  "hook_start": <số thực từ {min_start} đến {max_start}, giây bắt đầu đoạn cao trào nhất ở giữa/cuối clip, KHÔNG chọn 0.0>,\n'
+        '  "subject_y_pct": <số thực 0.25..0.85 — vị trí dọc trung bình của sản phẩm/tay thao tác chính trong video gốc (0.30=trên cao/có mặt người sát mép trên, 0.45=giữa khung, 0.70=nằm thấp ở nửa dưới cần đẩy lên để không bị thẻ trắng Y=1310 che)>,\n'
+        '  "hook_y_pct": <số thực 0.25..0.85 — vị trí dọc của sản phẩm riêng tại đoạn hook_start>,\n'
+        '  "frame_zoom": <số thực 1.0..1.20 — mặc định 1.0; chỉ tăng nhẹ 1.10..1.20 nếu sản phẩm nhỏ/xa hoặc nằm quá sát đáy cần nhích lên mạnh mà không hở viền>,\n'
         '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
         f'  "main_end": <số thực <= {first_dur:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {first_dur:.1f}>,\n'
         '  "cut_points": [<3 đến 7 mốc giây tăng dần trong phần chính (nhịp cắt nhanh 1.4-2.0s/cảnh, tránh cắt ngang thao tác)>],\n'
         + (
-            f'  "segments": [<chọn {n_segs_min}-{n_segs_max} đoạn đắt giá nhất cắt XEN KẼ giữa các video (video 0 ↔ video 1...), mỗi đoạn 1.5-2.6s, tổng thời lượng phần thân ~{body_sec * 1.2:.0f}s gốc (sau khi tăng tốc 1.2x sẽ thành ~{target_total:.0f}s tổng video): {{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": false}}>],\n'
+            f'  "segments": [<chọn {n_segs_min}-{n_segs_max} đoạn đắt giá nhất cắt XEN KẼ giữa các video (video 0 ↔ video 1...), mỗi đoạn 1.5-2.6s, tổng thời lượng phần thân ~{body_sec * 1.2:.0f}s gốc (sau khi tăng tốc 1.2x sẽ thành ~{target_total:.0f}s tổng video): {{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": false, "y_pct": 0.50}}>],\n'
             if multi_video
             else ""
         )
@@ -864,6 +867,28 @@ def analyze_videos(
             if len(cut_points) >= 8:
                 break
 
+    def _clamp_y_pct(val, default: float = 0.45) -> float:
+        try:
+            f = float(val)
+            if 0.15 <= f <= 0.90:
+                return round(max(0.25, min(0.85, f)), 2)
+        except (TypeError, ValueError):
+            pass
+        return default
+
+    def _clamp_zoom(val, default: float = 1.0) -> float:
+        try:
+            f = float(val)
+            if 1.0 <= f <= 1.5:
+                return round(max(1.0, min(1.20, f)), 2)
+        except (TypeError, ValueError):
+            pass
+        return default
+
+    subject_y_pct = _clamp_y_pct(data.get("subject_y_pct"), 0.45)
+    hook_y_pct = _clamp_y_pct(data.get("hook_y_pct"), subject_y_pct)
+    frame_zoom = _clamp_zoom(data.get("frame_zoom"), 1.0)
+
     raw_segs = data.get("segments") or []
     segments: list[dict] = []
     if isinstance(raw_segs, list):
@@ -876,12 +901,16 @@ def analyze_videos(
                 s0 = max(0.0, float(sp.get("start", 0.0)))
                 s1 = min(v_d, float(sp.get("end", v_d)))
                 if s1 - s0 >= 0.8:
-                    segments.append({
+                    seg_item = {
                         "video_index": v_idx,
                         "start": round(s0, 2),
                         "end": round(s1, 2),
                         "hflip": bool(sp.get("hflip", False)),
-                    })
+                        "y_pct": _clamp_y_pct(sp.get("y_pct"), subject_y_pct),
+                    }
+                    if sp.get("zoom") is not None:
+                        seg_item["zoom"] = _clamp_zoom(sp.get("zoom"), frame_zoom)
+                    segments.append(seg_item)
             except (TypeError, ValueError):
                 continue
 
@@ -970,6 +999,9 @@ def analyze_videos(
         "product_analysis": data.get("product_analysis") if isinstance(data.get("product_analysis"), dict) else {},
         "hook_video_index": hook_video_index,
         "hook_start": round(hook_start, 2),
+        "subject_y_pct": subject_y_pct,
+        "hook_y_pct": hook_y_pct,
+        "frame_zoom": frame_zoom,
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,

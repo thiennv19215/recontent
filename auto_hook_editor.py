@@ -369,6 +369,9 @@ def _render_hook_video_impl(
     hook_video_index: int = 0,
     segments_spec: list[dict] | None = None,
     skip_hook_voice: bool = False,
+    subject_y_pct: float = 0.45,
+    hook_y_pct: float | None = None,
+    frame_zoom: float = 1.0,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
     clips_list = source_clips if source_clips else [src_video]
@@ -467,22 +470,52 @@ def _render_hook_video_impl(
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
     hook_flip = _flip_filter(flip_mode, is_hook=True)
     main_flip = _flip_filter(flip_mode, is_hook=False)
+    base_y_pct = max(0.25, min(0.85, float(subject_y_pct)))
+    eff_hook_y = max(0.25, min(0.85, float(hook_y_pct if hook_y_pct is not None else base_y_pct)))
+    base_zoom = max(1.0, min(1.20, float(frame_zoom)))
+
+    def _build_shifted_crop(y_pct: float, zoom: float) -> str:
+        """Smart Reframe: center subject around Y=640 (above Y=1310 white card) without black borders."""
+        z = max(1.0, min(1.20, float(zoom)))
+        yp = max(0.25, min(0.85, float(y_pct)))
+        # Base scale 1120x1991 at zoom=1.0; if subject sits low, auto-zoom up to 1.22x so shift stays borderless
+        scale_h = int(round(1991 * z))
+        desired_shift = yp * scale_h - 640.0
+        max_shift = scale_h - 1500 - 16
+        if desired_shift > max_shift and z < 1.22:
+            # Solve yp * 1991 * z_need - 640 <= 1991 * z_need - 1516  =>  z_need >= 876 / (1991 * (1 - yp))
+            z_need = 876.0 / max(1.0, 1991.0 * (1.0 - yp))
+            z = min(1.22, max(z, z_need))
+        scale_w = int(round(1120 * z))
+        scale_h = int(round(1991 * z))
+        if scale_w % 2:
+            scale_w += 1
+        if scale_h % 2:
+            scale_h += 1
+        margin_x = max(2, (scale_w - 1080) // 2)
+        amp_x = min(18, max(0, margin_x - 2))
+        amp_y = 15
+        max_y = max(amp_y, scale_h - 1500 - amp_y)
+        shift_y = int(round(max(amp_y, min(max_y, yp * scale_h - 640.0))))
+        return (
+            f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,crop={scale_w}:{scale_h},"
+            f"crop=1080:1500:x='{margin_x}+{amp_x}*sin(t*1.1)':y='{shift_y}+{amp_y}*cos(t*0.9)',pad=1080:1920:0:0,"
+        )
+
     visual_grade_full = (
         "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
         f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{main_flip}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
-    # Shift video up by 160px when overlay is visible so product/subject sits cleanly above Y=1204 card
+    # Smart Reframe when overlay is visible so product/subject sits cleanly above Y=1310 fixed card
     visual_grade_shifted = (
-        "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
-        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='160+15*cos(t*0.9)',pad=1080:1920:0:0,{hook_flip}"
+        f"{_build_shifted_crop(eff_hook_y, base_zoom)}{hook_flip}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
     visual_grade_shifted_main = (
-        "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
-        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='160+15*cos(t*0.9)',pad=1080:1920:0:0,{main_flip}"
+        f"{_build_shifted_crop(base_y_pct, base_zoom)}{main_flip}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
     )
@@ -510,15 +543,14 @@ def _render_hook_video_impl(
     with tempfile.TemporaryDirectory() as seg_tmp_dir:
         seg_tmp_path = Path(seg_tmp_dir)
         seg_input_indices: list[int] = []
-        segs: list[tuple[Path, float, float, float, bool]] = []
+        segs: list[tuple[Path, float, float, float, bool, float, float]] = []
 
         if segments_spec or remix_needed or valid_cuts or exclude_hook:
-            def _seg_grade(do_flip: bool, shifted: bool) -> str:
+            def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
                     return (
-                        "scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,"
-                        f"crop=1080:1500:x='20+18*sin(t*1.1)':y='160+15*cos(t*0.9)',pad=1080:1920:0:0,{flip_part}"
+                        f"{_build_shifted_crop(y_pct, zoom)}{flip_part}"
                         f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
                     )
                 return (
@@ -537,7 +569,9 @@ def _render_hook_video_impl(
                     s1 = min(c_dur_sp, float(sp.get("end", c_dur_sp)))
                     if s1 - s0 >= 0.6:
                         do_f = bool(sp.get("hflip", False)) or (flip_mode == "split_flip" and (idx_sp % 2 == 1))
-                        segs.append((c_path, s0, s1 - s0, v_tempo, do_f))
+                        seg_yp = float(sp.get("y_pct", base_y_pct))
+                        seg_zm = float(sp.get("zoom", base_zoom))
+                        segs.append((c_path, s0, s1 - s0, v_tempo, do_f, seg_yp, seg_zm))
             else:
                 raw_bounds = [main_start] + valid_cuts + [effective_end]
                 if exclude_hook:
@@ -549,27 +583,27 @@ def _render_hook_video_impl(
                     if exclude_hook and s0 >= hook_start - 0.01 and s1 <= hook_end_src + 0.01:
                         continue  # already shown in the hook
                     if s1 - s0 >= 0.6:
-                        segs.append((src_video, s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (piece_idx % 2 == 1)))
+                        segs.append((src_video, s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (piece_idx % 2 == 1), base_y_pct, base_zoom))
                         piece_idx += 1
 
             if not segs:
-                segs.append((src_video, main_start, main_src_dur, v_tempo, False))
+                segs.append((src_video, main_start, main_src_dur, v_tempo, False, base_y_pct, base_zoom))
 
-            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
+            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _, _, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
             if remix_needed:
                 # Allow at most 1 short extra highlight (flipped) to avoid TikTok repetitive-scene flags
                 hl_start = hook_start if (hook_src_dur - hook_start) >= 2.0 else max(0.0, hook_src_dur * 0.30)
                 hl_src_len = min(hook_src_dur - hl_start, 4.0)
                 if covered < main_out_dur - 0.25 and len(segs) < 10:
-                    segs.append((hook_clip, hl_start, hl_src_len, 1.25, True))
+                    segs.append((hook_clip, hl_start, hl_src_len, 1.25, True, eff_hook_y, base_zoom))
                     overlap = sub_trans_dur if transition != "none" else 0.0
                     covered += (hl_src_len / 1.25) - overlap
 
             is_shifted_main = (overlay_mode == "full")
-            for idx_s, (s_clip, s_start, s_len, s_tempo, do_flip) in enumerate(segs):
+            for idx_s, (s_clip, s_start, s_len, s_tempo, do_flip, seg_yp, seg_zm) in enumerate(segs):
                 print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
-                grade = _seg_grade(do_flip, is_shifted_main)
+                grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm)
                 seg_cmd = [
                     "ffmpeg", "-y", "-threads", "2",
                     "-ss", f"{s_start:.3f}", "-t", f"{s_len:.3f}", "-i", str(s_clip),
@@ -729,6 +763,9 @@ def main() -> int:
     parser.add_argument("--template", default=DEFAULT_TEMPLATE, help="Tên mẫu overlay trong assets/templates/")
     parser.add_argument("--hook-start", type=float, default=0.0, help="Giây bắt đầu trích đoạn hook")
     parser.add_argument("--hook-duration", type=float, default=3.2, help="Thời lượng hook (mặc định: 3.2s)")
+    parser.add_argument("--subject-y-pct", type=float, default=0.45, help="Tâm dọc chủ thể 0.25..0.85 để tự căn khung trên thẻ trắng (mặc định: 0.45)")
+    parser.add_argument("--hook-y-pct", type=float, default=None, help="Tâm dọc chủ thể riêng cho đoạn Hook 3.2s (mặc định theo --subject-y-pct)")
+    parser.add_argument("--frame-zoom", type=float, default=1.0, help="Zoom nhẹ khung hình 1.0..1.20 để đẩy chủ thể thấp lên không hở viền (mặc định: 1.0)")
     parser.add_argument("--main-start", type=float, default=0.0, help="Giây bắt đầu phần video chính")
     parser.add_argument("--main-end", type=float, default=0.0, help="Giây kết thúc phần video chính (0 = hết clip)")
     parser.add_argument(
@@ -841,6 +878,9 @@ def main() -> int:
                 hook_video_index=args.hook_video_index,
                 segments_spec=parsed_segments,
                 skip_hook_voice=bool(args.skip_hook_voice or args.commentary_audio.strip()),
+                subject_y_pct=args.subject_y_pct,
+                hook_y_pct=args.hook_y_pct,
+                frame_zoom=args.frame_zoom,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)
