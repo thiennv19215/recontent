@@ -171,6 +171,7 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "text_color": tuple(data.get("text_color", [17, 17, 17, 255])),
                 "border_color": tuple(data.get("border_color", [15, 15, 15, 255])),
                 "card_top": int(data.get("card_top", 1310)),
+                "card_height": int(data.get("card_height", 380)),
                 "card_left": int(data.get("card_left", 68)),
                 "card_right": int(data.get("card_right", 1012)),
                 "card_bottom_max": int(data.get("card_bottom_max", 1730)),
@@ -178,6 +179,7 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
             }
     cfg = dict(THEMES[theme])
     cfg["card_top"] = 1310
+    cfg["card_height"] = 380
     cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1730
     cfg["text_align"] = "center_2tier"
     return cfg
@@ -248,62 +250,55 @@ def make_card_overlay(
     shadow_dx, shadow_dy = 16, 18
     text_align = cfg.get("text_align", "center_2tier")
 
+    # Fixed card geometry: never resize or shift the white card; auto-fit & vertically center text inside it
+    fixed_card_h = int(cfg.get("card_height", 380))
+    card_bottom = top_y + fixed_card_h
+    inner_top = top_y + 62   # below top-right accent bar (top_y + 28..44) with breathing room
+    inner_bottom = card_bottom - 34
+    avail_h = max(140, inner_bottom - inner_top)
+
     if text_align == "center_2tier":
         title_raw, sub_raw = split_card_tiers(text)
         title_tokens = [(w.upper(), hl) for w, hl in parse_highlight_tokens(title_raw)]
         has_title_hl = any(hl for _, hl in title_tokens)
         # If title has explicit {...}, highlight those words; otherwise render the whole uppercase title in accent green
         title_default_color = cfg["text_color"] if has_title_hl else cfg["highlight_text"]
+        sub_tokens = parse_highlight_tokens(sub_raw) if sub_raw else []
 
+        # Auto-fit typography inside the fixed card height while keeping balanced line wraps
         title_size = 50
-        title_fnt = font(FONT_BOLD, title_size)
-        title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
-        if len(title_lines) >= 3:
-            title_size = 44
+        sub_size = 34
+        tier_gap = 20 if sub_tokens else 0
+        for _ in range(12):
             title_fnt = font(FONT_BOLD, title_size)
             title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
-        title_lh = int(title_size * 1.24)
-
-        sub_lines: list[list[tuple[str, bool]]] = []
-        sub_fnt = font(FONT_BOLD, 34)
-        sub_lh = int(34 * 1.38)
-        tier_gap = 0
-        if sub_raw:
-            sub_tokens = parse_highlight_tokens(sub_raw)
-            sub_size = 34
+            title_lh = int(title_size * 1.24)
             sub_fnt = font(FONT_BOLD, sub_size)
-            sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width)
-            if len(sub_lines) >= 4:
-                sub_size = 30
-                sub_fnt = font(FONT_BOLD, sub_size)
-                sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width)
-            sub_lh = int(sub_size * 1.38)
-            tier_gap = 22
+            sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width) if sub_tokens else []
+            sub_lh = int(sub_size * 1.36)
+            content_h = len(title_lines) * title_lh + (tier_gap if sub_lines else 0) + len(sub_lines) * sub_lh
+            # Also shrink slightly if title spills to 3+ lines while still large
+            if content_h <= avail_h and not (len(title_lines) >= 3 and title_size > 44):
+                break
+            if title_size <= 32 and sub_size <= 22:
+                break
+            title_size = max(32, int(round(title_size * 0.92)))
+            sub_size = max(22, int(round(sub_size * 0.92)))
+            tier_gap = max(12, int(round(tier_gap * 0.92))) if sub_tokens else 0
 
-        pad_top = 74
-        pad_bottom = 44
-        title_block_h = len(title_lines) * title_lh
-        sub_block_h = len(sub_lines) * sub_lh
-        card_h = pad_top + title_block_h + tier_gap + sub_block_h + pad_bottom
-        if top_y + card_h + shadow_dy > cfg["card_bottom_max"]:
-            top_y = max(960, cfg["card_bottom_max"] - card_h - shadow_dy)
-        card_bottom = top_y + card_h
+        text_block_top = inner_top + max(0, (avail_h - content_h) // 2)
     else:
         tokens = parse_highlight_tokens(text)
         font_size = 48
-        fnt = font(FONT_BOLD, font_size)
-        lines = wrap_tokens(draw, tokens, fnt, max_text_width)
-        if len(lines) >= 4:
-            font_size = 42
+        for _ in range(10):
             fnt = font(FONT_BOLD, font_size)
             lines = wrap_tokens(draw, tokens, fnt, max_text_width)
-        line_height = int(font_size * 1.38)
-        line_count = len(lines) if lines else 4
-        card_h = 84 + line_count * line_height + 46
-        if top_y + card_h + shadow_dy > cfg["card_bottom_max"]:
-            top_y = max(900, cfg["card_bottom_max"] - card_h - shadow_dy)
-        text_start_y = top_y + 84
-        card_bottom = top_y + card_h
+            line_height = int(font_size * 1.36)
+            content_h = max(1, len(lines)) * line_height
+            if content_h <= avail_h or font_size <= 28:
+                break
+            font_size = max(28, int(round(font_size * 0.92)))
+        text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
 
     # 1. Offset 3D accent shadow card behind the main white card
     draw.rounded_rectangle(
@@ -339,7 +334,7 @@ def make_card_overlay(
     x_text_left = card_left + pad_x
     x_text_right = card_right - pad_x
     if text_align == "center_2tier":
-        cur_y = top_y + pad_top
+        cur_y = text_block_top
         for line in title_lines:
             _draw_token_line(
                 draw, line, title_fnt, cur_y, x_text_left, x_text_right,
