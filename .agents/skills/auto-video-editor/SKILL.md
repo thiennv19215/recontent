@@ -36,7 +36,7 @@ description: >-
   - **Agent BẮT BUỘC xem video trước** (trích contact sheet `1fps` hoặc xem trực tiếp) để chọn **giây cao trào ở giữa hoặc cuối video** làm điểm bắt đầu Hook. **KHÔNG lấy từ giây `0.0`** để tránh trùng dấu vân tay frame mở đầu video gốc.
 - **Lớp Phủ Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, mặc định: Full suốt video):**
   - **Nền:** `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1160px` trong suốt, chuyển mờ gradient từ `Y = 1160..1380` sang nền xanh bản đồ).
-  - **Thẻ trắng bo góc:** Đặt tại `Y = 1204`, rộng `x = 68..1012` (`944px`, khớp `blank_card.png`), nền trắng, viền đen mảnh `4px`, bóng đổ 3D lệch góc dưới phải màu xanh ngọc `#0CA866`, thanh nhấn nhỏ góc trên phải. Đáy thẻ + bóng 3D không vượt quá `Y = 1680` (tự đẩy nhẹ lên nếu chữ dài) để không đè caption TikTok.
+  - **Thẻ trắng bo góc:** Đặt tại `Y = 1310`, rộng `x = 68..1012` (`944px`, khớp `blank_card.png`, phần video phía trên thoáng rộng ~`68%`), nền trắng, viền đen mảnh `4px`, bóng đổ 3D lệch góc dưới phải màu xanh ngọc `#0CA866`, thanh nhấn nhỏ góc trên phải. Đáy thẻ + bóng 3D không vượt quá `Y = 1730` (tự đẩy nhẹ lên nếu chữ dài) để không đè caption TikTok.
   - **Dịch khung hình:** Dịch video gốc lên `160px` (`crop=1080:1500:0:160,pad=1080:1920:0:0`) để sản phẩm nằm trọn phía trên thẻ — mặc định dịch suốt video khi dùng overlay full.
   - **Chữ trên thẻ — 2 tầng căn giữa dạng cảnh báo & so sánh cũ–mới (ngăn bằng `||`):**
     - **Tầng 1:** Tiêu đề cảnh báo/nỗi đau IN HOA 5–9 từ (`50px`, 1–2 dòng), ưu tiên đặt `{...}` quanh 2–4 từ đinh để tô xanh `#06804C` trên chữ đen tạo tương phản.
