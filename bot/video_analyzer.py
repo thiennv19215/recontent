@@ -177,80 +177,68 @@ _PRICE_RE = re.compile(
 # Matrix for controlled anti-repeat variation across consecutive videos
 _STORY_ANGLES: list[tuple[str, str, str]] = [
     (
-        "banter_situation",
-        "Kể tình huống bực mình/lỉnh kỉnh có thật rồi bật sang cảnh trên hình",
-        "Phong cách kiểu: 'Khổ nhất là sáng nào cũng lục tung tủ tìm cái kẹp...' (chỉ mượn giọng, không chép câu).",
+        "shock_truth",
+        "Hook kiểu [hậu quả bất ngờ của thói quen cũ] là có thật + gọi tệp + bảo bỏ ngay đồ cũ",
+        "Phong cách (sản phẩm khác, không chép): 'Ngủ gối cũ lâu năm nổi mụn là có thật đấy các chị em ạ, thay ngay cái gối xẹp này đi.'",
     ),
     (
-        "reverse_twist",
-        "Nói ngược / tự thú ban đầu tưởng dở hoặc không thèm dùng, sau quay xe vì cảnh thật trên hình",
-        "Phong cách kiểu: 'Thú thật lúc đầu tôi nghĩ món này làm màu thôi...' (chỉ mượn giọng, không chép câu).",
+        "dont_warning",
+        "Hook kiểu cảnh báo 'Đừng để [đồ cũ/thói quen] thành [hậu quả]' + gọi tệp",
+        "Phong cách (sản phẩm khác, không chép): 'Đừng để cái thớt gỗ thành ổ nấm mốc nữa các vợ ơi.'",
     ),
     (
-        "myth_bust",
-        "Bắt thẳng 1 nghi ngờ cụ thể mà người mua hay ngại nhìn từ hình (vd sợ lỏng, sợ vướng, sợ nhanh rách) rồi kiểm chứng ngay bằng thao tác",
-        "Phong cách kiểu: 'Nhìn mỏng vậy ai cũng sợ dùng vài bữa là hỏng...' (chỉ mượn giọng, không chép câu).",
+        "nobody_throws",
+        "Hook kiểu '[vấn đề] bây giờ ai mà còn [cách cũ tốn công/vứt bỏ] nữa' + gọi tệp + 'chỉ cần [sản phẩm] là...'",
+        "Phong cách (sản phẩm khác, không chép): 'Giày trắng ố vàng bây giờ ai mà vứt đi nữa mọi người ơi, chỉ cần xịt em này là trắng lại.'",
     ),
     (
-        "before_after",
-        "So sánh cách làm cũ rườm rà với đúng thao tác gọn lẹ đang diễn ra trên video",
-        "Chỉ so khi nhìn rõ lợi ích thao tác; đi thẳng vào hành động, không kể lể dài dòng.",
+        "the_more_the_worse",
+        "Hook kiểu 'Càng [thói quen cũ] càng [hậu quả]' + '[tệp] biết chưa' rồi giải thích ngay",
+        "Phong cách (sản phẩm khác, không chép): 'Càng chà mạnh càng xước nồi, các chị em biết chưa.'",
     ),
     (
-        "micro_detail",
-        "Soi thẳng vào 1 chi tiết nhỏ ít ai để ý trên sản phẩm (mép bo, độ bám, tiếng lách cách, chân đế, ánh sáng) rồi kéo ra cảm giác dùng thật",
-        "Phong cách kiểu: 'Khoan, để ý cái khớp nhỏ xíu chỗ này nè...' (chỉ mượn giọng, không chép câu).",
+        "whose_problem",
+        "Hook kiểu '[vấn đề] của [tệp] nào [mức độ nặng] mà không muốn [phiền phức] thì tham khảo ngay [em này]'",
+        "Phong cách (sản phẩm khác, không chép): 'Tóc của chị nào rụng đầy nhà mà không muốn ngày nào cũng phải quét thì tham khảo ngay em này.'",
     ),
     (
-        "callout_niche",
-        "Gọi đúng nhóm người dùng theo tình huống thật đang hiện (tránh tuyệt đối câu mở 'Ai hay...' / 'Bạn nào hay...')",
-        "Phong cách kiểu: 'Mấy bà nội trợ mà thấy cảnh này chắc mê...' (chỉ mượn giọng, không chép câu).",
-    ),
-    (
-        "honest_verdict",
-        "Nhận xét thật sau khi cầm/dùng: khen đúng 1 chỗ đáng tiền và nhắc khéo 1 lưu ý nhỏ cho người mua biết trước",
-        "Lưu ý nhỏ giúp video nghe cực kỳ người thật; tránh khen kiểu quảng cáo.",
-    ),
-    (
-        "straight_demo",
-        "Vào thẳng hành động đang diễn ra ở giây hook như đang ngồi cạnh bình luận trực tiếp màn hình",
-        "Phong cách kiểu: 'Nhìn kìa, kéo nhẹ một cái là...' (chỉ mượn giọng, không chép câu).",
+        "stop_old_way",
+        "Hook kiểu 'Bỏ ngay [đồ cũ] đi [tệp] ơi' + lý do ngắn gây giật mình",
+        "Phong cách (sản phẩm khác, không chép): 'Bỏ ngay cái chổi lông gà đi các bác ơi, quét tới đâu bụi bay tới đó.'",
     ),
 ]
 
 _PERSONAS: list[tuple[str, str]] = [
-    ("bestie_chat", "Cô bạn thân đang buôn chuyện thật tay — tự nhiên, có cảm thán ngắn ('thiệt luôn', 'mê ghê', 'hết ý'), linh hoạt 'mình / mấy bà / mọi người'."),
-    ("picky_tester", "Người kỹ tính hay soi lỗi trước khi khen — xưng 'tôi / các bác' hoặc 'mình / các bác', nói thẳng thắn, câu gãy gọn, chỉ khen đúng chi tiết đã mắt."),
-    ("busy_pragmatic", "Dân bận rộn ưa gọn nhanh — bỏ qua mọi câu rào đón, nói thẳng vào thao tác nhanh gọn ở từng cảnh."),
-    ("witty_commentator", "Giọng kể hóm hỉnh, hơi trêu nhẹ tình huống — thỉnh thoảng tự hỏi tự đáp 1 câu ngắn 3-5 từ để giữ nhịp mắt."),
-    ("calm_sharer", "Giọng chia sẻ ấm áp, điềm tĩnh — kể chậm rãi vừa phải, ưu tiên cảm giác thật khi cầm/đặt đồ vật trong không gian."),
+    ("warm_seller", "Chị bán hàng thân thiện, hào hứng, nói nhanh, câu cảm thán ngắn ('nè', 'luôn á', 'thiệt sự')."),
+    ("bestie_tips", "Như bạn thân mách mẹo nhà cửa, giọng tâm tình, hay nói 'mình' và chia sẻ trải nghiệm thật."),
+    ("straight_talker", "Nói thẳng nói thật, chê thói quen cũ dứt khoát rồi chỉ ngay cách làm mới, câu gãy gọn."),
+    ("caring_elder_sis", "Như chị gái nhắc nhở người nhà, giọng quan tâm, nhấn vào sức khỏe / sự tiện cho cả nhà."),
 ]
 
 _CARD_PATTERNS: list[tuple[str, str]] = [
     (
-        "curiosity_contrast",
-        "Tầng 1 gợi tò mò + nhấn xanh {...} ở 2-4 từ đinh || Tầng 2 kể sự thật/lật kèo ngắn (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): 'NHÌN MỎNG MÀ {TREO NẶNG KHỎE GHÊ} || Tưởng dán tạm vài bữa ai dè treo nguyên chảo gang vẫn chưa xi nhê'",
+        "warning_dont",
+        "Tầng 1 cảnh báo 'ĐỪNG ĐỂ [đồ cũ] THÀNH [hậu quả]' + nhấn xanh {...} || Tầng 2 so cách cũ với sản phẩm + lợi ích chính (12-20 từ). Phong cách (sản phẩm khác, KHÔNG chép): 'ĐỪNG ĐỂ THỚT GỖ {THÀNH Ổ NẤM MỐC} || Thớt nhựa kháng khuẩn ít thấm nước, rửa xong dựng lên là khô, không ám mùi như thớt gỗ'",
     ),
     (
-        "pain_relief",
-        "Tầng 1 đánh đúng nỗi khó chịu + nhấn xanh {...} || Tầng 2 mô tả cảm giác nhẹ việc (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): 'KHỎI CẢNH {DÂY SẠC RỐI NÙI} || Cuốn một vòng là gọn, bỏ túi xách không còn cảnh gỡ mãi không ra'",
+        "the_more_the_worse",
+        "Tầng 1 'CÀNG [thói quen cũ] CÀNG [hậu quả] + GỌI TỆP BIẾT CHƯA' + nhấn xanh {...} || Tầng 2 'So với [cách cũ] thì [sản phẩm] [lợi ích], [cách dùng gọn]'. Phong cách (sản phẩm khác, KHÔNG chép): '{CÀNG CHÀ CÀNG XƯỚC} CÁC CHỊ BIẾT CHƯA || So với búi sắt thì miếng bọt này nhẹ tay hơn nhiều, nồi chống dính vẫn bóng mà vết cháy vẫn sạch'",
     ),
     (
-        "detail_spotlight",
-        "Tầng 1 soi thẳng chi tiết ăn tiền + nhấn xanh {...} || Tầng 2 giải thích tác dụng thật (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): 'ĂN TIỀN Ở {CÁI KHÓA GÀI NÀY} || Đậy lại bóp nhẹ là kín, lật ngược hộp canh cũng không rỉ giọt nào'",
+        "dont_throw_yet",
+        "Tầng 1 '[vấn đề] ĐỪNG VỘI [vứt/bỏ/thay]' + nhấn xanh {...} || Tầng 2 kể sản phẩm xử lý được những gì (12-20 từ). Phong cách (sản phẩm khác, KHÔNG chép): 'GIÀY TRẮNG Ố VÀNG {ĐỪNG VỘI VỨT ĐI} || Từ vết ố đế cao su đến vết bùn khô, xịt một lượt chải nhẹ là trắng lại'",
     ),
     (
-        "verdict_note",
-        "Tầng 1 chốt nhận xét sắc + nhấn xanh {...} || Tầng 2 kèm bối cảnh dùng hợp nhất và 1 lưu ý thật (10-18 từ). Phong cách kiểu (sản phẩm khác, KHÔNG chép): '{MẶC MÁT THẬT} NHƯNG NÊN LẤY LỐ CỠ || Vải mỏng nhẹ đi nắng trưa vẫn thoáng, người đô con nên lên một cỡ'",
+        "stop_old_way",
+        "Tầng 1 'BỎ NGAY [đồ cũ] ĐI + gọi tệp' + nhấn xanh {...} || Tầng 2 vì sao sản phẩm mới đỡ hơn (12-20 từ). Phong cách (sản phẩm khác, KHÔNG chép): 'BỎ NGAY {CHỔI LÔNG GÀ} ĐI CÁC BÁC || Khăn tĩnh điện hút bụi chứ không làm bụi bay, lau một lượt là kệ tủ sạch bong'",
     ),
 ]
 
 _CTA_PATTERNS: list[tuple[str, str]] = [
-    ("variant_pick", "Gợi ý chọn phân loại/màu/cỡ hợp nhu cầu + chỉ nhẹ góc trái (vd 'Có mấy cỡ lận, mọi người bấm thử góc trái lựa đúng loại nhà mình nhé')."),
-    ("situational_nudge", "Gắn CTA vào đúng tình huống vừa nói ở thân, KHÔNG copy nguyên văn 'bấm giỏ hàng góc trái xem chi tiết nhé' (vd 'Nhà nào hay trữ đồ lạnh cứ ghé góc trái ngó thử một bịch xem sao')."),
-    ("casual_drop", "Chốt tự nhiên kiểu buông nhẹ cuối câu chuyện (vd 'Dùng quen rồi lười quay lại kiểu cũ luôn, chỗ đặt mình để ngay bên dưới nha')."),
-    ("question_hook", "Hỏi gợi bình luận ngắn + hất nhẹ chỗ xem đồ (vd 'Có bác nào dùng kiểu này rồi thấy ổn không, ai chưa thử liếc góc trái coi nha')."),
-    ("subtle_end", "Khép lại bằng trải nghiệm còn đọng lại rồi nhắc khéo 1 câu cực ngắn (vd 'Gọn vậy là đủ xài cả mấy tháng, mình gắn sẵn bên góc trái rồi đó')."),
+    ("tribe_need", "Gọi đúng tệp + nhu cầu rồi chỉ góc trái (vd 'Bác nào ngại cạo mỗi ngày thì bấm giỏ hàng góc trái tham khảo em này nhé')."),
+    ("tribe_grab", "Gọi tệp + rủ lấy luôn, KHÔNG nhắc giá (vd 'Vợ nào cần thì lấy luôn nha, em để ở góc trái rồi đó')."),
+    ("variant_pick", "Gợi ý chọn phân loại/màu/cỡ hợp nhu cầu + chỉ góc trái (vd 'Có mấy cỡ lận, mọi người bấm góc trái lựa đúng loại nhà mình nhé')."),
+    ("situational_nudge", "Gắn CTA vào đúng tình huống vừa nói ở thân (vd 'Nhà nào hay trữ đồ lạnh cứ ghé góc trái ngó thử một bịch xem sao')."),
 ]
 
 _AI_CLICHE_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
@@ -274,6 +262,8 @@ _AI_CLICHE_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\b(?:tốt nhất|đỉnh nhất|số một|số 1)\b", re.IGNORECASE), "ổn áp", "tốt nhất"),
     (re.compile(r"\bduy nhất\s*", re.IGNORECASE), "", "duy nhất"),
     (re.compile(r"\bvĩnh viễn\b", re.IGNORECASE), "rất lâu", "vĩnh viễn"),
+    (re.compile(r",?\s*\bkẻo\s+(?:hết|lên giá|giá lên|lát về giá)[^.!?]*", re.IGNORECASE), "", "kẻo hết/lên giá"),
+    (re.compile(r"\bsăn luôn\b", re.IGNORECASE), "lấy luôn", "săn luôn"),
 ]
 
 
@@ -308,7 +298,7 @@ def _pick_creative_brief(history: list[dict]) -> dict:
             candidates = [item for item in pool if item[0] != last_one] or pool
         return random.choice(candidates)
 
-    angle = _pick_non_recent(_STORY_ANGLES, "angle_id", 4)
+    angle = _pick_non_recent(_STORY_ANGLES, "angle_id", 3)
     persona = _pick_non_recent(_PERSONAS, "persona_id", 3)
     card_pat = _pick_non_recent(_CARD_PATTERNS, "card_pattern_id", 2)
     cta_pat = _pick_non_recent(_CTA_PATTERNS, "cta_pattern_id", 3)
@@ -483,8 +473,8 @@ def _build_prompt(
 
     creative_block = (
         f"=== ĐỊNH HƯỚNG SÁNG TẠO RIÊNG CHO VIDEO NÀY (BẮT BUỘC THEO ĐÚNG SẮC THÁI) ===\n"
-        f"- Góc kể chuyện [{brief['angle_id']}]: {brief['angle_desc']}. ({brief['angle_example']})\n"
-        f"- Vai người nói / Persona [{brief['persona_id']}]: {brief['persona_desc']}\n"
+        f"- Công thức HOOK [{brief['angle_id']}]: {brief['angle_desc']}. ({brief['angle_example']})\n"
+        f"- Giọng người nói [{brief['persona_id']}]: {brief['persona_desc']}\n"
         f"- Kiểu thẻ 2 tầng [{brief['card_pattern_id']}]: {brief['card_pattern_desc']}\n"
         f"- Kiểu kết/CTA [{brief['cta_pattern_id']}]: {brief['cta_pattern_desc']}\n"
         "- LƯU Ý: Mọi câu 'phong cách kiểu' ở trên chỉ để minh họa GIỌNG ĐIỆU (thuộc sản phẩm khác). TUYỆT ĐỐI KHÔNG chép lại câu chữ ví dụ — phải viết câu mới bám đúng sản phẩm và cảnh trong video này.\n"
@@ -497,8 +487,8 @@ def _build_prompt(
         if custom_hook
         else (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
-            'Tầng 1: 4-8 từ IN HOA khơi tò mò hoặc nêu tình huống đinh, đặt {...} quanh 2-4 từ đắt giá để tô xanh (không spoil hết tên/công dụng nếu chưa cần) || '
-            'Tầng 2: 10-18 từ văn nói tự nhiên lật góc, bổ sung bối cảnh hoặc cảm xúc thật (TUYỆT ĐỐI không lặp lại ý Tầng 1 kiểu tờ rơi thông số, không giá, không từ cấm). '
+            'Tầng 1: 5-9 từ IN HOA là câu CẢNH BÁO / chê thói quen cũ / nêu nỗi đau, có thể gọi tệp (CÁC BÁC, CÁC VỢ...), đặt {...} quanh 2-4 từ đinh để tô xanh || '
+            'Tầng 2: 12-20 từ văn nói tóm lại vì sao sản phẩm đỡ hơn cách cũ hoặc nó xử lý được những gì (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
     )
@@ -511,9 +501,9 @@ def _build_prompt(
     n_segs_min, n_segs_max = plan_d["n_segs_min"], plan_d["n_segs_max"]
 
     voice_rule = (
-        '  "voice_text": "<Câu Hook mở đầu 8-13 từ (TỐI ĐA 13 từ), đọc trọn 2.4-3.0s ở đoạn hook. '
-        f'Viết đúng theo Góc [{brief["angle_id"]}] và Vai [{brief["persona_id"]}]. '
-        'Đời thường như đang buôn chuyện với người xem, KHÔNG dấu {}, KHÔNG dùng các mẫu sáo như Sợ... thì né..., Ai hay..., Nếu bạn đang...>",\n'
+        '  "voice_text": "<Câu HOOK mở đầu 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
+        f'Theo đúng công thức hook [{brief["angle_id"]}]: gọi thẳng tệp người xem (các vợ / chị em / các bác / mọi người theo target_user) + nỗi đau hoặc cảnh báo về thói quen cũ + chỉ ngay sang sản phẩm. '
+        'Giọng người bán hào hứng, thân mật, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG dùng mẫu sáo Sợ... thì né...>",\n'
     )
 
     if commentary_mode and commentary_style == "rewrite":
@@ -530,16 +520,19 @@ def _build_prompt(
             )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần thoại nối tiếp NGAY SAU dấu ngắt của voice_text vừa viết ở trên — đọc liền thành một hơi kể chuyện thống nhất (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ, không cần ép nhồi chữ nếu clip ngắn ít cảnh). '
-            'BẮT BUỘC ĐỦ KHUNG BÁN HÀNG TIKTOK SHOP nhưng kể như người thật, KHÔNG gạch đầu dòng, KHÔNG báo cáo thông số: '
-            '(1) BỐI CẢNH/NỖI ĐAU: 1 câu nối từ hook vào đúng pain_point trong product_analysis (tình huống thật người xem gặp hằng ngày); '
-            '(2) DEMO ĐIỂM BÁN: kể 1-2 selling_points đang hiện rõ trên hình theo đúng thứ tự proof_moments, mắt thấy thao tác nào nói thao tác đó; '
-            '(3) NIỀM TIN: 1 chi tiết làm người xem tin (chất liệu/độ chắc nhìn thấy, cảm giác cầm thật, hoặc 1 lưu ý nhỏ thật thà) — không bịa thông số; '
-            f'(4) CHỐT: khép theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
-            'Clip ngắn được gộp (1)+(2) hoặc (2)+(3) trong cùng câu, nhưng không được bỏ DEMO và CHỐT. '
-            'TUYỆT ĐỐI KHÔNG lặp lại ý hay cụm từ của voice_text/hook_text, KHÔNG chào hỏi, KHÔNG bịa hiểu nhầm/mẹo bảo quản nếu hình không có. '
-            'NHỊP CÂU CO GIÃN TỰ NHIÊN theo Vai đã giao: xen câu cực ngắn 3-6 từ để nhấn (vd: Nhìn kỹ chỗ này., Khác hẳn luôn.) với câu kể 10-16 từ; dùng từ nối khẩu ngữ (nhưng mà, tính ra, nói thiệt, cái hay là); không viết đều mỗi câu 10 từ. '
-            'CẤM VĂN AI: siêu phẩm, chân ái, không thể thiếu, đáng đồng tiền, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ, một cách dễ dàng, Mình biết lý do tại sao>",\n'
+            f'  "commentary": "<Phần thoại nối tiếp NGAY SAU câu voice_text vừa viết ở trên — đọc liền một hơi như người bán hàng TikTok đang nói chuyện với khách (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
+            'BẮT BUỘC theo KHUNG KỊCH BẢN CHUẨN (học từ các video bán chạy), kể tự nhiên không gạch đầu dòng: '
+            '(1) XOÁY NỖI ĐAU: 1 câu giải thích vì sao cách cũ/đồ cũ tệ, nêu hậu quả cụ thể dễ hình dung (vd cặn bám lâu sinh nấm mốc, càng cạo lông càng cứng) — chỉ nói điều hợp lý, không hù dọa y tế quá đà; '
+            '(2) CHUYỂN SANG SẢN PHẨM: gọi sản phẩm thân mật là \\"em này\\" / \\"ẻm\\" / \\"cái này nè\\" và nói ngắn nó khác gì; '
+            '(3) 2-3 LỢI ÍCH + DEMO: mỗi lợi ích gắn đúng cảnh đang chiếu theo proof_moments, có 1 câu SO SÁNH cũ/mới kiểu \\"Bình thường dùng X thì..., còn em này thì...\\" hoặc liệt kê phạm vi \\"Từ A, B đến C đều...\\"; '
+            '(4) CÁCH DÙNG ĐƠN GIẢN + 1 LƯU Ý (chỉ khi video có cảnh thao tác): \\"Cách dùng cực kỳ đơn giản, chỉ cần...\\" rồi 1 lưu ý nhỏ thật (vd đợi vài phút, nhớ đảo đều); '
+            '(5) ĐỘ BỀN / DÙNG LÂU nếu nhìn thấy được (vd một bịch nhiều miếng, một tuýp dùng được lâu) — KHÔNG nói giá; '
+            f'(6) CHỐT gọi đúng tệp theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
+            'Clip ngắn được bỏ (4) hoặc (5) nhưng không bao giờ bỏ (1), (3), (6). '
+            'XƯNG HÔ theo target_user và giữ nhất quán cả bài: nội trợ/chị em -> \\"các vợ\\" / \\"chị em\\", nam hoặc trung niên -> \\"các bác\\", đối tượng chung -> \\"mọi người\\"; người nói xưng \\"mình\\" hoặc \\"em\\". '
+            'Câu dài ngắn đan xen, có từ đệm khẩu ngữ (nè, luôn á, thiệt sự, một phát là), giọng hào hứng tự nhiên, không viết như văn bản. '
+            'TUYỆT ĐỐI KHÔNG lặp lại câu voice_text, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
+            'CẤM: chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, kẻo lên giá, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ>",\n'
         )
     elif commentary_mode:
         comm_rule = (
