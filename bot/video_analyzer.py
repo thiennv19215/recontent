@@ -184,7 +184,7 @@ _STORY_ANGLES: list[tuple[str, str, str]] = [
     (
         "dont_warning",
         "Hook kiểu cảnh báo 'Đừng để [đồ cũ/thói quen] thành [hậu quả]' + gọi tệp",
-        "Phong cách (sản phẩm khác, không chép): 'Đừng để cái thớt gỗ thành ổ nấm mốc nữa các vợ ơi.'",
+        "Phong cách (sản phẩm khác, không chép): 'Đừng để cái thớt gỗ thành ổ nấm mốc nữa các bác ơi.'",
     ),
     (
         "nobody_throws",
@@ -236,7 +236,7 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
 
 _CTA_PATTERNS: list[tuple[str, str]] = [
     ("tribe_need", "Gọi đúng tệp + nhu cầu rồi chỉ góc trái (vd 'Bác nào ngại cạo mỗi ngày thì bấm giỏ hàng góc trái tham khảo em này nhé')."),
-    ("tribe_grab", "Gọi tệp + rủ lấy luôn, KHÔNG nhắc giá (vd 'Vợ nào cần thì lấy luôn nha, em để ở góc trái rồi đó')."),
+    ("tribe_grab", "Gọi tệp + rủ lấy luôn, KHÔNG nhắc giá (vd 'Bác nào cần thì lấy luôn nha, em để ở góc trái rồi đó')."),
     ("variant_pick", "Gợi ý chọn phân loại/màu/cỡ hợp nhu cầu + chỉ góc trái (vd 'Có mấy cỡ lận, mọi người bấm góc trái lựa đúng loại nhà mình nhé')."),
     ("situational_nudge", "Gắn CTA vào đúng tình huống vừa nói ở thân (vd 'Nhà nào hay trữ đồ lạnh cứ ghé góc trái ngó thử một bịch xem sao')."),
 ]
@@ -487,7 +487,7 @@ def _build_prompt(
         if custom_hook
         else (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
-            'Tầng 1: 5-9 từ IN HOA là câu CẢNH BÁO / chê thói quen cũ / nêu nỗi đau, có thể gọi tệp (CÁC BÁC, CÁC VỢ...), đặt {...} quanh 2-4 từ đinh để tô xanh || '
+            'Tầng 1: 5-9 từ IN HOA là câu CẢNH BÁO / chê thói quen cũ / nêu nỗi đau, có thể gọi tệp (CÁC BÁC, CHỊ EM, MỌI NGƯỜI — hạn chế dùng "các vợ"), đặt {...} quanh 2-4 từ đinh để tô xanh || '
             'Tầng 2: 12-20 từ văn nói tóm lại vì sao sản phẩm đỡ hơn cách cũ hoặc nó xử lý được những gì (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
@@ -502,7 +502,7 @@ def _build_prompt(
 
     voice_rule = (
         '  "voice_text": "<Câu HOOK mở đầu 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
-        f'Theo đúng công thức hook [{brief["angle_id"]}]: gọi thẳng tệp người xem (các vợ / chị em / các bác / mọi người theo target_user) + nỗi đau hoặc cảnh báo về thói quen cũ + chỉ ngay sang sản phẩm. '
+        f'Theo đúng công thức hook [{brief["angle_id"]}]: gọi thẳng tệp người xem (ưu tiên "các bác / chị em / mọi người" theo target_user, hạn chế dùng "các vợ") + nỗi đau hoặc cảnh báo về thói quen cũ + chỉ ngay sang sản phẩm. '
         'Giọng người bán hào hứng, thân mật, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG dùng mẫu sáo Sợ... thì né...>",\n'
     )
 
@@ -529,7 +529,7 @@ def _build_prompt(
             '(5) ĐỘ BỀN / DÙNG LÂU nếu nhìn thấy được (vd một bịch nhiều miếng, một tuýp dùng được lâu) — KHÔNG nói giá; '
             f'(6) CHỐT gọi đúng tệp theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
             'Clip ngắn được bỏ (4) hoặc (5) nhưng không bao giờ bỏ (1), (3), (6). '
-            'XƯNG HÔ theo target_user và giữ nhất quán cả bài: nội trợ/chị em -> \\"các vợ\\" / \\"chị em\\", nam hoặc trung niên -> \\"các bác\\", đối tượng chung -> \\"mọi người\\"; người nói xưng \\"mình\\" hoặc \\"em\\". '
+            'XƯNG HÔ theo target_user và giữ nhất quán cả bài: ưu tiên gọi "các bác" (đa dụng cho gia dụng, bếp núc, nam/nữ) hoặc "chị em" / "mọi người" (hạn chế dùng "các vợ"); người nói xưng "mình" hoặc "em". '
             'Câu dài ngắn đan xen, có từ đệm khẩu ngữ (nè, luôn á, thiệt sự, một phát là), giọng hào hứng tự nhiên, không viết như văn bản. '
             'TUYỆT ĐỐI KHÔNG lặp lại câu voice_text, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
             'CẤM: chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, kẻo lên giá, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ>",\n'
