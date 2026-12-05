@@ -574,6 +574,8 @@ def _build_prompt(
         '  "subject_y_pct": <số thực 0.25..0.85 — vị trí dọc trung bình của sản phẩm/tay thao tác chính trong video gốc (0.30=trên cao/có mặt người sát mép trên, 0.45=giữa khung, 0.70=nằm thấp ở nửa dưới cần đẩy lên để không bị thẻ trắng Y=1310 che)>,\n'
         '  "hook_y_pct": <số thực 0.25..0.85 — vị trí dọc của sản phẩm riêng tại đoạn hook_start>,\n'
         '  "frame_zoom": <số thực 1.0..1.20 — mặc định 1.0; chỉ tăng nhẹ 1.10..1.20 nếu sản phẩm nhỏ/xa hoặc nằm quá sát đáy cần nhích lên mạnh mà không hở viền>,\n'
+        '  "cn_sub_y_pct": <số thực 0.70..1.0 — nếu video gốc có phụ đề/chữ Trung Quốc ở nửa dưới, ghi vị trí mép TRÊN của dòng chữ đó (thường 0.76..0.84) để hệ thống giữ nó khuất hoàn toàn sau thẻ trắng Y=1310; nếu KHÔNG có chữ ở nửa dưới thì ghi 1.0>,\n'
+        '  "has_top_watermark": <true nếu có logo/chữ/watermark ở mép trên cùng 0..6% (vd Tiểu Hồng Thư/Douyin), ngược lại false>,\n'
         '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
         f'  "main_end": <số thực <= {first_dur:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {first_dur:.1f}>,\n'
         '  "cut_points": [<3 đến 7 mốc giây tăng dần trong phần chính (nhịp cắt nhanh 1.4-2.0s/cảnh, tránh cắt ngang thao tác)>],\n'
@@ -888,6 +890,12 @@ def analyze_videos(
     subject_y_pct = _clamp_y_pct(data.get("subject_y_pct"), 0.45)
     hook_y_pct = _clamp_y_pct(data.get("hook_y_pct"), subject_y_pct)
     frame_zoom = _clamp_zoom(data.get("frame_zoom"), 1.0)
+    try:
+        raw_cn = float(data.get("cn_sub_y_pct", 1.0))
+        cn_sub_y_pct = round(max(0.70, min(1.0, raw_cn)), 2)
+    except (TypeError, ValueError):
+        cn_sub_y_pct = 1.0
+    has_top_watermark = bool(data.get("has_top_watermark", False))
 
     raw_segs = data.get("segments") or []
     segments: list[dict] = []
@@ -1002,6 +1010,8 @@ def analyze_videos(
         "subject_y_pct": subject_y_pct,
         "hook_y_pct": hook_y_pct,
         "frame_zoom": frame_zoom,
+        "cn_sub_y_pct": cn_sub_y_pct,
+        "has_top_watermark": has_top_watermark,
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,

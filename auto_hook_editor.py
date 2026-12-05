@@ -372,6 +372,8 @@ def _render_hook_video_impl(
     subject_y_pct: float = 0.45,
     hook_y_pct: float | None = None,
     frame_zoom: float = 1.0,
+    cn_sub_y_pct: float = 1.0,
+    has_top_watermark: bool = False,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
     clips_list = source_clips if source_clips else [src_video]
@@ -475,17 +477,19 @@ def _render_hook_video_impl(
     base_zoom = max(1.0, min(1.20, float(frame_zoom)))
 
     def _build_shifted_crop(y_pct: float, zoom: float) -> str:
-        """Smart Reframe: center subject around Y=640 (above Y=1310 white card) without black borders."""
-        z = max(1.0, min(1.20, float(zoom)))
+        """Smart Reframe: center subject around Y=640, cut top watermark, and hide bottom CN subtitles behind Y=1310 card."""
+        z = max(1.0, min(1.22, float(zoom)))
         yp = max(0.25, min(0.85, float(y_pct)))
-        # Base scale 1120x1991 at zoom=1.0; if subject sits low, auto-zoom up to 1.22x so shift stays borderless
-        scale_h = int(round(1991 * z))
-        desired_shift = yp * scale_h - 640.0
-        max_shift = scale_h - 1500 - 16
-        if desired_shift > max_shift and z < 1.22:
-            # Solve yp * 1991 * z_need - 640 <= 1991 * z_need - 1516  =>  z_need >= 876 / (1991 * (1 - yp))
-            z_need = 876.0 / max(1.0, 1991.0 * (1.0 - yp))
-            z = min(1.22, max(z, z_need))
+        cn_y = max(0.70, min(1.0, float(cn_sub_y_pct)))
+        # Auto-zoom up to 1.22x if needed so shift_y neither reveals black borders nor lifts CN subs above Y=1310
+        for _ in range(8):
+            scale_h = int(round(1991 * z))
+            desired_shift = yp * scale_h - 640.0
+            max_border = scale_h - 1500 - 15
+            max_cn = int(round(cn_y * scale_h - 1340.0)) if cn_y < 0.96 else max_border
+            if desired_shift <= min(max_border, max_cn) or z >= 1.22:
+                break
+            z = min(1.22, z + 0.04)
         scale_w = int(round(1120 * z))
         scale_h = int(round(1991 * z))
         if scale_w % 2:
@@ -495,8 +499,11 @@ def _render_hook_video_impl(
         margin_x = max(2, (scale_w - 1080) // 2)
         amp_x = min(18, max(0, margin_x - 2))
         amp_y = 15
-        max_y = max(amp_y, scale_h - 1500 - amp_y)
-        shift_y = int(round(max(amp_y, min(max_y, yp * scale_h - 640.0))))
+        min_y = max(amp_y, int(round(0.06 * scale_h)) if has_top_watermark else amp_y)
+        max_border = max(min_y, scale_h - 1500 - amp_y)
+        max_cn = int(round(cn_y * scale_h - 1340.0)) if cn_y < 0.96 else max_border
+        upper_y = max(min_y, min(max_border, max_cn))
+        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 640.0))))
         return (
             f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,crop={scale_w}:{scale_h},"
             f"crop=1080:1500:x='{margin_x}+{amp_x}*sin(t*1.1)':y='{shift_y}+{amp_y}*cos(t*0.9)',pad=1080:1920:0:0,"
@@ -765,7 +772,9 @@ def main() -> int:
     parser.add_argument("--hook-duration", type=float, default=3.2, help="Thời lượng hook (mặc định: 3.2s)")
     parser.add_argument("--subject-y-pct", type=float, default=0.45, help="Tâm dọc chủ thể 0.25..0.85 để tự căn khung trên thẻ trắng (mặc định: 0.45)")
     parser.add_argument("--hook-y-pct", type=float, default=None, help="Tâm dọc chủ thể riêng cho đoạn Hook 3.2s (mặc định theo --subject-y-pct)")
-    parser.add_argument("--frame-zoom", type=float, default=1.0, help="Zoom nhẹ khung hình 1.0..1.20 để đẩy chủ thể thấp lên không hở viền (mặc định: 1.0)")
+    parser.add_argument("--frame-zoom", type=float, default=1.0, help="Zoom nhẹ khung hình 1.0..1.22 để đẩy chủ thể thấp lên không hở viền (mặc định: 1.0)")
+    parser.add_argument("--cn-sub-y-pct", type=float, default=1.0, help="Mép trên phụ đề chữ Trung 0.70..1.0 để giữ khuất sau thẻ trắng Y=1310 (1.0 = không có)")
+    parser.add_argument("--has-top-watermark", action="store_true", help="Cắt bỏ dải logo/watermark ở mép trên cùng 0..6%%")
     parser.add_argument("--main-start", type=float, default=0.0, help="Giây bắt đầu phần video chính")
     parser.add_argument("--main-end", type=float, default=0.0, help="Giây kết thúc phần video chính (0 = hết clip)")
     parser.add_argument(
@@ -881,6 +890,8 @@ def main() -> int:
                 subject_y_pct=args.subject_y_pct,
                 hook_y_pct=args.hook_y_pct,
                 frame_zoom=args.frame_zoom,
+                cn_sub_y_pct=args.cn_sub_y_pct,
+                has_top_watermark=args.has_top_watermark,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)

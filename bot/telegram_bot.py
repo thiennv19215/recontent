@@ -705,6 +705,10 @@ def _render_from_plan_sync(
         cmd.extend(["--hook-y-pct", str(plan["hook_y_pct"])])
     if plan.get("frame_zoom") is not None:
         cmd.extend(["--frame-zoom", str(plan["frame_zoom"])])
+    if plan.get("cn_sub_y_pct") is not None and float(plan["cn_sub_y_pct"]) < 0.99:
+        cmd.extend(["--cn-sub-y-pct", str(plan["cn_sub_y_pct"])])
+    if plan.get("has_top_watermark"):
+        cmd.append("--has-top-watermark")
     if plan.get("segments"):
         cmd.extend(["--segments-json", json.dumps(plan["segments"], ensure_ascii=False)])
     if plan.get("cut_points"):
