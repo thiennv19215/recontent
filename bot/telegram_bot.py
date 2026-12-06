@@ -88,7 +88,8 @@ def _cleanup_stale_files() -> None:
     if MANUAL_STAGING_DIR.exists():
         for f in MANUAL_STAGING_DIR.iterdir():
             try:
-                if f.is_file() and (now - f.stat().st_mtime > 21600):
+                max_age = 1200 if f.name.startswith("reroll_") else 21600
+                if f.is_file() and (now - f.stat().st_mtime > max_age):
                     f.unlink(missing_ok=True)
             except Exception:
                 pass
@@ -97,6 +98,10 @@ def _cleanup_stale_files() -> None:
 USER_PREFS: dict[int, dict[str, str]] = _load_prefs()
 MANUAL_SESSIONS: dict[int, dict] = {}
 REVIEW_SESSIONS: dict[int, dict] = {}
+# Recent finished jobs cached up to 20m (max 3 per user) so the user can click "🔄 Dựng lại kịch bản khác"
+REROLLED_JOBS: dict[str, dict] = {}
+REROLL_TTL_SEC = 1200
+REROLL_MAX_PER_USER = 3
 # Videos waiting for the user to choose script / product info / AI-write before analysis.
 # Keyed by a per-video id so several videos can wait at the same time without overwriting each other.
 PENDING_SP: dict[str, dict] = {}
@@ -560,6 +565,19 @@ async def cmd_myid(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(f"Telegram User ID của bạn là: {uid}")
 
 
+async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _is_authorized(update.effective_user.id if update.effective_user else None):
+        return
+    uid = update.effective_user.id
+    my_waiting = sum(1 for v in PENDING_SP.values() if v.get("user_id") == uid)
+    await update.message.reply_text(
+        "📊 TRẠNG THÁI HÀNG CHỜ BOT\n"
+        f"• Đang phân tích AI: {ACTIVE_TASKS} tác vụ\n"
+        f"• Đang đợi / render video: {QUEUED_COUNT} video\n"
+        f"• Đang chờ bạn chọn kịch bản: {my_waiting} video"
+    )
+
+
 async def cmd_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
@@ -784,6 +802,52 @@ def _render_from_plan_sync(
     return mp4_path, audio_path, thumb_path, drive_info
 
 
+def _cache_reroll_job(user_id: int, src_path: Path, plan: dict) -> str:
+    """Keep a 20-minute copy of source clip(s) (max 3 per user) for one-click script reroll."""
+    now = time.time()
+    for k in [k for k, v in REROLLED_JOBS.items() if now - v.get("ts", 0) > REROLL_TTL_SEC]:
+        old = REROLLED_JOBS.pop(k, None)
+        if old:
+            for p in old.get("paths", []):
+                Path(p).unlink(missing_ok=True)
+    mine = sorted([(k, v) for k, v in REROLLED_JOBS.items() if v.get("user_id") == user_id], key=lambda kv: kv[1].get("ts", 0))
+    while len(mine) >= REROLL_MAX_PER_USER:
+        old_k, old_v = mine.pop(0)
+        REROLLED_JOBS.pop(old_k, None)
+        for p in old_v.get("paths", []):
+            Path(p).unlink(missing_ok=True)
+    rid = f"{user_id}_{int(now * 1000) % 10000000}"
+    MANUAL_STAGING_DIR.mkdir(parents=True, exist_ok=True)
+    raw_paths = [src_path] + [Path(p) for p in (plan.get("extra_paths") or [])]
+    cached_paths: list[str] = []
+    for idx, p in enumerate(raw_paths):
+        if p.exists():
+            dst = MANUAL_STAGING_DIR / f"reroll_{rid}_{idx}.mp4"
+            shutil.copy2(p, dst)
+            cached_paths.append(str(dst))
+    if not cached_paths:
+        return ""
+    REROLLED_JOBS[rid] = {
+        "user_id": user_id,
+        "paths": cached_paths,
+        "hint": str(plan.get("_hint", "")),
+        "custom_hook": str(plan.get("_custom_hook", "")),
+        "manual_start": plan.get("_manual_start"),
+        "ts": now,
+    }
+    return rid
+
+
+def _build_tiktok_hashtags(plan: dict) -> str:
+    tags = ["#giadungthongminh", "#meohaydoisong", "#reviewthat"]
+    slug = str(plan.get("title_slug", "")).strip()
+    if slug and slug not in {"video_auto", "custom_hook_video", "reup_color_only", "voice_custom_video"}:
+        clean_tag = re.sub(r"[^a-z0-9]", "", slug.lower())[:24]
+        if len(clean_tag) >= 4:
+            tags.insert(0, f"#{clean_tag}")
+    return " ".join(tags[:4])
+
+
 async def _enqueue_render_plan(
     reply_target,
     user_id: int,
@@ -846,14 +910,21 @@ async def _enqueue_render_plan(
                 timeout=render_timeout + 300,
             )
             size_mb = mp4_path.stat().st_size / (1024 * 1024)
-            caption = (
-                f"Mode: {prefs['overlay_mode']} | Hook: {plan.get('hook_start', 0)}s | "
-                f"Trim: {plan.get('main_start', 0)}-{plan.get('main_end', 0)}s | {prefs['color_preset']} | {size_mb:.1f}MB\n"
-                f"Tiêu đề: {plan.get('hook_text', '')}"
-            )
-            if plan.get("commentary"):
-                caption += f"\n🎙️ Thoại: {plan['commentary'][:250]}..."
-            menu_markup = InlineKeyboardMarkup([[InlineKeyboardButton("🎛️ Đổi chế độ (/menu)", callback_data="act:menu")]])
+            reroll_id = await asyncio.to_thread(_cache_reroll_job, user_id, src_path, plan) if not plan.get("commentary_audio") else ""
+            spoken_parts = [x for x in (plan.get("voice_text", "").strip(), plan.get("commentary", "").strip()) if x]
+            spoken_full = " ".join(spoken_parts).strip()
+            hashtags = _build_tiktok_hashtags(plan)
+            caption_lines = [f"🏷️ Thẻ: {plan.get('hook_text', '')}"]
+            if spoken_full:
+                caption_lines.append(f"🎙️ Thoại: {spoken_full}")
+            caption_lines.append(f"{hashtags}")
+            caption_lines.append(f"⚙️ {prefs['overlay_mode']} | Hook {plan.get('hook_start', 0)}s | {prefs['color_preset']} | {size_mb:.1f}MB")
+            caption = "\n".join(caption_lines)
+            btn_rows = []
+            if reroll_id:
+                btn_rows.append([InlineKeyboardButton("🔄 Dựng lại kịch bản khác", callback_data=f"reroll:{reroll_id}")])
+            btn_rows.append([InlineKeyboardButton("🎛️ Đổi chế độ (/menu)", callback_data="act:menu")])
+            menu_markup = InlineKeyboardMarkup(btn_rows)
             if drive_info:
                 caption += f"\n\n🎬 Video Drive:\n{drive_info['webViewLink']}"
                 if drive_info.get("audio_webViewLink"):
@@ -1199,6 +1270,34 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             prefs["color_preset"] = data.split(":", 1)[1]
             text, markup = _build_main_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
+        elif data.startswith("reroll:"):
+            rid = data.split(":", 1)[1]
+            entry = REROLLED_JOBS.get(rid)
+            if not entry or entry.get("user_id") != user.id:
+                await query.answer("Video nguồn đã hết hạn (sau 20 phút), bạn gửi lại video nhé.", show_alert=True)
+                return
+            src_list = [Path(p) for p in entry.get("paths", []) if Path(p).exists()]
+            if not src_list:
+                REROLLED_JOBS.pop(rid, None)
+                await query.answer("Video nguồn đã bị dọn, bạn gửi lại video nhé.", show_alert=True)
+                return
+            await query.answer("Đang viết kịch bản mới và dựng lại...")
+            work_paths: list[Path] = []
+            for idx_w, sp in enumerate(src_list):
+                wp = MANUAL_STAGING_DIR / f"rrwork_{user.id}_{int(time.time()*1000)}_{idx_w}.mp4"
+                shutil.copy2(sp, wp)
+                work_paths.append(wp)
+            asyncio.create_task(
+                _run_ai_pipeline(
+                    query.message,
+                    user.id,
+                    work_paths,
+                    entry.get("hint", ""),
+                    entry.get("custom_hook", ""),
+                    entry.get("manual_start"),
+                )
+            )
+            return
         elif data == "act:menu":
             text, markup = _build_video_settings_card(prefs)
             await query.message.reply_text(text, reply_markup=markup)
@@ -1604,6 +1703,9 @@ async def _run_ai_pipeline(
             plan["hook_start"] = manual_start
         if n > 1:
             plan["extra_paths"] = [str(p) for p in paths[1:]]
+        plan["_hint"] = hint
+        plan["_custom_hook"] = custom_hook
+        plan["_manual_start"] = manual_start
         await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
     except asyncio.TimeoutError:
         for p in paths:
@@ -1707,7 +1809,7 @@ async def _ask_product_info(
 
 
 async def _process_media_group_after_delay(group_id: str) -> None:
-    await asyncio.sleep(2.2)
+    await asyncio.sleep(3.5)
     buf = MEDIA_GROUP_BUFFERS.pop(group_id, None)
     if not buf:
         return
@@ -2037,6 +2139,7 @@ def main() -> None:
     app.add_handler(CommandHandler("menu", cmd_menu))
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("myid", cmd_myid))
+    app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("mode", cmd_mode))
     app.add_handler(CommandHandler("hook", cmd_hook))
     app.add_handler(CommandHandler("preset", cmd_preset))
