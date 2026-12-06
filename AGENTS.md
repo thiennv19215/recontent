@@ -68,13 +68,13 @@
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)
 - **Bộ lọc màu tối lì (`dark_matte` — mặc định giống script Telegram Bot) + Lớp phủ màu nhẹ (Reup Color Shift):**
   ```
-  eq=contrast=1.06:brightness=-0.015:saturation=0.95:gamma=0.97,
-  colorbalance=rs=-0.015:gs=-0.015:bs=0.01:rm=-0.015:gm=-0.015:bm=0.01,
-  drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.07:t=fill,
+  eq=contrast=1.04:brightness=-0.005:saturation=0.97:gamma=0.99,
+  colorbalance=rs=-0.01:gs=-0.01:bs=0.008:rm=-0.01:gm=-0.01:bm=0.008,
+  drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.035:t=fill,
   unsharp=lx=3:ly=3:la=0.45,
   vignette=PI/5.5
   ```
-  - Phủ lớp tint đen/xám tối nhẹ 7% (`#0B0E14@0.07`) kết hợp hạ nhẹ độ sáng (`brightness=-0.015`) và độ bão hòa (`saturation=0.95`), đẩy nhẹ tông lạnh shadow/midtone để tạo cảm giác tối lì (matte) đồng bộ với bot và làm lệch biểu đồ Color Histogram so với video gốc.
+  - Phủ lớp tint đen/xám mờ siêu nhẹ 3.5% (`#0B0E14@0.035`) kết hợp hạ rất nhẹ độ sáng (`brightness=-0.005`) và độ bão hòa (`saturation=0.97`), giữ hình trong sáng tự nhiên mà vẫn làm lệch biểu đồ Color Histogram so với video gốc (bỏ hoàn toàn lớp phủ vàng).
   - Làm nét vi sợi vải bằng `unsharp` để bẻ gãy bộ nhận diện kernel viền của AI.
   - Viền mờ nhẹ 4 góc (`vignette`) phá ma trận SSIM/pHash biên.
 - **Phủ hạt Film Grain vi lượng (`noise filter`):** Áp dụng hạt nhiễu động siêu mịn (`noise=alls=4:allf=t+u`) trên từng khung hình.

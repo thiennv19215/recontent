@@ -167,7 +167,6 @@ def _build_video_card_text(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMa
     col_label = {
         "natural_warm": "Tự nhiên",
         "dark_matte": "Đen mờ",
-        "warm_gold": "Vàng ấm",
         "cool_shift": "Xanh mát",
     }.get(prefs["color_preset"], prefs["color_preset"])
     flip_label = {"off": "Giữ góc", "hflip": "Lật ngang", "split_flip": "Lật 4s"}.get(prefs.get("flip_mode", "off"), "Giữ góc")
@@ -234,7 +233,6 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     col_names = {
         "dark_matte": "Đen mờ (Mặc định)",
         "natural_warm": "Tự nhiên",
-        "warm_gold": "Vàng ấm",
         "cool_shift": "Xanh mát",
     }
     ov_names = {
@@ -279,7 +277,6 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
                 InlineKeyboardButton(_p(col == "natural_warm", "Tự nhiên"), callback_data="vid:set_col:natural_warm"),
             ],
             [
-                InlineKeyboardButton(_p(col == "warm_gold", "Vàng ấm"), callback_data="vid:set_col:warm_gold"),
                 InlineKeyboardButton(_p(col == "cool_shift", "Xanh mát"), callback_data="vid:set_col:cool_shift"),
             ],
             [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
@@ -407,7 +404,6 @@ def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
     col_label = {
         "natural_warm": "Tự nhiên",
         "dark_matte": "Đen mờ",
-        "warm_gold": "Vàng ấm",
         "cool_shift": "Xanh mát",
     }.get(prefs["color_preset"], prefs["color_preset"])
     mute_label = "Tắt" if prefs.get("mute_orig") else "Bật"
@@ -455,7 +451,6 @@ def _build_advanced_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMark
     col_label = {
         "natural_warm": "Tự nhiên",
         "dark_matte": "Đen mờ",
-        "warm_gold": "Vàng ấm",
         "cool_shift": "Xanh mát",
     }.get(prefs["color_preset"], "")
     mute_label = "Tắt" if prefs.get("mute_orig") else "Bật"
@@ -599,8 +594,8 @@ async def cmd_preset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
     val = (context.args[0] if context.args else "").strip()
-    if val not in {"natural_warm", "dark_matte", "fresh_day", "warm_gold", "amber_film", "cool_shift"}:
-        await update.message.reply_text("Chọn 1 trong: natural_warm, dark_matte, fresh_day, warm_gold, amber_film, cool_shift")
+    if val not in {"natural_warm", "dark_matte", "fresh_day", "cool_shift"}:
+        await update.message.reply_text("Chọn 1 trong: dark_matte, natural_warm, fresh_day, cool_shift")
         return
     _get_prefs(update.effective_user.id)["color_preset"] = val
     text, markup = _build_main_menu(_get_prefs(update.effective_user.id))
@@ -1040,9 +1035,9 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             text, markup = _build_advanced_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "cyc:col":
-            order = ["natural_warm", "dark_matte", "warm_gold", "cool_shift"]
+            order = ["dark_matte", "natural_warm", "cool_shift"]
             cur = prefs["color_preset"]
-            prefs["color_preset"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "natural_warm"
+            prefs["color_preset"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "dark_matte"
             text, markup = _build_advanced_menu(prefs)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "cyc:mute":

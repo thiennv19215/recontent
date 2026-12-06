@@ -180,18 +180,6 @@ COLOR_PRESETS = {
         "hue=h=-2:s=1.02,"
         "colorbalance=rs=0.01:gs=0.02:bs=0.01:rm=0.02:gm=0.03:bm=-0.01:rh=0.03:gh=0.03:bh=0.0"
     ),
-    "warm_gold": (
-        "eq=contrast=1.07:brightness=0.015:saturation=1.14:gamma=0.97,"
-        "hue=h=4:s=1.04,"
-        "colorbalance=rs=0.07:gs=0.04:bs=-0.07:rm=0.06:gm=0.04:bm=-0.06:rh=0.04:gh=0.03:bh=-0.05,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=#FFB84D@0.06:t=fill"
-    ),
-    "amber_film": (
-        "eq=contrast=1.08:brightness=0.01:saturation=1.12:gamma=0.96,"
-        "hue=h=6:s=1.03,"
-        "colorbalance=rs=0.09:gs=0.05:bs=-0.08:rm=0.07:gm=0.04:bm=-0.07,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=#FFA726@0.07:t=fill"
-    ),
     "cool_shift": (
         "eq=contrast=1.07:brightness=0.01:saturation=1.10:gamma=0.98,"
         "hue=h=-5:s=1.03,"
@@ -199,9 +187,9 @@ COLOR_PRESETS = {
         "drawbox=x=0:y=0:w=iw:h=ih:color=#4FC3F7@0.05:t=fill"
     ),
     "dark_matte": (
-        "eq=contrast=1.06:brightness=-0.015:saturation=0.95:gamma=0.97,"
-        "colorbalance=rs=-0.015:gs=-0.015:bs=0.01:rm=-0.015:gm=-0.015:bm=0.01,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.07:t=fill"
+        "eq=contrast=1.04:brightness=-0.005:saturation=0.97:gamma=0.99,"
+        "colorbalance=rs=-0.01:gs=-0.01:bs=0.008:rm=-0.01:gm=-0.01:bm=0.008,"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.035:t=fill"
     ),
 }
 
@@ -221,7 +209,7 @@ def render_clean_reup_video(
     main_start: float = 0.0,
     main_end: float = 0.0,
     use_lofi: bool = False,
-    color_preset: str = "warm_gold",
+    color_preset: str = "dark_matte",
     commentary_mp3: Path | None = None,
     commentary_orig_vol: float = 0.18,
     mute_original: bool = False,
@@ -248,7 +236,7 @@ def render_clean_reup_video(
 
     total_out_dur = max(main_src_dur / v_tempo, c_dur)
 
-    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
+    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["dark_matte"])
     flip_f = _flip_filter(flip_mode, is_hook=False)
     visual_grade = (
         "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
@@ -356,7 +344,7 @@ def _render_hook_video_impl(
     main_start: float = 0.0,
     main_end: float = 0.0,
     use_lofi: bool = False,
-    color_preset: str = "warm_gold",
+    color_preset: str = "dark_matte",
     overlay_mode: str = "hook_3s",
     commentary_mp3: Path | None = None,
     commentary_orig_vol: float = 0.18,
@@ -469,7 +457,7 @@ def _render_hook_video_impl(
     freeze_f = f",tpad=stop_mode=clone:stop_duration={freeze_extra:.3f}" if freeze_extra > 0.01 else ""
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
-    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["warm_gold"])
+    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["dark_matte"])
     hook_flip = _flip_filter(flip_mode, is_hook=True)
     main_flip = _flip_filter(flip_mode, is_hook=False)
     base_y_pct = max(0.25, min(0.85, float(subject_y_pct)))
@@ -780,8 +768,8 @@ def main() -> int:
     parser.add_argument(
         "--color-preset",
         choices=tuple(COLOR_PRESETS.keys()),
-        default="warm_gold",
-        help="Tông lớp phủ màu nhẹ lách reup (mặc định: warm_gold ngả vàng ấm)",
+        default="dark_matte",
+        help="Tông lớp phủ màu nhẹ lách reup (mặc định: dark_matte đen mờ nhẹ)",
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
     parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip"), default="off", help="Lật trái/phải khung hình: off, hflip (toàn bộ), split_flip (đổi góc mỗi 4s)")

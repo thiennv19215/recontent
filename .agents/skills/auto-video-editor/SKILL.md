@@ -75,13 +75,13 @@ description: >-
 - **Thị giác (Visual):**
   - **Bộ lọc màu tối lì `dark_matte` (mặc định, giống Telegram Bot):**
     ```
-    eq=contrast=1.06:brightness=-0.015:saturation=0.95:gamma=0.97,
-    colorbalance=rs=-0.015:gs=-0.015:bs=0.01:rm=-0.015:gm=-0.015:bm=0.01,
-    drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.07:t=fill,
+    eq=contrast=1.04:brightness=-0.005:saturation=0.97:gamma=0.99,
+    colorbalance=rs=-0.01:gs=-0.01:bs=0.008:rm=-0.01:gm=-0.01:bm=0.008,
+    drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.035:t=fill,
     unsharp=lx=3:ly=3:la=0.45,
     vignette=PI/5.5
     ```
-    - Phủ tint tối nhẹ 7% (`#0B0E14@0.07`), hạ nhẹ độ sáng và độ bão hòa, đẩy tông lạnh shadow/midtone để lệch biểu đồ Color Histogram so với video gốc.
+    - Phủ tint đen mờ siêu nhẹ 3.5% (`#0B0E14@0.035`), hạ rất nhẹ độ sáng và độ bão hòa để giữ video trong sáng mà vẫn lệch biểu đồ Color Histogram so với video gốc (bỏ lớp phủ vàng).
     - `unsharp` làm nét vi sợi để bẻ gãy bộ nhận diện kernel viền của AI.
     - `vignette` viền mờ 4 góc phá ma trận SSIM/pHash biên.
   - **Phủ hạt Film Grain:** `noise=alls=4:allf=t+u`.
