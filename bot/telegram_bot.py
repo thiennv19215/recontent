@@ -18,6 +18,8 @@ from pathlib import Path
 from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
     Update,
 )
@@ -543,11 +545,24 @@ def _parse_caption_or_hook(
     return "", "", None
 
 
+def _bottom_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        [
+            [KeyboardButton("🎛️ Chế độ & Cài đặt"), KeyboardButton("📊 Hàng chờ")],
+            [KeyboardButton("🎯 Kiểu làm video"), KeyboardButton("🧩 Mẫu khung")],
+            [KeyboardButton("🔽 Ẩn bàn phím")],
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+    )
+
+
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_authorized(update.effective_user.id if update.effective_user else None):
         return
     prefs = _get_prefs(update.effective_user.id)
     text, markup = _build_video_settings_card(prefs)
+    await update.message.reply_text("⚡ Thanh điều khiển nhanh đã sẵn sàng ở dưới.", reply_markup=_bottom_keyboard())
     await update.message.reply_text(text, reply_markup=markup)
 
 
@@ -556,6 +571,7 @@ async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     prefs = _get_prefs(update.effective_user.id)
     text, markup = _build_video_settings_card(prefs)
+    await update.message.reply_text("⚡ Thanh điều khiển nhanh đã sẵn sàng ở dưới.", reply_markup=_bottom_keyboard())
     await update.message.reply_text(text, reply_markup=markup)
 
 
@@ -1428,6 +1444,26 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     prefs = _get_prefs(user.id)
+
+    # Bottom persistent ReplyKeyboard shortcuts (checked before any pending text capture)
+    if txt == "🎛️ Chế độ & Cài đặt":
+        t, m = _build_video_settings_card(prefs)
+        await update.message.reply_text(t, reply_markup=m)
+        return
+    if txt == "📊 Hàng chờ":
+        await cmd_status(update, context)
+        return
+    if txt == "🎯 Kiểu làm video":
+        t, m = _build_video_settings_card(prefs, submenu="rm")
+        await update.message.reply_text(t, reply_markup=m)
+        return
+    if txt == "🧩 Mẫu khung":
+        t, m = _build_video_settings_card(prefs, submenu="tpl")
+        await update.message.reply_text(t, reply_markup=m)
+        return
+    if txt == "🔽 Ẩn bàn phím":
+        await update.message.reply_text("Đã thu gọn thanh nút. Gõ /menu để mở lại bất cứ lúc nào.", reply_markup=ReplyKeyboardRemove())
+        return
 
     # 0. Script / product info for a video waiting on the per-video prompt
     reply_to = update.message.reply_to_message.message_id if update.message.reply_to_message else None
