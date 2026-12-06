@@ -174,37 +174,37 @@ _PRICE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Matrix for controlled anti-repeat variation across consecutive videos
+# Matrix for controlled anti-repeat variation across consecutive videos (intent-based, NOT rigid fill-in-the-blank)
 _STORY_ANGLES: list[tuple[str, str, str]] = [
     (
-        "shock_truth",
-        "Hook kiểu [hậu quả bất ngờ của thói quen cũ] là có thật + gọi tệp + bảo bỏ ngay đồ cũ",
-        "Phong cách (sản phẩm khác, không chép): 'Ngủ gối cũ lâu năm nổi mụn là có thật đấy các chị em ạ, thay ngay cái gối xẹp này đi.'",
-    ),
-    (
-        "dont_warning",
-        "Hook kiểu cảnh báo 'Đừng để [đồ cũ/thói quen] thành [hậu quả]' + gọi tệp",
-        "Phong cách (sản phẩm khác, không chép): 'Đừng để cái thớt gỗ thành ổ nấm mốc nữa các bác ơi.'",
-    ),
-    (
-        "nobody_throws",
-        "Hook kiểu '[vấn đề] bây giờ ai mà còn [cách cũ tốn công/vứt bỏ] nữa' + gọi tệp + 'chỉ cần [sản phẩm] là...'",
-        "Phong cách (sản phẩm khác, không chép): 'Giày trắng ố vàng bây giờ ai mà vứt đi nữa mọi người ơi, chỉ cần xịt em này là trắng lại.'",
-    ),
-    (
-        "the_more_the_worse",
-        "Hook kiểu 'Càng [thói quen cũ] càng [hậu quả]' + '[tệp] biết chưa' rồi giải thích ngay",
-        "Phong cách (sản phẩm khác, không chép): 'Càng chà mạnh càng xước nồi, các chị em biết chưa.'",
-    ),
-    (
-        "whose_problem",
-        "Hook kiểu '[vấn đề] của [tệp] nào [mức độ nặng] mà không muốn [phiền phức] thì tham khảo ngay [em này]'",
-        "Phong cách (sản phẩm khác, không chép): 'Tóc của chị nào rụng đầy nhà mà không muốn ngày nào cũng phải quét thì tham khảo ngay em này.'",
-    ),
-    (
         "stop_old_way",
-        "Hook kiểu 'Bỏ ngay [đồ cũ] đi [tệp] ơi' + lý do ngắn gây giật mình",
-        "Phong cách (sản phẩm khác, không chép): 'Bỏ ngay cái chổi lông gà đi các bác ơi, quét tới đâu bụi bay tới đó.'",
+        "Dứt khoát khuyên bỏ cách/đồ cũ bất tiện và đổi sang cái mới (diễn đạt tự nhiên theo đúng đồ, KHÔNG lặp mãi một khuôn chữ 'Bỏ ngay...').",
+        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Thôi thay cái chổi lông gà bụi mù kia đi các bác ơi, lau bằng khăn này một lượt là sạch.'",
+    ),
+    (
+        "warning_pain",
+        "Nhắc một rủi ro/bất tiện có thật trong sinh hoạt mà nhiều người hay chủ quan (nói như người nhà nhắc nhau, KHÔNG ép khuôn 'Đừng để...').",
+        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Thớt gỗ ẩm lâu ngày dễ mốc lắm các bác ạ, nhà có trẻ nhỏ đổi sang loại này cho yên tâm.'",
+    ),
+    (
+        "curious_twist",
+        "Quay xe / bất ngờ từ hình ảnh đang chiếu: nhìn ngoài tưởng mỏng/nhỏ/bình thường nhưng lúc thử thật lại khác hẳn.",
+        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Lúc đầu nhìn cứ tưởng mỏng dính dễ rách, ai dè kéo bọc nguyên cái tô lớn vẫn êm ru.'",
+    ),
+    (
+        "spot_detail",
+        "Vào thẳng 1 chi tiết ăn tiền đang hiện ở 3 giây đầu (nút bấm, độ chắc, ánh sáng, lực kẹp...) để người xem khựng lại nhìn.",
+        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Ăn nhau đúng ở cái đầu xoay này nè các bác, góc kẹt dưới gầm tủ đưa vào phát sạch liền.'",
+    ),
+    (
+        "tribe_empathy",
+        "Đồng cảm đúng người đang gặp cảnh phiền hàng ngày, nói thẳng vào nỗi ngán của họ rồi mở ra cách nhàn hơn.",
+        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Bác nào hay phải cọ nồi cháy đen mà ngán cảnh đau tay thì ngó thử em này đi.'",
+    ),
+    (
+        "casual_discovery",
+        "Kể như vừa phát hiện ra món đồ giúp việc nhà nhẹ tênh so với cách làm cũ tốn công (tự nhiên, gần gũi như buôn chuyện).",
+        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Giờ mới biết có kiểu bình xịt bọt sẵn thế này, rửa bếp nhàn hơn trước cả khúc luôn.'",
     ),
 ]
 
@@ -217,20 +217,20 @@ _PERSONAS: list[tuple[str, str]] = [
 
 _CARD_PATTERNS: list[tuple[str, str]] = [
     (
-        "warning_dont",
-        "Tầng 1 cảnh báo 'ĐỪNG ĐỂ [đồ cũ] THÀNH [hậu quả]' + nhấn xanh {...} || Tầng 2 so cách cũ với sản phẩm + lợi ích chính (12-20 từ). Phong cách (sản phẩm khác, KHÔNG chép): 'ĐỪNG ĐỂ THỚT GỖ {THÀNH Ổ NẤM MỐC} || Thớt nhựa kháng khuẩn ít thấm nước, rửa xong dựng lên là khô, không ám mùi như thớt gỗ'",
+        "warning_contrast",
+        "Tầng 1: 5-9 từ IN HOA cảnh báo nhẹ hoặc nêu thói quen cũ cần bỏ, đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-20 từ so cách cũ với sản phẩm mới. KHÔNG ép khuôn chữ cố định; tham khảo (sản phẩm khác): 'THỚT GỖ ẨM LÂU DỄ {NẤM MỐC LẮM} || Thớt nhựa kháng khuẩn ít thấm nước, rửa xong dựng lên là khô ráo gọn gàng'",
     ),
     (
-        "the_more_the_worse",
-        "Tầng 1 'CÀNG [thói quen cũ] CÀNG [hậu quả] + GỌI TỆP BIẾT CHƯA' + nhấn xanh {...} || Tầng 2 'So với [cách cũ] thì [sản phẩm] [lợi ích], [cách dùng gọn]'. Phong cách (sản phẩm khác, KHÔNG chép): '{CÀNG CHÀ CÀNG XƯỚC} CÁC CHỊ BIẾT CHƯA || So với búi sắt thì miếng bọt này nhẹ tay hơn nhiều, nồi chống dính vẫn bóng mà vết cháy vẫn sạch'",
+        "curious_twist",
+        "Tầng 1: 5-9 từ IN HOA khơi tò mò / lật góc bất ngờ từ hình ảnh, đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-20 từ giải thích điều bất ngờ thấy trên clip. Tham khảo (sản phẩm khác): 'NHÌN MỎNG MÀ {CHỊU LỰC KHỎE GHÊ} || Tưởng kéo nhẹ là rách ai dè chụp vừa cả tô lớn lẫn đĩa sành'",
     ),
     (
-        "dont_throw_yet",
-        "Tầng 1 '[vấn đề] ĐỪNG VỘI [vứt/bỏ/thay]' + nhấn xanh {...} || Tầng 2 kể sản phẩm xử lý được những gì (12-20 từ). Phong cách (sản phẩm khác, KHÔNG chép): 'GIÀY TRẮNG Ố VÀNG {ĐỪNG VỘI VỨT ĐI} || Từ vết ố đế cao su đến vết bùn khô, xịt một lượt chải nhẹ là trắng lại'",
+        "spot_detail",
+        "Tầng 1: 5-9 từ IN HOA soi đúng 1 chi tiết ăn tiền của sản phẩm, đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-20 từ tả chi tiết đó giúp ích gì khi dùng thật. Tham khảo (sản phẩm khác): 'ĂN NHAU Ở {ĐẦU XOAY GÓC NÀY} || Luồn sâu dưới gầm ghế hay khe tủ hẹp một lượt là gom sạch bụi'",
     ),
     (
-        "stop_old_way",
-        "Tầng 1 'BỎ NGAY [đồ cũ] ĐI + gọi tệp' + nhấn xanh {...} || Tầng 2 vì sao sản phẩm mới đỡ hơn (12-20 từ). Phong cách (sản phẩm khác, KHÔNG chép): 'BỎ NGAY {CHỔI LÔNG GÀ} ĐI CÁC BÁC || Khăn tĩnh điện hút bụi chứ không làm bụi bay, lau một lượt là kệ tủ sạch bong'",
+        "tribe_need",
+        "Tầng 1: 5-9 từ IN HOA gọi đúng nỗi phiền của tệp khách, đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-20 từ nêu cách sản phẩm giải quyết gọn. Tham khảo (sản phẩm khác): 'HAY RỬA NỒI CHẢO {NGÁN NHẤT DÍNH MỠ} || Bấm nhẹ là bọt tự ra, chà sạch nhanh mà tay không phải chạm nước rửa chén'",
     ),
 ]
 
@@ -487,7 +487,7 @@ def _build_prompt(
         if custom_hook
         else (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
-            'Tầng 1: 5-9 từ IN HOA là câu CẢNH BÁO / chê thói quen cũ / nêu nỗi đau, có thể gọi tệp (CÁC BÁC, CHỊ EM, MỌI NGƯỜI — hạn chế dùng "các vợ"), đặt {...} quanh 2-4 từ đinh để tô xanh || '
+            'Tầng 1: 5-9 từ IN HOA ngắn gọn, tự nhiên theo đúng sắc thái đã chọn (KHÔNG rập khuôn mãi một kiểu "BỎ NGAY..." hay "ĐỪNG ĐỂ..."), đặt {...} quanh 2-4 từ đinh để tô xanh || '
             'Tầng 2: 12-20 từ văn nói tóm lại vì sao sản phẩm đỡ hơn cách cũ hoặc nó xử lý được những gì (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
@@ -502,7 +502,7 @@ def _build_prompt(
 
     voice_rule = (
         '  "voice_text": "<Câu HOOK mở đầu 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
-        f'Theo đúng công thức hook [{brief["angle_id"]}]: gọi thẳng tệp người xem (ưu tiên "các bác / chị em / mọi người" theo target_user, hạn chế dùng "các vợ") + nỗi đau hoặc cảnh báo về thói quen cũ + chỉ ngay sang sản phẩm. '
+        f'Theo đúng hướng mở đầu [{brief["angle_id"]}] và Vai [{brief["persona_id"]}]: mở đầu tự nhiên như người nói thật, KHÔNG rập khuôn công thức máy móc, ưu tiên xưng "các bác / chị em / mọi người" khi gọi người xem (hạn chế dùng "các vợ"). '
         'Giọng người bán hào hứng, thân mật, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG dùng mẫu sáo Sợ... thì né...>",\n'
     )
 
