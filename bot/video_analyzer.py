@@ -15,12 +15,27 @@ import random
 import re
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 import requests
 
 LAST_CALL_FILE = Path("/tmp/editbancontent_gemini_last.ts")
+
+
+def _check_cancel(cancel_event: threading.Event | None) -> None:
+    if cancel_event is not None and cancel_event.is_set():
+        raise TimeoutError("Phân tích AI đã bị hủy do quá thời gian.")
+
+
+def _sleep_cancelable(seconds: float, cancel_event: threading.Event | None) -> None:
+    if seconds <= 0:
+        return
+    if cancel_event is None:
+        time.sleep(seconds)
+    elif cancel_event.wait(seconds):
+        raise TimeoutError("Phân tích AI đã bị hủy do quá thời gian.")
 
 
 def load_dotenv(env_path: Path) -> None:
@@ -34,10 +49,11 @@ def load_dotenv(env_path: Path) -> None:
         os.environ[k.strip()] = v.strip().strip('"').strip("'")
 
 
-def _wait_rate_limit(min_interval: float) -> None:
+def _wait_rate_limit(min_interval: float, cancel_event: threading.Event | None = None) -> None:
     """Enforce minimum spacing between Vision API calls across processes."""
     if min_interval <= 0 or fcntl is None:
         return
+    _check_cancel(cancel_event)
     LAST_CALL_FILE.parent.mkdir(parents=True, exist_ok=True)
     with LAST_CALL_FILE.open("a+", encoding="utf-8") as lock_f:
         fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX)
@@ -49,7 +65,7 @@ def _wait_rate_limit(min_interval: float) -> None:
             if elapsed < min_interval:
                 wait_s = min_interval - elapsed
                 print(f"[RATE_LIMIT] Chờ {wait_s:.1f}s để giãn cách Gemini API...", flush=True)
-                time.sleep(wait_s)
+                _sleep_cancelable(wait_s, cancel_event)
             lock_f.seek(0)
             lock_f.truncate()
             lock_f.write(f"{time.time():.3f}")
@@ -59,10 +75,11 @@ def _wait_rate_limit(min_interval: float) -> None:
 
 
 def _post_with_retry(url: str, *, headers: dict | None = None, payload: dict, max_retries: int = 3,
-                     timeout: float = 90) -> requests.Response:
+                     timeout: float = 90, cancel_event: threading.Event | None = None) -> requests.Response:
     """POST with short automatic backoff on 429/503 (model fallback / key rotation handles longer outages)."""
     backoff_schedule = [8, 15, 25]
     for attempt in range(max_retries + 1):
+        _check_cancel(cancel_event)
         resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
         if resp.status_code not in {429, 503} or attempt == max_retries:
             resp.raise_for_status()
@@ -70,7 +87,7 @@ def _post_with_retry(url: str, *, headers: dict | None = None, payload: dict, ma
         retry_after = resp.headers.get("Retry-After")
         wait_s = int(retry_after) if (retry_after and retry_after.isdigit()) else backoff_schedule[min(attempt, len(backoff_schedule) - 1)]
         print(f"[RATE_LIMIT] HTTP {resp.status_code}, tự động thử lại sau {wait_s}s (lần {attempt + 1}/{max_retries})...", flush=True)
-        time.sleep(wait_s)
+        _sleep_cancelable(wait_s, cancel_event)
     return resp
 
 
@@ -109,8 +126,9 @@ def extract_contact_sheet(video_path: Path, out_jpg: Path, max_tiles: int = 20) 
     return step, tiles
 
 
-def _upload_video_gemini(video_path: Path, api_key: str) -> str:
+def _upload_video_gemini(video_path: Path, api_key: str, cancel_event: threading.Event | None = None) -> str:
     """Upload MP4 to Gemini Files API so the model watches real video + audio, then wait until ACTIVE."""
+    _check_cancel(cancel_event)
     file_size = video_path.stat().st_size
     start_resp = requests.post(
         "https://generativelanguage.googleapis.com/upload/v1beta/files",
@@ -128,6 +146,7 @@ def _upload_video_gemini(video_path: Path, api_key: str) -> str:
     start_resp.raise_for_status()
     upload_url = start_resp.headers["X-Goog-Upload-URL"]
 
+    _check_cancel(cancel_event)
     with video_path.open("rb") as f:
         up_resp = requests.post(
             upload_url,
@@ -145,12 +164,13 @@ def _upload_video_gemini(video_path: Path, api_key: str) -> str:
     file_name = file_info["name"]
 
     for _ in range(30):
+        _check_cancel(cancel_event)
         state = file_info.get("state")
         if state == "ACTIVE":
             return file_uri
         if state == "FAILED":
             raise RuntimeError(f"Gemini file processing failed: {file_info}")
-        time.sleep(1.5)
+        _sleep_cancelable(1.5, cancel_event)
         chk = requests.get(
             f"https://generativelanguage.googleapis.com/v1beta/{file_name}",
             headers={"x-goog-api-key": api_key},
@@ -653,6 +673,7 @@ def analyze_video(
     custom_hook: str = "",
     commentary_mode: bool = False,
     commentary_style: str = "funny",
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     return analyze_videos(
         [video_path],
@@ -660,6 +681,7 @@ def analyze_video(
         custom_hook=custom_hook,
         commentary_mode=commentary_mode,
         commentary_style=commentary_style,
+        cancel_event=cancel_event,
     )
 
 
@@ -669,9 +691,11 @@ def analyze_videos(
     custom_hook: str = "",
     commentary_mode: bool = False,
     commentary_style: str = "funny",
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     load_dotenv(Path(__file__).resolve().parent / ".env")
+    _check_cancel(cancel_event)
     durations = [probe_duration(p) for p in video_paths]
     dur = durations[0]
     min_interval = float(os.getenv("GEMINI_MIN_INTERVAL_SEC", "15"))
@@ -681,7 +705,7 @@ def analyze_videos(
     vision_key = os.getenv("VISION_API_KEY", "").strip()
     vision_model = os.getenv("VISION_MODEL", "gemini-2.5-flash").strip()
 
-    _wait_rate_limit(min_interval)
+    _wait_rate_limit(min_interval, cancel_event=cancel_event)
     history = _load_script_history()
     brief = _pick_creative_brief(history)
     print(
@@ -714,6 +738,7 @@ def analyze_videos(
                 # Key goes in a header (never in the URL) so it cannot leak into error messages sent to Telegram
                 last_exc: Exception | None = None
                 for idx_m, m_name in enumerate(chain):
+                    _check_cancel(cancel_event)
                     remaining = deadline - time.monotonic()
                     if remaining < 15:
                         raise RuntimeError(f"hết thời gian dành cho key này ({last_exc or 'chưa có phản hồi'})")
@@ -724,8 +749,11 @@ def analyze_videos(
                             payload=p,
                             max_retries=1,
                             timeout=min(90.0, remaining),
+                            cancel_event=cancel_event,
                         )
                         return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    except TimeoutError:
+                        raise
                     except requests.HTTPError as exc:
                         status_code = exc.response.status_code if exc.response is not None else 0
                         last_exc = RuntimeError(f"Gemini {m_name} lỗi HTTP {status_code}")
@@ -747,12 +775,13 @@ def analyze_videos(
         # Time budget per key: primary must leave room for the backup key inside the bot's overall analysis timeout
         key_budgets = [float(os.getenv("GEMINI_PRIMARY_BUDGET_SEC", "200")), float(os.getenv("GEMINI_BACKUP_BUDGET_SEC", "230"))]
         for idx_k, (key_label, api_key, chain) in enumerate(key_plan):
+            _check_cancel(cancel_event)
             budget = key_budgets[min(idx_k, len(key_budgets) - 1)] if len(key_plan) > 1 else 400.0
             gen = _make_generate(api_key, chain, time.monotonic() + budget)
             try:
                 parts: list[dict] = []
                 for vp in video_paths:
-                    file_uri = _upload_video_gemini(vp, api_key)
+                    file_uri = _upload_video_gemini(vp, api_key, cancel_event=cancel_event)
                     parts.append({"file_data": {"mime_type": "video/mp4", "file_uri": file_uri}})
                 prompt = _build_prompt(
                     dur, hint=hint, custom_hook=custom_hook,
@@ -781,6 +810,15 @@ def analyze_videos(
                 if idx_k > 0:
                     print(f"[KEY ROTATE] Đã chạy xong bằng key {key_label}.", flush=True)
                 break
+            except TimeoutError:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise
+                data = None
+                last_key_exc = TimeoutError(f"Key {key_label} quá thời gian")
+                if idx_k < len(key_plan) - 1:
+                    print(f"[KEY ROTATE] Key {key_label} quá thời gian, chuyển sang key {key_plan[idx_k + 1][0]}...", flush=True)
+                    continue
+                raise RuntimeError(f"Tất cả key Gemini đều quá thời gian") from None
             except Exception as exc:
                 data = None
                 last_key_exc = exc

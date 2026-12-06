@@ -8,11 +8,14 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import traceback
+from datetime import date
 from pathlib import Path
 
 from telegram import (
@@ -104,6 +107,72 @@ REVIEW_SESSIONS: dict[int, dict] = {}
 REROLLED_JOBS: dict[str, dict] = {}
 REROLL_TTL_SEC = 1200
 REROLL_MAX_PER_USER = 3
+# Keep strong references to background asyncio tasks & log uncaught exceptions
+BG_TASKS: set[asyncio.Task] = set()
+DAILY_STATS: dict[str, object] = {"day": date.today().isoformat(), "done": 0, "failed": 0}
+
+
+def _spawn_bg_task(coro) -> asyncio.Task:
+    task = asyncio.create_task(coro)
+    BG_TASKS.add(task)
+
+    def _on_done(t: asyncio.Task) -> None:
+        BG_TASKS.discard(t)
+        if t.cancelled():
+            return
+        exc = t.exception()
+        if exc is not None:
+            print(f"[BG_TASK][ERROR] {type(exc).__name__}: {exc}", flush=True)
+            traceback.print_exception(type(exc), exc, exc.__traceback__)
+
+    task.add_done_callback(_on_done)
+    return task
+
+
+def _record_stat(ok: bool) -> None:
+    today = date.today().isoformat()
+    if DAILY_STATS.get("day") != today:
+        DAILY_STATS.update({"day": today, "done": 0, "failed": 0})
+    key = "done" if ok else "failed"
+    DAILY_STATS[key] = int(DAILY_STATS.get(key, 0)) + 1
+
+
+def _disk_free_gb() -> tuple[float, float]:
+    usage = shutil.disk_usage(ROOT)
+    return usage.free / (1024 ** 3), usage.total / (1024 ** 3)
+
+
+def _ensure_disk_space(min_gb: float = 1.0) -> tuple[bool, float]:
+    """If free disk drops below min_gb, purge reroll cache & stale temp files before checking again."""
+    free_gb, _ = _disk_free_gb()
+    if free_gb >= min_gb:
+        return True, free_gb
+    for k in list(REROLLED_JOBS.keys()):
+        entry = REROLLED_JOBS.pop(k, None)
+        if entry:
+            for p in entry.get("paths", []):
+                Path(p).unlink(missing_ok=True)
+    _cleanup_stale_files()
+    free_gb, _ = _disk_free_gb()
+    return free_gb >= 0.8, free_gb
+
+
+def _kill_proc_tree(proc: subprocess.Popen) -> None:
+    """Terminate the entire process group (auto_hook_editor + child ffmpeg) so no orphan ffmpeg eats CPU."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name != "nt":
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except ProcessLookupError:
+        pass
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
 # Videos waiting for the user to choose script / product info / AI-write before analysis.
 # Keyed by a per-video id so several videos can wait at the same time without overwriting each other.
 PENDING_SP: dict[str, dict] = {}
@@ -390,102 +459,6 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         ],
     ])
     return text, InlineKeyboardMarkup(keyboard)
-def _active_preset_key(prefs: dict[str, str]) -> str:
-    wf = prefs["workflow"]
-    cm = prefs["commentary_mode"]
-    ov = prefs["overlay_mode"]
-    if ov == "off" and cm == "hook":
-        return "color_only"
-    if cm == "voice":
-        return "my_voice"
-    if cm == "review5":
-        return "ai_review"
-    if wf == "auto" and cm == "hook" and ov == "hook_3s":
-        return "hook_auto"
-    return "custom"
-
-
-def _build_main_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
-    active = _active_preset_key(prefs)
-    ov_label = {"hook_3s": "Tin tức (3.2s)", "full": "Thương mại (Full)", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
-    col_label = {
-        "natural_warm": "Tự nhiên",
-        "dark_matte": "Đen mờ",
-        "cool_shift": "Xanh mát",
-    }.get(prefs["color_preset"], prefs["color_preset"])
-    mute_label = "Tắt" if prefs.get("mute_orig") else "Bật"
-    wf_label = "Thủ công" if prefs["workflow"] == "manual" else "Auto AI"
-
-    cur_desc = {
-        "hook_auto": "Hook 3.2s Tự động (Thẻ Mẫu 1 + Giọng AI 3s)",
-        "ai_review": "AI Review suốt clip (Viết lời bình + Duyệt trước)",
-        "my_voice": "Ghép giọng riêng (Gửi video + Gửi file âm thanh)",
-        "color_only": "Chỉ đổi màu reup (Không thẻ, không AI)",
-        "custom": f"Tùy chỉnh ({wf_label} | {ov_label})",
-    }[active]
-
-    text = (
-        "CHỌN NHANH CHẾ ĐỘ LÀM VIDEO\n\n"
-        f"• Đang bật: {cur_desc}\n"
-        f"• Màu: {col_label} | Phủ: {ov_label} | Tiếng gốc: {mute_label}\n\n"
-        "Bấm 1 trong 4 kiểu bên dưới rồi gửi video vào đây:"
-    )
-
-    def _p(key: str, label: str) -> str:
-        return f"[Đang chọn] {label}" if active == key else label
-
-    keyboard = [
-        [InlineKeyboardButton(_p("hook_auto", "1. Hook 3s (Auto)"), callback_data="pre:hook_auto")],
-        [InlineKeyboardButton(_p("ai_review", "2. AI Review suốt clip"), callback_data="pre:ai_review")],
-        [InlineKeyboardButton(_p("my_voice", "3. Ghép giọng của tôi"), callback_data="pre:my_voice")],
-        [InlineKeyboardButton(_p("color_only", "4. Chỉ đổi màu (Không phủ)"), callback_data="pre:color_only")],
-        [
-            InlineKeyboardButton("Tùy chỉnh chi tiết", callback_data="act:adv"),
-        ],
-    ]
-    return text, InlineKeyboardMarkup(keyboard)
-
-
-def _build_advanced_menu(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
-    wf_label = "Thủ công" if prefs["workflow"] == "manual" else "Auto AI"
-    cm_label = {
-        "hook": "Chỉ 3s",
-        "full": "Bình hài",
-        "review5": "Review 5 nhịp",
-        "voice": "Gửi giọng",
-    }.get(prefs["commentary_mode"], prefs["commentary_mode"])
-    ov_label = {"hook_3s": "Tin tức (3.2s)", "full": "Thương mại (Full)", "off": "Tắt phủ"}.get(prefs["overlay_mode"], "")
-    col_label = {
-        "natural_warm": "Tự nhiên",
-        "dark_matte": "Đen mờ",
-        "cool_shift": "Xanh mát",
-    }.get(prefs["color_preset"], "")
-    mute_label = "Tắt" if prefs.get("mute_orig") else "Bật"
-
-    text = (
-        "TÙY CHỈNH CHI TIẾT\n\n"
-        f"• Luồng: {wf_label} | Thoại: {cm_label}\n"
-        f"• Phủ: {ov_label} | Màu: {col_label} | Tiếng gốc: {mute_label}\n\n"
-        "Bấm từng mục để xoay vòng tùy chọn:"
-    )
-    keyboard = [
-        [
-            InlineKeyboardButton(f"Luồng: {wf_label}", callback_data="cyc:wf"),
-            InlineKeyboardButton(f"Thoại: {cm_label}", callback_data="cyc:cm"),
-        ],
-        [
-            InlineKeyboardButton(f"Phủ: {ov_label}", callback_data="cyc:ov"),
-            InlineKeyboardButton(f"Màu: {col_label}", callback_data="cyc:col"),
-        ],
-        [
-            InlineKeyboardButton(f"Tiếng gốc: {mute_label}", callback_data="cyc:mute"),
-            InlineKeyboardButton("Reset", callback_data="act:reset"),
-        ],
-        [
-            InlineKeyboardButton("<< Quay lại Menu chính", callback_data="act:back_main"),
-        ],
-    ]
-    return text, InlineKeyboardMarkup(keyboard)
 
 
 def _clear_manual_session(user_id: int) -> None:
@@ -586,11 +559,18 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     uid = update.effective_user.id
     my_waiting = sum(1 for v in PENDING_SP.values() if v.get("user_id") == uid)
+    today = date.today().isoformat()
+    done_today = int(DAILY_STATS.get("done", 0)) if DAILY_STATS.get("day") == today else 0
+    fail_today = int(DAILY_STATS.get("failed", 0)) if DAILY_STATS.get("day") == today else 0
+    free_gb, total_gb = _disk_free_gb()
+    disk_warn = " ⚠️ ĐĨA THẤP!" if free_gb < 3.0 else ""
     await update.message.reply_text(
-        "📊 TRẠNG THÁI HÀNG CHỜ BOT\n"
+        "📊 SỨC KHỎE & HÀNG CHỜ BOT\n"
         f"• Đang phân tích AI: {ACTIVE_TASKS} tác vụ\n"
         f"• Đang đợi / render video: {QUEUED_COUNT} video\n"
-        f"• Đang chờ bạn chọn kịch bản: {my_waiting} video"
+        f"• Chờ bạn chọn kịch bản: {my_waiting} video\n"
+        f"• Hôm nay: ✅ {done_today} xong | ❌ {fail_today} lỗi\n"
+        f"• Ổ đĩa VPS: còn {free_gb:.1f} GB / {total_gb:.1f} GB{disk_warn}"
     )
 
 
@@ -606,8 +586,10 @@ async def cmd_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if val not in mapping:
         await update.message.reply_text("Chọn: /mode tintuc (3.2s) | /mode thuongmai (Full) | /mode off")
         return
-    _get_prefs(update.effective_user.id)["overlay_mode"] = mapping[val]
-    text, markup = _build_main_menu(_get_prefs(update.effective_user.id))
+    prefs = _get_prefs(update.effective_user.id)
+    prefs["overlay_mode"] = mapping[val]
+    _save_prefs()
+    text, markup = _build_video_settings_card(prefs)
     await update.message.reply_text(text, reply_markup=markup)
 
 
@@ -618,9 +600,11 @@ async def cmd_hook(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     prefs = _get_prefs(update.effective_user.id)
     if not raw or raw.lower() == "auto":
         prefs["pending_hook"] = ""
+        _save_prefs()
         await update.message.reply_text("Đã chuyển về chế độ AI tự viết tiêu đề Hook.")
         return
     prefs["pending_hook"] = raw
+    _save_prefs()
     await update.message.reply_text(f"Đã lưu tiêu đề Hook cho video tiếp theo:\n{raw}")
 
 
@@ -631,8 +615,10 @@ async def cmd_preset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if val not in {"natural_warm", "dark_matte", "fresh_day", "cool_shift"}:
         await update.message.reply_text("Chọn 1 trong: dark_matte, natural_warm, fresh_day, cool_shift")
         return
-    _get_prefs(update.effective_user.id)["color_preset"] = val
-    text, markup = _build_main_menu(_get_prefs(update.effective_user.id))
+    prefs = _get_prefs(update.effective_user.id)
+    prefs["color_preset"] = val
+    _save_prefs()
+    text, markup = _build_video_settings_card(prefs)
     await update.message.reply_text(text, reply_markup=markup)
 
 
@@ -644,6 +630,7 @@ async def cmd_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await update.message.reply_text("Không tìm thấy template trong assets/templates/")
         return
     _get_prefs(update.effective_user.id)["template"] = val
+    _save_prefs()
     await update.message.reply_text(f"Đã đổi template thành: {val}")
 
 
@@ -751,24 +738,23 @@ def _render_from_plan_sync(
     if prefs.get("mute_orig"):
         cmd.append("--mute-original")
 
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        bufsize=1,
-    )
+    popen_kwargs: dict = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.STDOUT,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "bufsize": 1,
+    }
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
     out_lines: list[str] = []
     timed_out = {"v": False}
 
     def _kill_on_timeout() -> None:
         timed_out["v"] = True
-        try:
-            proc.kill()
-        except Exception:
-            pass
+        _kill_proc_tree(proc)
 
     watchdog = threading.Timer(render_timeout, _kill_on_timeout)
     watchdog.daemon = True
@@ -785,6 +771,7 @@ def _render_from_plan_sync(
         rc = proc.wait()
     finally:
         watchdog.cancel()
+        _kill_proc_tree(proc)
     if timed_out["v"]:
         raise RuntimeError(f"Render quá thời gian ({int(render_timeout)}s), đã tự động hủy để không treo hàng chờ.")
     if rc != 0:
@@ -872,9 +859,27 @@ async def _enqueue_render_plan(
     cleanup_src: bool = False,
     ticket: int | None = None,
     status_msg=None,
+    prefs_snapshot: dict | None = None,
 ) -> None:
     global QUEUED_COUNT
-    prefs = _get_prefs(user_id)
+    prefs = dict(prefs_snapshot if prefs_snapshot is not None else _get_prefs(user_id))
+
+    ok_disk, free_gb = _ensure_disk_space(1.0)
+    if not ok_disk:
+        _record_stat(False)
+        warn_txt = f"❌ Ổ đĩa VPS sắp đầy (chỉ còn {free_gb:.2f} GB trống), tạm dừng render để tránh lỗi hệ thống. Hãy dọn đĩa trên VPS."
+        if status_msg is not None:
+            try:
+                await status_msg.edit_text(warn_txt)
+            except Exception:
+                await reply_target.reply_text(warn_txt)
+        else:
+            await reply_target.reply_text(warn_txt)
+        if cleanup_src:
+            src_path.unlink(missing_ok=True)
+            for ep in (plan.get("extra_paths") or []):
+                Path(ep).unlink(missing_ok=True)
+        return
 
     QUEUED_COUNT += 1
     pos = QUEUED_COUNT
@@ -979,11 +984,13 @@ async def _enqueue_render_plan(
 
             shutil.rmtree(mp4_path.parent, ignore_errors=True)
             _cleanup_stale_files()
+            _record_stat(True)
             await status.delete()
     except asyncio.TimeoutError:
+        _record_stat(False)
         await status.edit_text("❌ Lỗi: Render hoặc tải lên Google Drive quá thời gian, đã hủy để không treo hàng chờ. Gửi lại video giúp mình nhé.")
     except Exception as exc:
-        import traceback
+        _record_stat(False)
         traceback.print_exc()
         await status.edit_text(f"❌ Lỗi render: {str(exc)[-900:] or type(exc).__name__}")
     finally:
@@ -1087,51 +1094,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await _run_ai_pipeline(pend["msg"], user.id, pend["paths"], pend["hint"], pend["custom_hook"], pend["manual_start"])
                 return
             return
-        if data.startswith("pre:"):
-            key = data.split(":", 1)[1]
-            if key == "hook_auto":
-                prefs.update({"workflow": "auto", "commentary_mode": "hook", "overlay_mode": "hook_3s"})
-            elif key == "ai_review":
-                prefs.update({"workflow": "auto", "commentary_mode": "review5", "overlay_mode": "hook_3s"})
-            elif key == "my_voice":
-                prefs.update({"workflow": "auto", "commentary_mode": "voice", "overlay_mode": "hook_3s"})
-            elif key == "color_only":
-                prefs.update({"workflow": "auto", "commentary_mode": "hook", "overlay_mode": "off"})
-            text, markup = _build_main_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data == "act:adv":
-            text, markup = _build_advanced_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data == "act:back_main":
-            text, markup = _build_main_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data == "cyc:wf":
-            prefs["workflow"] = "manual" if prefs["workflow"] == "auto" else "auto"
-            text, markup = _build_advanced_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data == "cyc:cm":
-            order = ["hook", "full", "review5", "voice"]
-            cur = prefs["commentary_mode"]
-            prefs["commentary_mode"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "hook"
-            text, markup = _build_advanced_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data == "cyc:ov":
-            order = ["hook_3s", "full", "off"]
-            cur = prefs["overlay_mode"]
-            prefs["overlay_mode"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "hook_3s"
-            text, markup = _build_advanced_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data == "cyc:col":
-            order = ["dark_matte", "natural_warm", "cool_shift"]
-            cur = prefs["color_preset"]
-            prefs["color_preset"] = order[(order.index(cur) + 1) % len(order)] if cur in order else "dark_matte"
-            text, markup = _build_advanced_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data == "cyc:mute":
-            prefs["mute_orig"] = not prefs.get("mute_orig", False)
-            text, markup = _build_advanced_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data.startswith("vid:"):
+        if data.startswith("vid:"):
             action = data.split(":", 1)[1]
             sess = MANUAL_SESSIONS.get(user.id)
             if action == "settings":
@@ -1243,8 +1206,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await _send_review_prompt(query.message, user.id, src_path, plan)
             elif action == "color_only":
                 MANUAL_SESSIONS.pop(user.id, None)
-                old_ov = prefs["overlay_mode"]
-                prefs["overlay_mode"] = "off"
+                job_prefs = dict(prefs)
+                job_prefs["overlay_mode"] = "off"
                 await query.edit_message_text("Đang xử lý đổi màu reup (không phủ)...")
                 plan = {
                     "hook_start": 0.0,
@@ -1255,8 +1218,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     "commentary": "",
                     "title_slug": "reup_color_only",
                 }
-                await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True)
-                prefs["overlay_mode"] = old_ov
+                await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True, prefs_snapshot=job_prefs)
             elif action == "manual":
                 sess["step"] = "wait_title"
                 markup = InlineKeyboardMarkup([
@@ -1270,22 +1232,6 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     "Hoặc gõ nhanh: `10.8 | Tiêu đề {...}`",
                     reply_markup=markup,
                 )
-        elif data.startswith("wf:"):
-            prefs["workflow"] = data.split(":", 1)[1]
-            text, markup = _build_main_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data.startswith("cm:"):
-            prefs["commentary_mode"] = data.split(":", 1)[1]
-            text, markup = _build_main_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data.startswith("ov:"):
-            prefs["overlay_mode"] = data.split(":", 1)[1]
-            text, markup = _build_main_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
-        elif data.startswith("col:"):
-            prefs["color_preset"] = data.split(":", 1)[1]
-            text, markup = _build_main_menu(prefs)
-            await query.edit_message_text(text, reply_markup=markup)
         elif data.startswith("reroll:"):
             rid = data.split(":", 1)[1]
             entry = REROLLED_JOBS.get(rid)
@@ -1303,7 +1249,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 wp = MANUAL_STAGING_DIR / f"rrwork_{user.id}_{int(time.time()*1000)}_{idx_w}.mp4"
                 shutil.copy2(sp, wp)
                 work_paths.append(wp)
-            asyncio.create_task(
+            _spawn_bg_task(
                 _run_ai_pipeline(
                     query.message,
                     user.id,
@@ -1701,13 +1647,13 @@ async def _run_ai_pipeline(
 
     `script`: user-written voiceover read word-for-word (AI only writes the card/hook around it).
     """
-    prefs = _get_prefs(user_id)
-    run_mode = prefs.get("run_mode", "ai_review")
+    job_prefs = dict(_get_prefs(user_id))
+    run_mode = job_prefs.get("run_mode", "ai_review")
     is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite"}
     c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if is_comm else "funny")
-    prefs["commentary_mode"] = c_style if is_comm else "hook"
-    if prefs["overlay_mode"] == "off":
-        prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
+    job_prefs["commentary_mode"] = c_style if is_comm else "hook"
+    if job_prefs["overlay_mode"] == "off":
+        job_prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
     exact_script = script.strip() or _extract_exact_script(hint)
     if script.strip():
         hint = (
@@ -1721,6 +1667,7 @@ async def _run_ai_pipeline(
         dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
     else:
         dl_msg = await msg.reply_text(f"🤖 Đang phân tích {label}, viết kịch bản & render tự động...")
+    cancel_ev = threading.Event()
     try:
         async with ANALYSIS_LOCK:
             if ahead > 0:
@@ -1729,7 +1676,7 @@ async def _run_ai_pipeline(
                 except Exception:
                     pass
             plan = await asyncio.wait_for(
-                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style),
+                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )
         if exact_script:
@@ -1742,16 +1689,24 @@ async def _run_ai_pipeline(
         plan["_hint"] = hint
         plan["_custom_hook"] = custom_hook
         plan["_manual_start"] = manual_start
-        await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
+        await _enqueue_render_plan(
+            msg, user_id, paths[0], plan,
+            cleanup_src=True, ticket=ticket, status_msg=dl_msg, prefs_snapshot=job_prefs,
+        )
     except asyncio.TimeoutError:
+        cancel_ev.set()
+        _record_stat(False)
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
     except Exception as exc:
+        cancel_ev.set()
+        _record_stat(False)
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text(f"❌ Lỗi xử lý {label}: {exc}")
     finally:
+        cancel_ev.set()
         _release_task_ticket()
 
 
@@ -1840,7 +1795,7 @@ async def _ask_product_info(
         "prompt_msg": prompt_msg,
         "waiting": "",
         "waiting_since": 0.0,
-        "task": asyncio.create_task(_sp_auto_skip(pid)),
+        "task": _spawn_bg_task(_sp_auto_skip(pid)),
     }
 
 
@@ -1892,14 +1847,16 @@ async def _process_media_group_after_delay(group_id: str) -> None:
             await _run_ai_pipeline(msg, user_id, paths, hint, custom_hook, manual_start)
         return
 
-    c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if prefs["commentary_mode"] in {"review5", "full"} or run_mode == "ai_review" else "funny")
-    is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (prefs["commentary_mode"] in {"full", "review5"})
+    job_prefs = dict(prefs)
+    c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if job_prefs["commentary_mode"] in {"review5", "full"} or run_mode == "ai_review" else "funny")
+    is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (job_prefs["commentary_mode"] in {"full", "review5"})
     exact_script = _extract_exact_script(hint)
     ticket, ahead = _claim_task_ticket()
     if ahead > 0:
         dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
     else:
         dl_msg = await msg.reply_text(f"🤖 Đang phân tích & cắt ghép {len(paths)} video...")
+    cancel_ev = threading.Event()
     try:
         async with ANALYSIS_LOCK:
             if ahead > 0:
@@ -1908,7 +1865,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
                 except Exception:
                     pass
             plan = await asyncio.wait_for(
-                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style),
+                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * len(paths),
             )
         if exact_script:
@@ -1918,16 +1875,24 @@ async def _process_media_group_after_delay(group_id: str) -> None:
             plan["hook_start"] = manual_start
         if len(paths) > 1:
             plan["extra_paths"] = [str(p) for p in paths[1:]]
-        await _enqueue_render_plan(msg, user_id, paths[0], plan, cleanup_src=True, ticket=ticket, status_msg=dl_msg)
+        await _enqueue_render_plan(
+            msg, user_id, paths[0], plan,
+            cleanup_src=True, ticket=ticket, status_msg=dl_msg, prefs_snapshot=job_prefs,
+        )
     except asyncio.TimeoutError:
+        cancel_ev.set()
+        _record_stat(False)
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
     except Exception as exc:
+        cancel_ev.set()
+        _record_stat(False)
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text(f"❌ Lỗi xử lý Album {len(paths)} video: {exc}")
     finally:
+        cancel_ev.set()
         _release_task_ticket()
 
 
@@ -1986,7 +1951,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 "cap_hint": cap_hint,
                 "custom_hook": custom_hook,
                 "manual_start": manual_start,
-                "task": asyncio.create_task(_process_media_group_after_delay(gid)),
+                "task": _spawn_bg_task(_process_media_group_after_delay(gid)),
             }
         else:
             MEDIA_GROUP_BUFFERS[gid]["paths"].append(src_path)
@@ -1999,7 +1964,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             if manual_start is not None and MEDIA_GROUP_BUFFERS[gid]["manual_start"] is None:
                 MEDIA_GROUP_BUFFERS[gid]["manual_start"] = manual_start
             MEDIA_GROUP_BUFFERS[gid]["task"].cancel()
-            MEDIA_GROUP_BUFFERS[gid]["task"] = asyncio.create_task(_process_media_group_after_delay(gid))
+            MEDIA_GROUP_BUFFERS[gid]["task"] = _spawn_bg_task(_process_media_group_after_delay(gid))
         return
 
     # Run directly using configured run_mode in /menu (default: ai_review)
@@ -2060,15 +2025,14 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 except BadRequest as exc:
                     await msg.reply_text(f"Không tải được video: {exc}")
                     return
-                old_ov = prefs["overlay_mode"]
-                prefs["overlay_mode"] = "off"
+                job_prefs = dict(prefs)
+                job_prefs["overlay_mode"] = "off"
                 plan = {
                     "hook_start": 0.0, "main_start": 0.0, "main_end": 0.0,
                     "hook_text": "(Chỉ đổi màu reup - không phủ)", "voice_text": "", "commentary": "",
                     "title_slug": "reup_color_only",
                 }
-                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False)
-                prefs["overlay_mode"] = old_ov
+                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False, prefs_snapshot=job_prefs)
             return
         # run_mode == "hook_auto" falls through to Standard Auto mode below!
 
