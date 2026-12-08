@@ -23,8 +23,8 @@ def _panel_filter(
     # 540x1310 has aspect 0.412 (taller than 9:16 = 0.5625), so scaling height to >= 1310*z gives plenty of width to crop 540px
     # If CN subtitles sit at cn_y (e.g. 0.78), scale taller so crop_h=1310 drops everything below cn_y
     if cn_y < 0.96:
-        z_cn = max(z, 1320.0 / max(900.0, 1310.0 * cn_y))
-        z = min(1.30, z_cn)
+        z_cn = max(z, 1460.0 / max(900.0, 1350.0 * cn_y))
+        z = min(1.42, z_cn)
     scale_h = int(round(1350 * z))
     if scale_h % 2:
         scale_h += 1
