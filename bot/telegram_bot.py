@@ -301,6 +301,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     rm_names = {
         "ai_review": "🤖 AI Review tự động (Mặc định)",
         "ai_review_sp": "📦 AI Review + Hỏi tên SP",
+        "split_2": "🪞 2 video song song",
         "ai_rewrite": "📝 Viết lại thoại gốc",
         "hook_auto": "⚡ Chỉ Hook 3s đầu",
         "manual": "🎤 Tự nhập / Gửi audio",
@@ -332,7 +333,10 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         text = "🎯 CHỌN KIỂU LÀM VIDEO"
         keyboard = [
             [InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Review tự động (Mặc định)"), callback_data="vid:set_rm:ai_review")],
-            [InlineKeyboardButton(_p(rm == "ai_review_sp", "📦 AI Review + Hỏi tên SP"), callback_data="vid:set_rm:ai_review_sp")],
+            [
+                InlineKeyboardButton(_p(rm == "ai_review_sp", "📦 AI Review + Hỏi tên SP"), callback_data="vid:set_rm:ai_review_sp"),
+                InlineKeyboardButton(_p(rm == "split_2", "🪞 2 video song song"), callback_data="vid:set_rm:split_2"),
+            ],
             [
                 InlineKeyboardButton(_p(rm == "ai_rewrite", "📝 Viết lại thoại gốc"), callback_data="vid:set_rm:ai_rewrite"),
                 InlineKeyboardButton(_p(rm == "hook_auto", "⚡ Chỉ Hook 3s đầu"), callback_data="vid:set_rm:hook_auto"),
@@ -707,6 +711,7 @@ def _render_from_plan_sync(
         "--template", prefs["template"],
         "--color-preset", prefs["color_preset"],
         "--overlay-mode", prefs["overlay_mode"],
+        "--layout-mode", "split_2" if prefs.get("run_mode") == "split_2" else "single",
         "--flip-mode", prefs.get("flip_mode", "off"),
         "--transition", prefs.get("transition", "zoomin"),
     ]
@@ -1649,7 +1654,7 @@ async def _run_ai_pipeline(
     """
     job_prefs = dict(_get_prefs(user_id))
     run_mode = job_prefs.get("run_mode", "ai_review")
-    is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite"}
+    is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "split_2"}
     c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if is_comm else "funny")
     job_prefs["commentary_mode"] = c_style if is_comm else "hook"
     if job_prefs["overlay_mode"] == "off":
@@ -1840,7 +1845,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
             )
         return
 
-    if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto"} and not custom_hook and manual_start is None:
+    if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto", "split_2"} and not custom_hook and manual_start is None:
         if _is_ask_sp_enabled(prefs) and not str(buf.get("cap_hint", "")).strip():
             await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
         else:
@@ -1997,7 +2002,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 reply_markup=markup,
             )
             return
-        if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto"}:
+        if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto", "split_2"}:
             dl_msg = await msg.reply_text("📥 Đang tải video...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:

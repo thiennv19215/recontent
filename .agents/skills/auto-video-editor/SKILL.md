@@ -69,6 +69,8 @@ description: >-
 - **Ưu tiên thông tin sản phẩm người dùng đưa:** Mặc định Agent tự xem video và làm thẳng không cần hỏi thêm (chỉ hỏi ngắn **Nhập thông tin sản phẩm** hay **Bỏ qua** khi người dùng bật chế độ hỏi). Nếu người dùng cung cấp tên / mô tả sản phẩm thì bắt buộc dùng đúng thông tin đó làm nguồn chuẩn, gọi tên tự nhiên trong câu chuyện (không đọc nguyên tên danh mục TMĐT), và tự lọc giá/từ cấm nếu dán từ sàn.
 - **Xưng hô theo tệp & Đổi vai linh hoạt (không máy móc):** Ưu tiên gọi *"các bác"* (đa dụng cho gia dụng, bếp núc, nam/nữ) hoặc *"chị em / mọi người"* (hạn chế dùng *"các vợ"*), và gọi sản phẩm thân mật (*"em này / ẻm"*). Không lặp mãi một khuôn chữ (*"Bỏ ngay..."*, *"Đừng để..."*); xoay vòng **6 hướng mở đầu tự nhiên** (*dứt khoát bỏ cách cũ*, *cảnh báo rủi ro thật*, *tò mò quay xe*, *soi chi tiết ăn tiền*, *đồng cảm đúng tệp*, *khoe mẹo mới tìm ra*) + **4 vai người nói** (*chị bán hàng thân thiện, bạn thân mách mẹo, người nói thẳng dứt khoát, chị gái nhắc người nhà*), không chào hỏi sáo rỗng, **không đưa giá**. Nếu người dùng tự đưa kịch bản thì làm đúng kịch bản đó.
 
+- **Chế độ phụ `split_2` (2 video song song, khi được yêu cầu):** Nửa trên (`Y = 0..1310`) chia đôi dọc thành 2 ô `539×1310` chạy song song Trái | Phải (rãnh `2px` `#0B0E14`, `hstack`, `pad=1080:1920:0:0`) phía trên thẻ trắng cố định `Y = 1310..1690`. Có 2+ clip thì Trái=clip 1, Phải=clip 2; 1 clip thì Trái=nửa đầu, Phải=nửa sau + `hflip`. Giữ nguyên bộ lọc `natural_warm`, `1.3x`, pitch `+4.5%`, tắt tiếng gốc, `30 FPS`, `yuv420p`. (Module tách riêng cho bot tại `split_screen_renderer.py`.)
+
 ---
 
 ### 3. Kỹ thuật Lách Thuật toán Đa tầng (Anti-Detection Bypass)

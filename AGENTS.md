@@ -130,3 +130,7 @@
   - Xem `assets/templates/reference_layout_28_entertainment.png` và hướng dẫn tại `assets/templates/reference_layout_28_entertainment.md`.
   - Font tiêu đề gần nhất với ảnh mẫu là **Oswald Variable Bold (weight 700–800)**; có thể thử **Anton** nếu cần nét dày hơn. Đây là nhận định từ ảnh raster, không phải xác nhận font gốc.
   - Giữ bố cục nền xanh bản đồ, nhãn thương hiệu, ngày đăng và tiêu đề chữ hoa nhiều dòng như mô tả trong file hướng dẫn. Thay nội dung theo từng video; chữ/logo trong ảnh chỉ là ví dụ.
+- **Chế độ phụ: 2 video song song (`split_2` — khi người dùng yêu cầu chia đôi màn hình):**
+  - Nửa trên (`Y = 0..1310`) chia đôi dọc thành 2 ô **`539×1310`** chạy song song Trái | Phải (ngăn cách rãnh mảnh `2px` `#0B0E14`, `hstack`, `pad=1080:1920:0:0:color=#0B0E14`) bên trên thẻ trắng cố định `Y = 1310..1690`.
+  - Nếu có 2+ clip: ô trái chạy clip 1, ô phải chạy clip 2. Nếu chỉ có 1 clip: ô trái chạy nửa đầu, ô phải chạy nửa sau (cao trào) kèm `hflip` để không trùng khung.
+  - Áp dụng đồng bộ `natural_warm`, `noise=alls=4:allf=t+u`, `30 FPS`, `yuv420p`, `1.3x` + pitch `+4.5%`, tắt 100% tiếng gốc và che chữ Trung/logo tương tự chế độ thường. (Script tách riêng tại `split_screen_renderer.py`.)

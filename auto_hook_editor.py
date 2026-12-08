@@ -772,6 +772,7 @@ def main() -> int:
         help="Tông lớp phủ màu nhẹ lách reup (mặc định: natural_warm tự nhiên sáng trong)",
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
+    parser.add_argument("--layout-mode", choices=("single", "split_2"), default="single", help="Bố cục khung hình: single (1 khung) hoặc split_2 (2 video song song Trái | Phải)")
     parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip"), default="off", help="Lật trái/phải khung hình: off, hflip (toàn bộ), split_flip (đổi góc mỗi 4s)")
     parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none"), default="zoomin", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: zoomin)")
     parser.add_argument("--remix", action="store_true", help="Chế độ edit bán hàng: tăng nhịp 1.18x-1.30x và tự lồng lặp đoạn hay 2 lần (đảo góc) cho đủ thời lượng thoại")
@@ -824,7 +825,37 @@ def main() -> int:
             commentary_mp3 = tmp_dir / "commentary_voice.mp3"
             generate_speech(args.commentary.strip(), commentary_mp3, voice=args.voice, rate=args.rate)
 
-        if args.overlay_mode == "off":
+        if args.layout_mode == "split_2":
+            from split_screen_renderer import render_split_screen_video
+
+            if not args.hook_text.strip() and args.overlay_mode != "off":
+                raise ValueError("--hook-text là bắt buộc khi overlay-mode là hook_3s hoặc full")
+            overlay_png = tmp_dir / "hook_overlay.png"
+            if args.overlay_mode != "off":
+                make_card_overlay(overlay_png, args.hook_text, template=args.template)
+            voice_mp3 = tmp_dir / "hook_voice.mp3"
+            tts_text = args.voice_text or strip_highlight_braces(args.hook_text.split("||", 1)[0]) or "Xem ngay nhé"
+            generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
+            ok = render_split_screen_video(
+                clips=clips,
+                overlay_png=overlay_png,
+                voice_mp3=voice_mp3,
+                output_mp4=output_mp4,
+                color_preset=args.color_preset,
+                overlay_mode=args.overlay_mode,
+                commentary_mp3=commentary_mp3,
+                commentary_orig_vol=args.commentary_orig_vol,
+                mute_original=args.mute_original,
+                use_lofi=args.with_lofi and not args.no_lofi,
+                hook_start=args.hook_start,
+                hook_dur=args.hook_duration,
+                skip_hook_voice=bool(args.skip_hook_voice or args.commentary_audio.strip()),
+                subject_y_pct=args.subject_y_pct,
+                cn_sub_y_pct=args.cn_sub_y_pct,
+                has_top_watermark=args.has_top_watermark,
+                frame_zoom=args.frame_zoom,
+            )
+        elif args.overlay_mode == "off":
             ok = render_clean_reup_video(
                 src_video=src_video,
                 output_mp4=output_mp4,
