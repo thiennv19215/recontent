@@ -103,6 +103,8 @@ def _cleanup_stale_files() -> None:
 USER_PREFS: dict[int, dict[str, str]] = _load_prefs()
 MANUAL_SESSIONS: dict[int, dict] = {}
 REVIEW_SESSIONS: dict[int, dict] = {}
+# Holds Video 1/2 (Left panel) when user sends 1 video at a time in split_2 mode
+SPLIT2_WAITING: dict[int, dict] = {}
 # Recent finished jobs cached up to 20m (max 3 per user) so the user can click "🔄 Dựng lại kịch bản khác"
 REROLLED_JOBS: dict[str, dict] = {}
 REROLL_TTL_SEC = 1200
@@ -475,6 +477,12 @@ def _clear_review_session(user_id: int) -> None:
     sess = REVIEW_SESSIONS.pop(user_id, None)
     if sess and sess.get("video_path"):
         Path(sess["video_path"]).unlink(missing_ok=True)
+
+
+def _clear_split2_waiting(user_id: int) -> None:
+    item = SPLIT2_WAITING.pop(user_id, None)
+    if item and item.get("path"):
+        Path(item["path"]).unlink(missing_ok=True)
 
 
 def _parse_caption_or_hook(
@@ -1274,11 +1282,15 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         elif data == "act:reset":
             _clear_manual_session(user.id)
             _clear_review_session(user.id)
+            _clear_split2_waiting(user.id)
             _discard_all_pending_for_user(user.id)
             USER_PREFS.pop(user.id, None)
             _save_prefs()
             text, markup = _build_video_settings_card(_get_prefs(user.id))
             await query.edit_message_text(text, reply_markup=markup)
+        elif data == "split2:cancel":
+            _clear_split2_waiting(user.id)
+            await query.edit_message_text("❌ Đã hủy chờ ghép 2 video song song.")
         elif data == "man:cancel":
             _clear_manual_session(user.id)
             await query.edit_message_text("❌ Đã hủy phiên dựng thủ công.")
@@ -1846,6 +1858,8 @@ async def _process_media_group_after_delay(group_id: str) -> None:
         return
 
     if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto", "split_2"} and not custom_hook and manual_start is None:
+        if run_mode == "split_2":
+            _clear_split2_waiting(user_id)
         if _is_ask_sp_enabled(prefs) and not str(buf.get("cap_hint", "")).strip():
             await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
         else:
@@ -2016,6 +2030,34 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 await dl_msg.delete()
             except Exception:
                 pass
+            if run_mode == "split_2":
+                prev = SPLIT2_WAITING.pop(user.id, None)
+                if prev and Path(prev["path"]).exists() and (time.time() - prev.get("ts", 0)) < 1800:
+                    p1 = Path(prev["path"])
+                    pair_paths = [p1, src_path]
+                    merged_hint = "\n".join(x for x in (prev.get("hint", ""), hint) if x).strip()
+                    merged_cap = prev.get("cap_hint", "") or cap_hint
+                    await msg.reply_text("🪞 Đã nhận đủ 2 video (Trái + Phải)! Bắt đầu ghép song song...")
+                    if _is_ask_sp_enabled(prefs) and not merged_cap:
+                        await _ask_product_info(msg, user.id, pair_paths, merged_hint, "", None)
+                    else:
+                        await _run_ai_pipeline(msg, user.id, pair_paths, merged_hint, "", None)
+                    return
+                if prev and prev.get("path"):
+                    Path(prev["path"]).unlink(missing_ok=True)
+                SPLIT2_WAITING[user.id] = {
+                    "path": str(src_path),
+                    "hint": hint,
+                    "cap_hint": cap_hint,
+                    "ts": time.time(),
+                }
+                mk_sp2 = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Hủy chờ Video 2", callback_data="split2:cancel")]])
+                await msg.reply_text(
+                    "📥 Đã nhận **Video 1/2 (Ô Trái)**.\n"
+                    "Gửi tiếp **Video 2 (Ô Phải)** để ghép song song nhé! (Hoặc gửi 2 video cùng lúc thành 1 Album)",
+                    reply_markup=mk_sp2,
+                )
+                return
             if _is_ask_sp_enabled(prefs) and not cap_hint:
                 await _ask_product_info(msg, user.id, [src_path], hint, "", None)
             else:
