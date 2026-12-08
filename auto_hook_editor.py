@@ -174,17 +174,6 @@ COLOR_PRESETS = {
         "eq=contrast=1.04:brightness=0.01:saturation=1.04:gamma=0.99,"
         "colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0"
     ),
-    "fresh_day": (
-        "eq=contrast=1.05:brightness=0.015:saturation=1.12:gamma=0.99,"
-        "hue=h=-2:s=1.02,"
-        "colorbalance=rs=0.01:gs=0.02:bs=0.01:rm=0.02:gm=0.03:bm=-0.01:rh=0.03:gh=0.03:bh=0.0"
-    ),
-    "cool_shift": (
-        "eq=contrast=1.07:brightness=0.01:saturation=1.10:gamma=0.98,"
-        "hue=h=-5:s=1.03,"
-        "colorbalance=rs=-0.04:gs=0.02:bs=0.06:rm=-0.03:gm=0.02:bm=0.05,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=#4FC3F7@0.05:t=fill"
-    ),
     "dark_matte": (
         "eq=contrast=1.04:brightness=-0.005:saturation=0.97:gamma=0.99,"
         "colorbalance=rs=-0.01:gs=-0.01:bs=0.008:rm=-0.01:gm=-0.01:bm=0.008,"
