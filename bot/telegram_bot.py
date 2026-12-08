@@ -218,7 +218,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "commentary_mode": "review5", # hook | review5 | rewrite
         "run_mode": "ai_review",   # ai_review | ai_review_sp | hook_auto | ai_rewrite | manual | color_only
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
-        "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "dark_matte"),
+        "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "natural_warm"),
         "voice": os.getenv("DEFAULT_VOICE", "the_anh_28"),
         "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "full"),
         "mute_orig": os.getenv("DEFAULT_MUTE_ORIG", "true").strip().lower() in {"1", "true", "yes"},
@@ -307,8 +307,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         "color_only": "🎨 Chỉ đổi màu reup",
     }
     col_names = {
-        "dark_matte": "Đen mờ (Mặc định)",
-        "natural_warm": "Tự nhiên",
+        "natural_warm": "Tự nhiên (Mặc định)",
+        "dark_matte": "Đen mờ",
         "cool_shift": "Xanh mát",
     }
     ov_names = {
@@ -349,8 +349,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         text = "🎨 CHỌN TÔNG MÀU LỌC VIDEO"
         keyboard = [
             [
-                InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ (Mặc định)"), callback_data="vid:set_col:dark_matte"),
-                InlineKeyboardButton(_p(col == "natural_warm", "Tự nhiên"), callback_data="vid:set_col:natural_warm"),
+                InlineKeyboardButton(_p(col == "natural_warm", "Tự nhiên (Mặc định)"), callback_data="vid:set_col:natural_warm"),
+                InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ"), callback_data="vid:set_col:dark_matte"),
             ],
             [
                 InlineKeyboardButton(_p(col == "cool_shift", "Xanh mát"), callback_data="vid:set_col:cool_shift"),

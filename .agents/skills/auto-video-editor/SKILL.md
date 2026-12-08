@@ -73,15 +73,15 @@ description: >-
 
 ### 3. Kỹ thuật Lách Thuật toán Đa tầng (Anti-Detection Bypass)
 - **Thị giác (Visual):**
-  - **Bộ lọc màu tối lì `dark_matte` (mặc định, giống Telegram Bot):**
+  - **Bộ lọc màu tự nhiên `natural_warm` (mặc định, giống Telegram Bot):**
     ```
-    eq=contrast=1.04:brightness=-0.005:saturation=0.97:gamma=0.99,
-    colorbalance=rs=-0.01:gs=-0.01:bs=0.008:rm=-0.01:gm=-0.01:bm=0.008,
-    drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.035:t=fill,
+    eq=contrast=1.06:brightness=0.01:saturation=1.10:gamma=0.98,
+    hue=h=3:s=1.02,
+    colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.05:gm=0.02:bm=-0.05:rh=0.06:gh=0.03:bh=-0.04,
     unsharp=lx=3:ly=3:la=0.45,
     vignette=PI/5.5
     ```
-    - Phủ tint đen mờ siêu nhẹ 3.5% (`#0B0E14@0.035`), hạ rất nhẹ độ sáng và độ bão hòa để giữ video trong sáng mà vẫn lệch biểu đồ Color Histogram so với video gốc (bỏ lớp phủ vàng).
+    - Giữ video sáng trong tự nhiên không phủ tint đen/vàng mà vẫn lệch biểu đồ Color Histogram so với video gốc.
     - `unsharp` làm nét vi sợi để bẻ gãy bộ nhận diện kernel viền của AI.
     - `vignette` viền mờ 4 góc phá ma trận SSIM/pHash biên.
   - **Phủ hạt Film Grain:** `noise=alls=4:allf=t+u`.
@@ -111,12 +111,12 @@ ffmpeg -y -i input_videos/<video>.mp4 -vf "fps=1,scale=360:-1,tile=4x4" -frames:
 
 ### Bước 1: Tham khảo lệnh script (chỉ chạy tay — Agent KHÔNG chạy, Agent tự làm theo đúng tham số)
 
-**Dạng Bán hàng / Review Thương mại (mặc định: phủ full, tối lì, tắt tiếng gốc, thoại có CTA):**
+**Dạng Bán hàng / Review Thương mại (mặc định: phủ full, màu tự nhiên, tắt tiếng gốc, thoại có CTA):**
 ```bash
 python auto_hook_editor.py \
   --hook-start <giây_cao_trào> \
   --overlay-mode full \
-  --color-preset dark_matte \
+  --color-preset natural_warm \
   --transition zoomin \
   --mute-original \
   --hook-text "TIÊU ĐỀ IN HOA 5-8 TỪ || Mô tả ngắn 14-22 từ tự nhiên" \

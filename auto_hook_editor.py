@@ -209,7 +209,7 @@ def render_clean_reup_video(
     main_start: float = 0.0,
     main_end: float = 0.0,
     use_lofi: bool = False,
-    color_preset: str = "dark_matte",
+    color_preset: str = "natural_warm",
     commentary_mp3: Path | None = None,
     commentary_orig_vol: float = 0.18,
     mute_original: bool = False,
@@ -236,7 +236,7 @@ def render_clean_reup_video(
 
     total_out_dur = max(main_src_dur / v_tempo, c_dur)
 
-    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["dark_matte"])
+    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["natural_warm"])
     flip_f = _flip_filter(flip_mode, is_hook=False)
     visual_grade = (
         "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
@@ -344,7 +344,7 @@ def _render_hook_video_impl(
     main_start: float = 0.0,
     main_end: float = 0.0,
     use_lofi: bool = False,
-    color_preset: str = "dark_matte",
+    color_preset: str = "natural_warm",
     overlay_mode: str = "hook_3s",
     commentary_mp3: Path | None = None,
     commentary_orig_vol: float = 0.18,
@@ -457,7 +457,7 @@ def _render_hook_video_impl(
     freeze_f = f",tpad=stop_mode=clone:stop_duration={freeze_extra:.3f}" if freeze_extra > 0.01 else ""
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
-    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["dark_matte"])
+    color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["natural_warm"])
     hook_flip = _flip_filter(flip_mode, is_hook=True)
     main_flip = _flip_filter(flip_mode, is_hook=False)
     base_y_pct = max(0.25, min(0.85, float(subject_y_pct)))
@@ -768,8 +768,8 @@ def main() -> int:
     parser.add_argument(
         "--color-preset",
         choices=tuple(COLOR_PRESETS.keys()),
-        default="dark_matte",
-        help="Tông lớp phủ màu nhẹ lách reup (mặc định: dark_matte đen mờ nhẹ)",
+        default="natural_warm",
+        help="Tông lớp phủ màu nhẹ lách reup (mặc định: natural_warm tự nhiên sáng trong)",
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
     parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip"), default="off", help="Lật trái/phải khung hình: off, hflip (toàn bộ), split_flip (đổi góc mỗi 4s)")
