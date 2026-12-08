@@ -171,9 +171,8 @@ def concatenate_clips(clips: list[Path], out_path: Path) -> Path:
 
 COLOR_PRESETS = {
     "natural_warm": (
-        "eq=contrast=1.06:brightness=0.01:saturation=1.10:gamma=0.98,"
-        "hue=h=3:s=1.02,"
-        "colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.05:gm=0.02:bm=-0.05:rh=0.06:gh=0.03:bh=-0.04"
+        "eq=contrast=1.04:brightness=0.01:saturation=1.04:gamma=0.99,"
+        "colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0"
     ),
     "fresh_day": (
         "eq=contrast=1.05:brightness=0.015:saturation=1.12:gamma=0.99,"

@@ -73,11 +73,10 @@
   - Canh độ dài lời bình **vừa vặn với phần thân clip** (`~3.8 – 4.3 từ/giây` sau khi tăng tốc `1.30x`, chừa vài nhịp thở `0.2–0.4s` ở cảnh đẹp để không bị ngộp) và **luân phiên 4 kiểu kết/CTA gọi tệp tự nhiên** (gọi tệp + nhu cầu chỉ góc trái, gọi tệp rủ lấy luôn không nhắc giá, chọn phân loại/cỡ, gắn theo tình huống vừa kể). Luôn tắt toàn bộ tiếng gốc (`volume=0.0`).
 
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)
-- **Bộ lọc màu tự nhiên (`natural_warm` — mặc định giống Telegram Bot, không phủ vàng/đen đục):**
+- **Bộ lọc màu tự nhiên (`natural_warm` — mặc định giống Telegram Bot, trong sáng, KHÔNG ám vàng/đen):**
   ```
-  eq=contrast=1.06:brightness=0.01:saturation=1.10:gamma=0.98,
-  hue=h=3:s=1.02,
-  colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.05:gm=0.02:bm=-0.05:rh=0.06:gh=0.03:bh=-0.04,
+  eq=contrast=1.04:brightness=0.01:saturation=1.04:gamma=0.99,
+  colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,
   unsharp=lx=3:ly=3:la=0.45,
   vignette=PI/5.5
   ```
