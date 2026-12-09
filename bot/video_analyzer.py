@@ -255,10 +255,38 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
 ]
 
 _CTA_PATTERNS: list[tuple[str, str]] = [
-    ("tribe_need", "Gọi đúng tệp + nhu cầu rồi chỉ góc trái (vd 'Bác nào ngại cạo mỗi ngày thì bấm giỏ hàng góc trái tham khảo em này nhé')."),
-    ("tribe_grab", "Gọi tệp + rủ lấy luôn, KHÔNG nhắc giá (vd 'Bác nào cần thì lấy luôn nha, em để ở góc trái rồi đó')."),
+    ("tribe_need", "Gọi đúng tệp + nhu cầu rồi chỉ góc trái (vd 'Ai ngại cạo mỗi ngày thì bấm giỏ hàng góc trái tham khảo em này nhé')."),
+    ("tribe_grab", "Rủ lấy luôn ngắn gọn, KHÔNG nhắc giá (vd 'Cần thì lấy luôn nha, em để sẵn ở góc trái rồi đó')."),
     ("variant_pick", "Gợi ý chọn phân loại/màu/cỡ hợp nhu cầu + chỉ góc trái (vd 'Có mấy cỡ lận, mọi người bấm góc trái lựa đúng loại nhà mình nhé')."),
     ("situational_nudge", "Gắn CTA vào đúng tình huống vừa nói ở thân (vd 'Nhà nào hay trữ đồ lạnh cứ ghé góc trái ngó thử một bịch xem sao')."),
+]
+
+# Anti-repeat opener/addressing pool so consecutive videos never repeat "các bác ơi"
+_HOOK_OPENERS: list[tuple[str, str]] = [
+    (
+        "no_address_direct",
+        "KHÔNG gọi 'các bác / mọi người' trong câu hook — vào thẳng tình huống, hành động hoặc cảm thán đang thấy trên hình (vd 'Nhìn cứ tưởng mỏng dính, ai dè kéo bọc nguyên tô lớn vẫn êm ru').",
+    ),
+    (
+        "question_curious",
+        "Mở đầu bằng 1 câu hỏi ngắn gợi tò mò/phản xạ, KHÔNG dùng 'các bác ơi' (vd 'Nhà ai hay gặp cảnh cọ nồi xong tay nhớt đầy dầu mỡ?').",
+    ),
+    (
+        "moi_nguoi",
+        "Xưng 'mọi người' hoặc 'cả nhà' tự nhiên, KHÔNG dùng 'các bác ơi' (vd 'Mọi người thử đổi sang kiểu này xem, nhàn hơn trước cả khúc').",
+    ),
+    (
+        "chi_em",
+        "Xưng 'chị em' hoặc 'mấy chị' gần gũi (nếu đồ nam thì đổi sang 'anh em'), KHÔNG dùng 'các bác ơi'.",
+    ),
+    (
+        "ai_hay",
+        "Mở kiểu 'Ai hay...' hoặc 'Nhà nào hay...' đánh thẳng vào nỗi phiền, KHÔNG thêm đuôi 'các bác ơi'.",
+    ),
+    (
+        "cac_bac",
+        "Xưng 'các bác' hoặc 'mấy bác' tự nhiên (chỉ dùng ở lượt này, không lặp sang video sau).",
+    ),
 ]
 
 _AI_CLICHE_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
@@ -322,6 +350,7 @@ def _pick_creative_brief(history: list[dict]) -> dict:
     persona = _pick_non_recent(_PERSONAS, "persona_id", 3)
     card_pat = _pick_non_recent(_CARD_PATTERNS, "card_pattern_id", 2)
     cta_pat = _pick_non_recent(_CTA_PATTERNS, "cta_pattern_id", 3)
+    opener = _pick_non_recent(_HOOK_OPENERS, "opener_id", 4)
 
     recent_voices = [str(h.get("voice_text", "")).strip() for h in history[-5:] if h.get("voice_text")]
     recent_ctas = [str(h.get("cta_tail", "")).strip() for h in history[-5:] if h.get("cta_tail")]
@@ -335,6 +364,8 @@ def _pick_creative_brief(history: list[dict]) -> dict:
         "card_pattern_desc": card_pat[1],
         "cta_pattern_id": cta_pat[0],
         "cta_pattern_desc": cta_pat[1],
+        "opener_id": opener[0],
+        "opener_desc": opener[1],
         "recent_voices": recent_voices,
         "recent_ctas": recent_ctas,
     }
@@ -448,6 +479,7 @@ def _build_prompt(
     tiles: int = 1,
     durations: list[float] | None = None,
     brief: dict | None = None,
+    custom_voice_hook: str = "",
 ) -> str:
     dur_list = durations or [duration]
     multi_video = len(dur_list) > 1
@@ -494,6 +526,7 @@ def _build_prompt(
     creative_block = (
         f"=== ĐỊNH HƯỚNG SÁNG TẠO RIÊNG CHO VIDEO NÀY (BẮT BUỘC THEO ĐÚNG SẮC THÁI) ===\n"
         f"- Công thức HOOK [{brief['angle_id']}]: {brief['angle_desc']}. ({brief['angle_example']})\n"
+        f"- Cách mở câu & xưng hô [{brief['opener_id']}]: {brief['opener_desc']}\n"
         f"- Giọng người nói [{brief['persona_id']}]: {brief['persona_desc']}\n"
         f"- Kiểu thẻ 2 tầng [{brief['card_pattern_id']}]: {brief['card_pattern_desc']}\n"
         f"- Kiểu kết/CTA [{brief['cta_pattern_id']}]: {brief['cta_pattern_desc']}\n"
@@ -520,11 +553,18 @@ def _build_prompt(
     max_words = plan_d["max_words"]
     n_segs_min, n_segs_max = plan_d["n_segs_min"], plan_d["n_segs_max"]
 
-    voice_rule = (
-        '  "voice_text": "<Câu HOOK mở đầu 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
-        f'Theo đúng hướng mở đầu [{brief["angle_id"]}] và Vai [{brief["persona_id"]}]: mở đầu tự nhiên như người nói thật, KHÔNG rập khuôn công thức máy móc, ưu tiên xưng "các bác / chị em / mọi người" khi gọi người xem (hạn chế dùng "các vợ"). '
-        'Giọng người bán hào hứng, thân mật, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG dùng mẫu sáo Sợ... thì né...>",\n'
-    )
+    cvh = custom_voice_hook.strip()
+    if cvh:
+        safe_cvh = cvh.replace('"', "'")
+        voice_rule = (
+            f'  "voice_text": "{safe_cvh}",  // GIỮ NGUYÊN 100% câu Hook mở đầu người dùng đã cài sẵn này; viết `commentary` nối mạch tự nhiên NGAY SAU nó và KHÔNG lặp lại nó\n'
+        )
+    else:
+        voice_rule = (
+            '  "voice_text": "<Câu HOOK mở đầu 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
+            f'Theo đúng hướng mở đầu [{brief["angle_id"]}], cách mở/xưng hô [{brief["opener_id"]}] và Vai [{brief["persona_id"]}]: mở đầu tự nhiên như người nói thật, KHÔNG lặp mãi "các bác ơi" hay khuôn máy móc (hạn chế dùng "các vợ"). '
+            'Giọng người bán hào hứng, thân mật, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG dùng mẫu sáo Sợ... thì né...>",\n'
+        )
 
     if commentary_mode and commentary_style == "rewrite":
         if is_contact_sheet:
@@ -549,7 +589,7 @@ def _build_prompt(
             '(5) ĐỘ BỀN / DÙNG LÂU nếu nhìn thấy được (vd một bịch nhiều miếng, một tuýp dùng được lâu) — KHÔNG nói giá; '
             f'(6) CHỐT gọi đúng tệp theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
             'Clip ngắn được bỏ (4) hoặc (5) nhưng không bao giờ bỏ (1), (3), (6). '
-            'XƯNG HÔ theo target_user và giữ nhất quán cả bài: ưu tiên gọi "các bác" (đa dụng cho gia dụng, bếp núc, nam/nữ) hoặc "chị em" / "mọi người" (hạn chế dùng "các vợ"); người nói xưng "mình" hoặc "em". '
+            'XƯNG HÔ tự nhiên, nhất quán với cách mở đầu ở trên và target_user (mọi người, cả nhà, chị em, anh em, hoặc các bác — tuyệt đối không lặp "các bác ơi" nếu không được chỉ định); người nói xưng "mình" hoặc "em". '
             'Câu dài ngắn đan xen, có từ đệm khẩu ngữ (nè, luôn á, thiệt sự, một phát là), giọng hào hứng tự nhiên, không viết như văn bản. '
             'TUYỆT ĐỐI KHÔNG lặp lại câu voice_text, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
             'CẤM: chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, kẻo lên giá, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ>",\n'
@@ -674,6 +714,7 @@ def analyze_video(
     commentary_mode: bool = False,
     commentary_style: str = "funny",
     cancel_event: threading.Event | None = None,
+    custom_voice_hook: str = "",
 ) -> dict:
     return analyze_videos(
         [video_path],
@@ -682,6 +723,7 @@ def analyze_video(
         commentary_mode=commentary_mode,
         commentary_style=commentary_style,
         cancel_event=cancel_event,
+        custom_voice_hook=custom_voice_hook,
     )
 
 
@@ -692,6 +734,7 @@ def analyze_videos(
     commentary_mode: bool = False,
     commentary_style: str = "funny",
     cancel_event: threading.Event | None = None,
+    custom_voice_hook: str = "",
 ) -> dict:
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -709,7 +752,7 @@ def analyze_videos(
     history = _load_script_history()
     brief = _pick_creative_brief(history)
     print(
-        f"[BRIEF] angle={brief['angle_id']} persona={brief['persona_id']} card={brief['card_pattern_id']} cta={brief['cta_pattern_id']}",
+        f"[BRIEF] angle={brief['angle_id']} opener={brief['opener_id']} persona={brief['persona_id']} card={brief['card_pattern_id']} cta={brief['cta_pattern_id']}",
         flush=True,
     )
 
@@ -787,6 +830,7 @@ def analyze_videos(
                     dur, hint=hint, custom_hook=custom_hook,
                     commentary_mode=commentary_mode, commentary_style=commentary_style,
                     is_contact_sheet=False, durations=durations, brief=brief,
+                    custom_voice_hook=custom_voice_hook,
                 )
                 parts.append({"text": prompt})
                 payload = {
@@ -845,6 +889,7 @@ def analyze_videos(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
+            custom_voice_hook=custom_voice_hook,
         )
         if vision_base and vision_key:
             content_parts: list[dict] = [{"type": "text", "text": prompt}]
@@ -962,7 +1007,10 @@ def analyze_videos(
 
     hook_text = custom_hook.strip() if custom_hook.strip() else str(data.get("hook_text", "")).strip()
     hook_title_only = re.sub(r"[{}]", "", hook_text.split("||", 1)[0]).strip()
-    voice_text = hook_title_only if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or hook_title_only)
+    if custom_voice_hook.strip():
+        voice_text = custom_voice_hook.strip()
+    else:
+        voice_text = hook_title_only if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or hook_title_only)
     title_slug = str(data.get("title_slug", "video_auto")).strip()
 
     commentary_str = str(data.get("commentary", "")).strip()
@@ -980,7 +1028,10 @@ def analyze_videos(
     # Hard limits + AI cliché soft-scrubbing
     if not custom_hook.strip():
         hook_text, hc_hits = _clean_ai_cliches(hook_text)
-        voice_text, vc_hits = _clean_ai_cliches(voice_text)
+        if not custom_voice_hook.strip():
+            voice_text, vc_hits = _clean_ai_cliches(voice_text)
+        else:
+            vc_hits = []
         if hc_hits or vc_hits:
             print(f"[SCRIPT][CLICHE] hook/voice cleaned: {hc_hits + vc_hits}", flush=True)
         if "||" in hook_text:
@@ -990,19 +1041,20 @@ def analyze_videos(
             hook_text = f"{_trim_words(h_t, 10)} || {_trim_words(h_s, 22)}" if h_s else _trim_words(h_t, 11)
         else:
             hook_text = _trim_words(hook_text, 11)
-        # The renderer can squeeze up to ~16 words into the 3.2s hook; only trim clearly overlong lines
-        voice_text = _trim_words(voice_text, 20)
-        # Price talk slipped into the spoken hook: scrub offending phrase instead of reading ALL-CAPS card title
-        if _PRICE_RE.search(voice_text):
-            cleaned_vt = re.sub(r"\s{2,}", " ", _PRICE_RE.sub("", voice_text)).strip(" ,.-")
-            if len(cleaned_vt.split()) >= 4:
-                print(f"[SCRIPT] Scrub cụm giá khỏi voice_text: {voice_text} -> {cleaned_vt}", flush=True)
-                voice_text = cleaned_vt
-            elif "||" in hook_text:
-                sub_t = re.sub(r"[{}]", "", hook_text.split("||", 1)[1]).strip()
-                if sub_t and not _PRICE_RE.search(sub_t):
-                    print(f"[SCRIPT] Thay voice_text dính giá bằng tầng 2: {voice_text}", flush=True)
-                    voice_text = _trim_words(sub_t, 16)
+        if not custom_voice_hook.strip():
+            # The renderer can squeeze up to ~16 words into the 3.2s hook; only trim clearly overlong lines
+            voice_text = _trim_words(voice_text, 20)
+            # Price talk slipped into the spoken hook: scrub offending phrase instead of reading ALL-CAPS card title
+            if _PRICE_RE.search(voice_text):
+                cleaned_vt = re.sub(r"\s{2,}", " ", _PRICE_RE.sub("", voice_text)).strip(" ,.-")
+                if len(cleaned_vt.split()) >= 4:
+                    print(f"[SCRIPT] Scrub cụm giá khỏi voice_text: {voice_text} -> {cleaned_vt}", flush=True)
+                    voice_text = cleaned_vt
+                elif "||" in hook_text:
+                    sub_t = re.sub(r"[{}]", "", hook_text.split("||", 1)[1]).strip()
+                    if sub_t and not _PRICE_RE.search(sub_t):
+                        print(f"[SCRIPT] Thay voice_text dính giá bằng tầng 2: {voice_text}", flush=True)
+                        voice_text = _trim_words(sub_t, 16)
     if _PRICE_RE.search(hook_text):
         print(f"[SCRIPT][WARN] Tiêu đề thẻ có nói về giá: {hook_text}", flush=True)
     if commentary_str:
@@ -1031,6 +1083,7 @@ def analyze_videos(
     history.append({
         "ts": round(time.time(), 1),
         "angle_id": brief["angle_id"],
+        "opener_id": brief["opener_id"],
         "persona_id": brief["persona_id"],
         "card_pattern_id": brief["card_pattern_id"],
         "cta_pattern_id": brief["cta_pattern_id"],
