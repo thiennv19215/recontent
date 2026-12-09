@@ -73,16 +73,16 @@
   - Canh độ dài lời bình **vừa vặn với phần thân clip** (`~3.8 – 4.3 từ/giây` sau khi tăng tốc `1.30x`, chừa vài nhịp thở `0.2–0.4s` ở cảnh đẹp để không bị ngộp) và **luân phiên 4 kiểu kết/CTA gọi tệp tự nhiên** (gọi tệp + nhu cầu chỉ góc trái, gọi tệp rủ lấy luôn không nhắc giá, chọn phân loại/cỡ, gắn theo tình huống vừa kể). Luôn tắt toàn bộ tiếng gốc (`volume=0.0`).
 
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)
-- **Bộ lọc màu tự nhiên (`natural_warm` — mặc định giống Telegram Bot, trong sáng, KHÔNG ám vàng/đen):**
+- **Bộ lọc màu tự nhiên (`natural_warm` — mặc định cho Agent và Telegram Bot, sáng trong hơn nhưng giữ màu thật, không ám vàng):**
   ```
-  eq=contrast=1.04:brightness=0.01:saturation=1.04:gamma=0.99,
+  eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,
   colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,
   unsharp=lx=3:ly=3:la=0.45,
-  vignette=PI/5.5
+  vignette=PI/12
   ```
-  - Giữ màu sắc tươi sáng tự nhiên, không phủ lớp tint đen hay vàng mà vẫn làm lệch biểu đồ Color Histogram so với video gốc.
-  - Làm nét vi sợi vải bằng `unsharp` để bẻ gãy bộ nhận diện kernel viền của AI.
-  - Viền mờ nhẹ 4 góc (`vignette`) phá ma trận SSIM/pHash biên.
+  - Nâng sáng midtone vừa phải, giữ vùng sáng không cháy và màu sắc tự nhiên; vignette rất nhẹ để không làm tối góc hình.
+  - Làm nét vi sợi vải bằng `unsharp`.
+  - Giữ độ sáng đồng đều tự nhiên, không phủ lớp tint đen hay vàng.
 - **Phủ hạt Film Grain vi lượng (`noise filter`):** Áp dụng hạt nhiễu động siêu mịn (`noise=alls=4:allf=t+u`) trên từng khung hình.
 - **Tăng tốc video & đồng bộ nhịp:**
   - **Video bán hàng / có thoại bình luận:** Đồng bộ video chính và giọng đọc ở **1.3x** (`setpts=PTS/1.3` kết hợp `atempo=1.3`).

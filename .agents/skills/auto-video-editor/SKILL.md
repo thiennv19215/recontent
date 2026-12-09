@@ -75,16 +75,16 @@ description: >-
 
 ### 3. Kỹ thuật Lách Thuật toán Đa tầng (Anti-Detection Bypass)
 - **Thị giác (Visual):**
-  - **Bộ lọc màu tự nhiên `natural_warm` (mặc định, giống Telegram Bot, không ám vàng):**
+  - **Bộ lọc màu tự nhiên `natural_warm` (mặc định cho Agent và Telegram Bot, sáng rõ hơn nhưng không ám vàng):**
     ```
-    eq=contrast=1.04:brightness=0.01:saturation=1.04:gamma=0.99,
+    eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,
     colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,
     unsharp=lx=3:ly=3:la=0.45,
-    vignette=PI/5.5
+    vignette=PI/12
     ```
-    - Giữ video sáng trong tự nhiên không phủ tint đen/vàng mà vẫn lệch biểu đồ Color Histogram so với video gốc.
-    - `unsharp` làm nét vi sợi để bẻ gãy bộ nhận diện kernel viền của AI.
-    - `vignette` viền mờ 4 góc phá ma trận SSIM/pHash biên.
+    - Nâng sáng midtone vừa phải, bảo vệ vùng sáng khỏi cháy; vignette thật nhẹ để góc hình không bị tối.
+    - `unsharp` làm nét chi tiết sản phẩm.
+    - Giữ màu tự nhiên, không phủ tint đen/vàng.
   - **Phủ hạt Film Grain:** `noise=alls=4:allf=t+u`.
   - **Resample 30 FPS** (`-r 30`), xóa sạch 100% metadata (`-map_metadata -1 -map_chapters -1`).
 - **Âm thanh (Audio):**
@@ -145,7 +145,7 @@ Agent tạo giọng đọc ngọc huyền v1 và lưu thành `temp_voice.mp3` (h
 python tts_service.py --text "<Câu hook>" --voice the_anh_28 -o temp_voice.mp3
 ```
 
-### Bước 3: Render FFmpeg 1 Bước (Overlay full, tối lì, tắt tiếng gốc, không nhạc nền)
+### Bước 3: Render FFmpeg 1 Bước (Overlay full, màu tự nhiên sáng trong, tắt tiếng gốc, không nhạc nền)
 ```bash
 ffmpeg -y \
   -ss <start_hook> -t 3.2 -i <src_video> \
@@ -155,11 +155,11 @@ ffmpeg -y \
   -i temp_comm.mp3 \
   -filter_complex "\
     [0:v]scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,crop=1080:1500:20:160,pad=1080:1920:0:0,\
-eq=contrast=1.06:brightness=-0.015:saturation=0.95:gamma=0.97,colorbalance=rs=-0.015:gs=-0.015:bs=0.01:rm=-0.015:gm=-0.015:bm=0.01,\
-drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.07:t=fill,unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5,noise=alls=4:allf=t+u,setsar=1,fps=30[vh]; \
+eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,\
+unsharp=lx=3:ly=3:la=0.45,vignette=PI/12,noise=alls=4:allf=t+u,setsar=1,fps=30[vh]; \
     [1:v]scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,crop=1080:1500:20:160,pad=1080:1920:0:0,\
-eq=contrast=1.06:brightness=-0.015:saturation=0.95:gamma=0.97,colorbalance=rs=-0.015:gs=-0.015:bs=0.01:rm=-0.015:gm=-0.015:bm=0.01,\
-drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.07:t=fill,unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5,setpts=PTS/1.3,noise=alls=4:allf=t+u,setsar=1,fps=30[vm]; \
+eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,\
+unsharp=lx=3:ly=3:la=0.45,vignette=PI/12,setpts=PTS/1.3,noise=alls=4:allf=t+u,setsar=1,fps=30[vm]; \
     [vh][vm]xfade=transition=zoomin:duration=0.6:offset=2.6,format=yuv420p[vbase]; \
     [3:v]fps=30,format=rgba,settb=AVTB[ov]; \
     [vbase][ov]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p[vout]; \

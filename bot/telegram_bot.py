@@ -243,9 +243,9 @@ def _mark(active: bool, label: str) -> str:
 def _build_video_card_text(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
     ov_label = {"hook_3s": "Tin tức (3.2s)", "full": "Thương mại (Full)", "off": "Không phủ"}.get(prefs["overlay_mode"], "")
     col_label = {
-        "natural_warm": "Tự nhiên",
+        "natural_warm": "Sáng tự nhiên",
         "dark_matte": "Đen mờ",
-    }.get(prefs["color_preset"], "Tự nhiên")
+    }.get(prefs["color_preset"], "Sáng tự nhiên")
     flip_label = {"off": "Giữ góc", "hflip": "Lật ngang", "split_flip": "Lật 4s"}.get(prefs.get("flip_mode", "off"), "Giữ góc")
     trans_label = {"smoothleft": "Trượt 3s", "fade": "Mờ 3s", "zoomin": "Phóng 3s", "none": "Cắt thẳng"}.get(prefs.get("transition", "smoothleft"), "Trượt 3s")
 
@@ -309,7 +309,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         "color_only": "🎨 Chỉ đổi màu reup",
     }
     col_names = {
-        "natural_warm": "Tự nhiên (Mặc định)",
+        "natural_warm": "Sáng tự nhiên (Mặc định)",
         "dark_matte": "Đen mờ",
     }
     ov_names = {
@@ -353,7 +353,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         text = "🎨 CHỌN TÔNG MÀU LỌC VIDEO"
         keyboard = [
             [
-                InlineKeyboardButton(_p(col == "natural_warm", "Tự nhiên (Mặc định)"), callback_data="vid:set_col:natural_warm"),
+                InlineKeyboardButton(_p(col == "natural_warm", "Sáng tự nhiên (Mặc định)"), callback_data="vid:set_col:natural_warm"),
                 InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ"), callback_data="vid:set_col:dark_matte"),
             ],
             [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
@@ -620,7 +620,7 @@ async def cmd_preset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     val = (context.args[0] if context.args else "").strip()
     if val not in {"natural_warm", "dark_matte"}:
-        await update.message.reply_text("Chọn 1 trong: natural_warm, dark_matte")
+        await update.message.reply_text("Chọn 1 trong: natural_warm (sáng tự nhiên), dark_matte")
         return
     prefs = _get_prefs(update.effective_user.id)
     prefs["color_preset"] = val

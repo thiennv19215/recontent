@@ -171,7 +171,7 @@ def concatenate_clips(clips: list[Path], out_path: Path) -> Path:
 
 COLOR_PRESETS = {
     "natural_warm": (
-        "eq=contrast=1.04:brightness=0.01:saturation=1.04:gamma=0.99,"
+        "eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,"
         "colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0"
     ),
     "dark_matte": (
@@ -230,7 +230,7 @@ def render_clean_reup_video(
         "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
         f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_f}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
     )
 
     cmd = ["ffmpeg", "-y", "-ss", f"{main_start:.3f}", "-t", f"{main_src_dur:.3f}", "-i", str(src_video)]
@@ -489,18 +489,18 @@ def _render_hook_video_impl(
         "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
         f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{main_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
     )
     # Smart Reframe when overlay is visible so product/subject sits cleanly above Y=1310 fixed card
     visual_grade_shifted = (
         f"{_build_shifted_crop(eff_hook_y, base_zoom)}{hook_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
     )
     visual_grade_shifted_main = (
         f"{_build_shifted_crop(base_y_pct, base_zoom)}{main_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
     )
 
     cmd = [
@@ -534,12 +534,12 @@ def _render_hook_video_impl(
                 if shifted:
                     return (
                         f"{_build_shifted_crop(y_pct, zoom)}{flip_part}"
-                        f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+                        f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
                     )
                 return (
                     "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
                     f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_part}"
-                    f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/5.5"
+                    f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
                 )
 
             if segments_spec:
@@ -757,7 +757,7 @@ def main() -> int:
         "--color-preset",
         choices=tuple(COLOR_PRESETS.keys()),
         default="natural_warm",
-        help="Tông lớp phủ màu nhẹ lách reup (mặc định: natural_warm tự nhiên sáng trong)",
+        help="Tông màu video (mặc định: natural_warm — sáng tự nhiên, trong)",
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
     parser.add_argument("--layout-mode", choices=("single", "split_2"), default="single", help="Bố cục khung hình: single (1 khung) hoặc split_2 (2 video song song Trái | Phải)")

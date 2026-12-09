@@ -41,7 +41,7 @@ def _panel_filter(
     return (
         f"scale={panel_w + 40}:{scale_h}:force_original_aspect_ratio=increase,"
         f"crop={panel_w}:1310:x='(iw-{panel_w})/2+{amp_x}*sin(t*1.0)':y='{shift_y}+{amp_y}*cos(t*0.8)',"
-        f"{flip_part}{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/6.5"
+        f"{flip_part}{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
     )
 
 
