@@ -2074,15 +2074,15 @@ async def _run_ai_pipeline(
     label = f"Album {n} video" if n > 1 else "video"
     ticket, ahead = _claim_task_ticket()
     if ahead > 0:
-        dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
+        dl_msg = await msg.reply_text(f"⏳ Đang chờ lượt (còn {ahead} video phía trước)...")
     else:
-        dl_msg = await msg.reply_text(f"🤖 Đang phân tích {label}, viết kịch bản & render tự động...")
+        dl_msg = await msg.reply_text(f"🤖 Đang xử lý {label}...")
     cancel_ev = threading.Event()
     try:
         async with ANALYSIS_LOCK:
             if ahead > 0:
                 try:
-                    await dl_msg.edit_text(f"🤖 Đến lượt xử lý! Đang phân tích {label}...")
+                    await dl_msg.edit_text(f"🤖 Đến lượt — đang xử lý {label}...")
                 except Exception:
                     pass
             saved_vh = "" if exact_script else _next_saved_hook_opener(user_id)
@@ -2193,7 +2193,7 @@ async def _ask_product_info(
     others = sum(1 for v in PENDING_SP.values() if v.get("user_id") == user_id)
     note = f"\n(Đang có thêm {others} video khác chờ bạn chọn — mỗi video xử lý riêng, lần lượt.)" if others else ""
     prompt_msg = await msg.reply_text(
-        f"📥 Video #{seq} ({'Album ' + str(n) + ' video' if n > 1 else '1 video'}) — chọn cách làm lời thoại:{note}",
+        f"📥 Video #{seq} ({'Album ' + str(n) + ' video' if n > 1 else '1 video'}) — chọn cách viết thoại:{note}",
         reply_markup=_ask_markup(pid),
     )
     PENDING_SP[pid] = {

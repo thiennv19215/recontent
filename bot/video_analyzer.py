@@ -196,37 +196,37 @@ _PRICE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Matrix for controlled anti-repeat variation across consecutive videos (intent-based, NOT rigid fill-in-the-blank)
+# Matrix for controlled anti-repeat variation across consecutive videos (pure intent, NO copyable catchphrases)
 _STORY_ANGLES: list[tuple[str, str, str]] = [
     (
         "stop_old_way",
-        "Dứt khoát khuyên bỏ cách/đồ cũ bất tiện và đổi sang cái mới (diễn đạt tự nhiên theo đúng đồ, KHÔNG lặp mãi một khuôn chữ 'Bỏ ngay...').",
-        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Thôi thay cái chổi lông gà bụi mù kia đi các bác ơi, lau bằng khăn này một lượt là sạch.'",
+        "Khuyên bỏ thói quen hoặc đồ cũ bất tiện để đổi sang cách nhàn hơn — nói tự nhiên đúng ngữ cảnh đồ đang chiếu.",
+        "Không dùng khuôn cứng 'Bỏ ngay...' hay 'thì ngó ngay em này'.",
     ),
     (
         "warning_pain",
-        "Nhắc một rủi ro/bất tiện có thật trong sinh hoạt mà nhiều người hay chủ quan (nói như người nhà nhắc nhau, KHÔNG ép khuôn 'Đừng để...').",
-        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Thớt gỗ ẩm lâu ngày dễ mốc lắm các bác ạ, nhà có trẻ nhỏ đổi sang loại này cho yên tâm.'",
+        "Nhắc nhẹ 1 bất tiện hoặc rủi ro đời thường nhiều người hay gặp, nói như người quen nhắc nhau.",
+        "Không hù dọa quá đà, không dùng khuôn cứng 'Đừng để...' hay 'nơm nớp lo sợ'.",
     ),
     (
         "curious_twist",
-        "Quay xe / bất ngờ từ hình ảnh đang chiếu: nhìn ngoài tưởng mỏng/nhỏ/bình thường nhưng lúc thử thật lại khác hẳn.",
-        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Lúc đầu nhìn cứ tưởng mỏng dính dễ rách, ai dè kéo bọc nguyên cái tô lớn vẫn êm ru.'",
+        "Tạo bất ngờ ngay từ cảnh đang chiếu: bề ngoài nhìn tưởng đơn giản/nhỏ gọn nhưng lúc thử thực tế lại làm được việc bất ngờ.",
+        "Đi thẳng vào sự tương phản giữa nhìn ngoài và dùng thật.",
     ),
     (
         "spot_detail",
-        "Vào thẳng 1 chi tiết ăn tiền đang hiện ở 3 giây đầu (nút bấm, độ chắc, ánh sáng, lực kẹp...) để người xem khựng lại nhìn.",
-        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Ăn nhau đúng ở cái đầu xoay này nè các bác, góc kẹt dưới gầm tủ đưa vào phát sạch liền.'",
+        "Chỉ thẳng vào 1 chi tiết ăn tiền đang hiện rõ ở 3 giây đầu (nút bấm, khớp xoay, độ gọn, cách thao tác...) để kéo mắt người xem.",
+        "Tả trực diện cái mắt đang thấy trên màn hình.",
     ),
     (
         "tribe_empathy",
-        "Đồng cảm đúng người đang gặp cảnh phiền hàng ngày, nói thẳng vào nỗi ngán của họ rồi mở ra cách nhàn hơn.",
-        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Bác nào hay phải cọ nồi cháy đen mà ngán cảnh đau tay thì ngó thử em này đi.'",
+        "Chạm đúng nỗi phiền quen thuộc hằng ngày của người dùng rồi mở ra cách làm nhẹ công hơn.",
+        "Tuyệt đối KHÔNG dùng khuôn lặp '[Ai] hay... mà sợ... thì ngó ngay em này'.",
     ),
     (
         "casual_discovery",
-        "Kể như vừa phát hiện ra món đồ giúp việc nhà nhẹ tênh so với cách làm cũ tốn công (tự nhiên, gần gũi như buôn chuyện).",
-        "Tham khảo sắc thái (sản phẩm khác, KHÔNG chép): 'Giờ mới biết có kiểu bình xịt bọt sẵn thế này, rửa bếp nhàn hơn trước cả khúc luôn.'",
+        "Kể tự nhiên như vừa tình cờ biết thêm một mẹo/món đồ giúp sinh hoạt gọn hẳn đi, giọng gần gũi như đang nói chuyện ngoài đời.",
+        "Không văn mẫu quảng cáo hay câu hô hào sáo rỗng.",
     ),
 ]
 
@@ -257,37 +257,37 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
 ]
 
 _CTA_PATTERNS: list[tuple[str, str]] = [
-    ("tribe_need", "Gọi đúng tệp + nhu cầu rồi chỉ góc trái (vd 'Ai ngại cạo mỗi ngày thì bấm giỏ hàng góc trái tham khảo em này nhé')."),
-    ("tribe_grab", "Rủ lấy luôn ngắn gọn, KHÔNG nhắc giá (vd 'Cần thì lấy luôn nha, em để sẵn ở góc trái rồi đó')."),
-    ("variant_pick", "Gợi ý chọn phân loại/màu/cỡ hợp nhu cầu + chỉ góc trái (vd 'Có mấy cỡ lận, mọi người bấm góc trái lựa đúng loại nhà mình nhé')."),
-    ("situational_nudge", "Gắn CTA vào đúng tình huống vừa nói ở thân (vd 'Nhà nào hay trữ đồ lạnh cứ ghé góc trái ngó thử một bịch xem sao')."),
+    ("tribe_need", "Chốt 1 câu ngắn tự nhiên nhắc người có đúng nhu cầu ghé góc trái xem thêm — tự đổi câu chữ mới, KHÔNG lặp cụm 'bấm giỏ hàng góc trái tham khảo ngay nhé'."),
+    ("tribe_grab", "Chốt gọn nhẹ kiểu người quen rủ mua thử ở góc trái, KHÔNG nhắc giá và KHÔNG lặp mẫu cũ."),
+    ("variant_pick", "Nhắc chọn đúng màu/cỡ/loại hợp nhà mình ở góc trái màn hình bằng giọng nói chuyện tự nhiên."),
+    ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa kể ở phần thân rồi chỉ ngắn sang góc trái."),
 ]
 
-# Anti-repeat opener/addressing pool so consecutive videos never repeat "các bác ơi"
+# Anti-repeat opener/addressing pool so consecutive videos never repeat "các bác ơi" or one sentence template
 _HOOK_OPENERS: list[tuple[str, str]] = [
     (
         "no_address_direct",
-        "KHÔNG gọi 'các bác / mọi người' trong câu hook — vào thẳng tình huống, hành động hoặc cảm thán đang thấy trên hình (vd 'Nhìn cứ tưởng mỏng dính, ai dè kéo bọc nguyên tô lớn vẫn êm ru').",
+        "KHÔNG gọi bất kỳ đại từ xưng hô nào ('các bác / mọi người / nhà nào') — vào thẳng hành động, cảnh đang chiếu hoặc câu cảm thán ngắn gọn.",
     ),
     (
         "question_curious",
-        "Mở đầu bằng 1 câu hỏi ngắn gợi tò mò/phản xạ, KHÔNG dùng 'các bác ơi' (vd 'Nhà ai hay gặp cảnh cọ nồi xong tay nhớt đầy dầu mỡ?').",
+        "Mở đầu bằng 1 câu hỏi ngắn đời thường (8–14 từ, trọn câu có dấu hỏi), KHÔNG dùng 'các bác ơi' hay 'nơm nớp lo sợ'.",
     ),
     (
         "moi_nguoi",
-        "Xưng 'mọi người' hoặc 'cả nhà' tự nhiên, KHÔNG dùng 'các bác ơi' (vd 'Mọi người thử đổi sang kiểu này xem, nhàn hơn trước cả khúc').",
+        "Xưng 'mọi người' hoặc 'cả nhà' nhẹ nhàng tự nhiên, KHÔNG dùng 'các bác ơi' và KHÔNG viết câu dài lê thê.",
     ),
     (
         "chi_em",
-        "Xưng 'chị em' hoặc 'mấy chị' gần gũi (nếu đồ nam thì đổi sang 'anh em'), KHÔNG dùng 'các bác ơi'.",
+        "Xưng 'chị em' hoặc 'anh em' đúng giới tính sản phẩm, giọng gần gũi như đang mách nhỏ bạn bè.",
     ),
     (
         "ai_hay",
-        "Mở kiểu 'Ai hay...' hoặc 'Nhà nào hay...' đánh thẳng vào nỗi phiền, KHÔNG thêm đuôi 'các bác ơi'.",
+        "Chạm vào 1 tình huống cụ thể ngoài đời mà người xem hay gặp — diễn đạt đa dạng, TUYỆT ĐỐI KHÔNG dùng mẫu '...mà sợ/ghét... thì ngó ngay em này'.",
     ),
     (
         "cac_bac",
-        "Xưng 'các bác' hoặc 'mấy bác' tự nhiên (chỉ dùng ở lượt này, không lặp sang video sau).",
+        "Xưng 'các bác' hoặc 'mấy bác' tự nhiên (chỉ lượt này, vẫn phải đổi hoàn toàn cấu trúc câu cho mới lạ).",
     ),
 ]
 
@@ -683,19 +683,15 @@ def _build_prompt(
             )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần thoại nối tiếp NGAY SAU câu voice_text vừa viết ở trên — đọc liền một hơi như người bán hàng TikTok đang nói chuyện với khách (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
-            'BẮT BUỘC theo KHUNG KỊCH BẢN CHUẨN (học từ các video bán chạy), kể tự nhiên không gạch đầu dòng: '
-            '(1) XOÁY NỖI ĐAU: 1 câu giải thích vì sao cách cũ/đồ cũ tệ, nêu hậu quả cụ thể dễ hình dung (vd cặn bám lâu sinh nấm mốc, càng cạo lông càng cứng) — chỉ nói điều hợp lý, không hù dọa y tế quá đà; '
-            '(2) CHUYỂN SANG SẢN PHẨM: gọi sản phẩm thân mật là \\"em này\\" / \\"ẻm\\" / \\"cái này nè\\" và nói ngắn nó khác gì; '
-            '(3) 2-3 LỢI ÍCH + DEMO: mỗi lợi ích gắn đúng cảnh đang chiếu theo proof_moments, có 1 câu SO SÁNH cũ/mới kiểu \\"Bình thường dùng X thì..., còn em này thì...\\" hoặc liệt kê phạm vi \\"Từ A, B đến C đều...\\"; '
-            '(4) CÁCH DÙNG ĐƠN GIẢN + 1 LƯU Ý (chỉ khi video có cảnh thao tác): \\"Cách dùng cực kỳ đơn giản, chỉ cần...\\" rồi 1 lưu ý nhỏ thật (vd đợi vài phút, nhớ đảo đều); '
-            '(5) ĐỘ BỀN / DÙNG LÂU nếu nhìn thấy được (vd một bịch nhiều miếng, một tuýp dùng được lâu) — KHÔNG nói giá; '
-            f'(6) CHỐT gọi đúng tệp theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
-            'Clip ngắn được bỏ (4) hoặc (5) nhưng không bao giờ bỏ (1), (3), (6). '
-            'XƯNG HÔ tự nhiên, nhất quán với cách mở đầu ở trên và target_user (mọi người, cả nhà, chị em, anh em, hoặc các bác — tuyệt đối không lặp "các bác ơi" nếu không được chỉ định); người nói xưng "mình" hoặc "em". '
-            'Câu dài ngắn đan xen, có từ đệm khẩu ngữ (nè, luôn á, thiệt sự, một phát là), giọng hào hứng tự nhiên, không viết như văn bản. '
-            'TUYỆT ĐỐI KHÔNG lặp lại câu voice_text, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
-            'CẤM: chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, kẻo lên giá, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện, hỗ trợ>",\n'
+            f'  "commentary": "<Phần thoại nối tiếp NGAY SAU câu voice_text — nói tự nhiên như người thật đang cầm sản phẩm trên tay kể cho bạn nghe (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
+            'Mạch kể trôi chảy, KHÔNG trả bài kiểu gạch đầu dòng máy móc: '
+            'nêu nhanh điểm phiền của cách/đồ cũ nếu hợp cảnh → gọi sản phẩm tự nhiên (em này / cái này / loại này) → kể 2-3 điểm hay NHÌN THẤY THẬT trên clip gắn đúng thao tác đang chiếu (so sánh nhanh cũ-mới bằng lời đời thường) → '
+            'nếu clip có cảnh hướng dẫn dùng thì nói gọn cách thao tác + 1 chi tiết thực tế giúp yên tâm (KHÔNG nói giá) → '
+            f'chốt 1 câu ngắn tự nhiên theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
+            'XƯNG HÔ nhất quán với câu hook và target_user (người nói xưng "mình" hoặc "em"). '
+            'Câu dài ngắn đan xen tự nhiên như văn nói thật, câu ngắn 4-6 từ xen câu kể 10-15 từ, KHÔNG viết như bài quảng cáo hay mô tả sàn TMĐT. '
+            'TUYỆT ĐỐI KHÔNG lặp lại câu voice_text, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
+            'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, lung linh đón xuân, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
         )
     elif commentary_mode:
         comm_rule = (
@@ -1124,12 +1120,13 @@ def analyze_videos(
     hook_text = custom_hook.strip() if custom_hook.strip() else str(data.get("hook_text", "")).strip()
     hook_title_only = re.sub(r"[{}]", "", hook_text.split("||", 1)[0]).strip()
     if custom_voice_hook.strip():
-        voice_text = custom_voice_hook.strip()
+        voice_text = re.sub(r"[{}]", "", custom_voice_hook).strip()
     else:
-        voice_text = hook_title_only if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or hook_title_only)
+        raw_vt = hook_title_only if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or hook_title_only)
+        voice_text = re.sub(r"[{}]", "", raw_vt).strip()
     title_slug = str(data.get("title_slug", "video_auto")).strip()
 
-    commentary_str = str(data.get("commentary", "")).strip()
+    commentary_str = re.sub(r"[{}]", "", str(data.get("commentary", ""))).strip()
     # Safety net: strip duplicate voice_text if model repeated it at the start of commentary
     if voice_text and commentary_str:
         vt_clean = re.sub(r"[^\w\s]", "", voice_text.lower()).strip()
@@ -1162,8 +1159,16 @@ def analyze_videos(
         else:
             hook_text = _trim_words(hook_text, 11)
         if not custom_voice_hook.strip():
-            # The renderer can squeeze up to ~16 words into the 3.2s hook; only trim clearly overlong lines
-            voice_text = _trim_words(voice_text, 20)
+            # Trim overlong spoken hook cleanly at a clause boundary instead of chopping mid-word/mid-phrase
+            v_words = voice_text.split()
+            if len(v_words) > 22:
+                parts_v = [p.strip() for p in re.split(r"(?<=[.!?…,])\s+", voice_text) if p.strip()]
+                kept_v: list[str] = []
+                for p in parts_v:
+                    if kept_v and len((" ".join(kept_v) + " " + p).split()) > 22:
+                        break
+                    kept_v.append(p)
+                voice_text = " ".join(kept_v).rstrip(",") if kept_v and len(" ".join(kept_v).split()) >= 6 else _trim_words(voice_text, 22)
             # Price talk slipped into the spoken hook: scrub offending phrase instead of reading ALL-CAPS card title
             if _PRICE_RE.search(voice_text):
                 cleaned_vt = re.sub(r"\s{2,}", " ", _PRICE_RE.sub("", voice_text)).strip(" ,.-")
