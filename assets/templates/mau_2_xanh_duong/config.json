@@ -34,5 +34,8 @@
   "card_left": 68,
   "card_right": 1012,
   "card_bottom_max": 1730,
-  "text_align": "center_2tier"
+  "text_align": "center_2tier",
+  "title_font_file": "Anton-Regular.ttf",
+  "title_size": 58,
+  "sub_size": 34
 }

@@ -178,6 +178,7 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "text_align": str(data.get("text_align", "center_2tier")),
                 "prebuilt_card": bool(data.get("prebuilt_card", False)),
                 "font_file": str(data.get("font_file", "")).strip(),
+                "title_font_file": str(data.get("title_font_file", "")).strip(),
                 "title_size": int(data.get("title_size", 50)),
                 "sub_size": int(data.get("sub_size", 34)),
             }
@@ -188,6 +189,7 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
     cfg["text_align"] = "center_2tier"
     cfg["prebuilt_card"] = False
     cfg["font_file"] = ""
+    cfg["title_font_file"] = ""
     cfg["title_size"] = 50
     cfg["sub_size"] = 34
     return cfg
@@ -270,6 +272,10 @@ def make_card_overlay(
     card_font_path = (ROOT / "assets" / "fonts" / font_file_cfg) if font_file_cfg else FONT_BOLD
     if not card_font_path.exists():
         card_font_path = FONT_BOLD
+    title_font_cfg = str(cfg.get("title_font_file", "")).strip()
+    title_font_path = (ROOT / "assets" / "fonts" / title_font_cfg) if title_font_cfg else card_font_path
+    if not title_font_path.exists():
+        title_font_path = card_font_path
 
     if text_align == "center_2tier":
         title_raw, sub_raw = split_card_tiers(text)
@@ -284,7 +290,7 @@ def make_card_overlay(
         sub_size = int(cfg.get("sub_size", 34))
         tier_gap = 20 if sub_tokens else 0
         for _ in range(12):
-            title_fnt = font(card_font_path, title_size)
+            title_fnt = font(title_font_path, title_size)
             title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
             title_lh = int(title_size * 1.24)
             sub_fnt = font(card_font_path, sub_size)
