@@ -1,20 +1,20 @@
 {
   "id": "mau_2_xanh_duong",
-  "name": "Mẫu 2 - Xanh Dương Hiện Đại",
+  "name": "Mẫu 2 - Xanh Nước Biển",
   "layout": "card",
   "bg_overlay": "bg_overlay.png",
   "blank_card": "blank_card.png",
   "reference_layout": "reference_layout.jpg",
   "accent_fill": [
-    22,
-    104,
-    232,
+    2,
+    132,
+    199,
     255
   ],
   "highlight_text": [
-    13,
-    86,
-    204,
+    3,
+    105,
+    161,
     255
   ],
   "text_color": [
