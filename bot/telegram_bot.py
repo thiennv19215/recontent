@@ -351,21 +351,21 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return f"✓ {label}" if cond else label
 
     rm_names = {
-        "ai_review": "🤖 AI Review tự động (Mặc định)",
-        "ai_review_sp": "📦 AI Review + Hỏi tên SP",
-        "split_2": "🪞 2 video song song",
-        "ai_rewrite": "📝 Viết lại thoại gốc",
-        "hook_auto": "⚡ Chỉ Hook 3s đầu",
-        "manual": "🎤 Tự nhập / Gửi audio",
-        "color_only": "🎨 Chỉ đổi màu reup",
+        "ai_review": "AI Review tự động",
+        "ai_review_sp": "AI Review + Hỏi SP",
+        "split_2": "2 video song song",
+        "ai_rewrite": "Viết lại thoại gốc",
+        "hook_auto": "Chỉ Hook 3s đầu",
+        "manual": "Tự nhập / Gửi audio",
+        "color_only": "Chỉ đổi màu reup",
     }
     col_names = {
-        "natural_warm": "Sáng tự nhiên (Mặc định)",
+        "natural_warm": "Sáng tự nhiên",
         "dark_matte": "Đen mờ",
     }
     ov_names = {
-        "full": "Thương mại (Full)",
-        "hook_3s": "Tin tức (3.2s)",
+        "full": "Full video",
+        "hook_3s": "3.2s đầu",
         "off": "Không phủ",
     }
     flip_names = {
@@ -596,9 +596,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
             ]
         return text, InlineKeyboardMarkup(keyboard)
 
-    tpl_short = tpl_names.get(tpl, tpl)
-    if len(tpl_short) > 28:
-        tpl_short = tpl_short[:26] + "…"
+    tpl_full = tpl_names.get(tpl, tpl)
+    tpl_short = "Mẫu 1 Xanh" if tpl == "mau_1_xanh" else (tpl_full[:14] + "…" if len(tpl_full) > 15 else tpl_full)
     sp_line = (
         f"• Thông tin SP: ✅ {sp_info[:42]}{'…' if len(sp_info) > 42 else ''}\n"
         if sp_info
@@ -615,52 +614,54 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         hook_btn = "🎣 Hook mở đầu: Tự động"
     cur_voice = prefs.get("voice", "the_anh_28")
     voice_label = VOICE_LABELS.get(cur_voice, cur_voice)
+    voice_btn_val = "Mặc định" if cur_voice == "the_anh_28" else voice_label
+    voice_line = f"{voice_label} (Mặc định)" if cur_voice == "the_anh_28" else voice_label
     lofi_on = bool(prefs.get("with_lofi", False))
-    lofi_btn = "🎵 Nhạc nền: Lo-fi ✅" if lofi_on else "🎵 Nhạc nền: Tắt"
-    lofi_line = "Lo-fi nhẹ (Bật)" if lofi_on else "Tắt (tự ghép nhạc trend)"
-    preset_btn = f"🗂 Preset kênh ({len(preset_names)})" if preset_names else "🗂 Preset kênh"
+    lofi_btn = "🎵 Nhạc: Lo-fi" if lofi_on else "🎵 Nhạc: Tắt"
+    lofi_line = "Lo-fi nhẹ" if lofi_on else "Tắt"
+    preset_btn = f"🗂 Preset ({len(preset_names)})" if preset_names else "🗂 Preset kênh"
     preset_line = f"• Preset kênh: 📁 {active_preset}\n" if (active_preset and active_preset in ch_presets) else ""
     ask_active = _is_ask_sp_enabled(prefs)
-    ask_btn = "❓ Hỏi mỗi video: BẬT ✅" if ask_active else "❓ Hỏi mỗi video: Tắt"
-    ask_line = "Bật (hỏi kịch bản / thông tin SP)" if ask_active else "Tắt (AI tự viết luôn)"
+    ask_btn = "❓ Hỏi SP: Bật" if ask_active else "❓ Hỏi SP: Tắt"
+    ask_line = "Bật (hỏi kịch bản / SP)" if ask_active else "Tắt (AI tự viết)"
     text = (
-        "🎛️ BẢNG ĐIỀU KHIỂN BOT EDIT VIDEO\n\n"
+        "🎛️ CÀI ĐẶT BOT EDIT VIDEO\n\n"
         f"{preset_line}"
         f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
-        f"• Hỏi mỗi video: {ask_line}\n"
-        f"• Mẫu khung: {tpl_names.get(tpl, tpl)}\n"
-        f"• Giọng đọc: {voice_label} | Nhạc nền: {lofi_line}\n"
+        f"• Mẫu khung: {tpl_full}\n"
+        f"• Giọng đọc: {voice_line} | Nhạc: {lofi_line}\n"
         f"{hook_line}"
         f"{sp_line}"
         f"• Khung phủ: {ov_names.get(ov, ov)} | Màu: {col_names.get(col, col)}\n"
-        f"• Góc quay: {flip_names.get(flip, flip)} | Chuyển 3s: {trans_names.get(trans, trans)}"
+        f"• Góc quay: {flip_names.get(flip, flip)} | Chuyển: {trans_names.get(trans, trans)}\n"
+        f"• Hỏi mỗi video: {ask_line}"
     )
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
-        [
-            InlineKeyboardButton(f"🧩 {tpl_short}", callback_data="vid:sub:tpl"),
-            InlineKeyboardButton(preset_btn, callback_data="vid:sub:presets"),
-        ],
-        [
-            InlineKeyboardButton(f"🎙️ {voice_label}", callback_data="vid:sub:voice"),
-            InlineKeyboardButton(lofi_btn, callback_data="vid:toggle_lofi"),
-        ],
         [InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener")],
     ]
     if sp_info:
         keyboard.append([InlineKeyboardButton("🗑 Xóa thông tin SP đang lưu", callback_data="vid:clear_sp")])
     keyboard.extend([
         [
-            InlineKeyboardButton(f"🖼 {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
-            InlineKeyboardButton(f"🎨 {col_names.get(col, col)}", callback_data="vid:sub:col"),
+            InlineKeyboardButton(f"🧩 Khung: {tpl_short}", callback_data="vid:sub:tpl"),
+            InlineKeyboardButton(f"🎨 Màu: {col_names.get(col, col)}", callback_data="vid:sub:col"),
         ],
         [
-            InlineKeyboardButton(f"🔄 Góc: {flip_names.get(flip, flip)}", callback_data="vid:sub:flip"),
+            InlineKeyboardButton(f"🖼 Phủ: {ov_names.get(ov, ov)}", callback_data="vid:sub:ov"),
             InlineKeyboardButton(f"✨ Chuyển: {trans_names.get(trans, trans)}", callback_data="vid:sub:trans"),
         ],
         [
+            InlineKeyboardButton(f"🔄 Góc: {flip_names.get(flip, flip)}", callback_data="vid:sub:flip"),
+            InlineKeyboardButton(lofi_btn, callback_data="vid:toggle_lofi"),
+        ],
+        [
+            InlineKeyboardButton(f"🎙️ Giọng: {voice_btn_val}", callback_data="vid:sub:voice"),
+            InlineKeyboardButton(preset_btn, callback_data="vid:sub:presets"),
+        ],
+        [
             InlineKeyboardButton(ask_btn, callback_data="vid:toggle_ask_sp"),
-            InlineKeyboardButton("♻️ Mặc định", callback_data="act:reset"),
+            InlineKeyboardButton("♻️ Đặt lại", callback_data="act:reset"),
         ],
     ])
     return text, InlineKeyboardMarkup(keyboard)
