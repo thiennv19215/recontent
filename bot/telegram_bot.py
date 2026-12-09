@@ -127,7 +127,7 @@ RANDOM_VOICE_POOL = ("the_anh_28", "hoat_ngon", "nam_tiktok", "review_phim", "ba
 CHANNEL_PRESET_KEYS = (
     "run_mode", "template", "color_preset", "overlay_mode",
     "voice", "with_lofi", "flip_mode", "transition",
-    "saved_hook_opener", "ask_sp",
+    "saved_hook_opener", "use_hook_bank", "ask_sp",
 )
 # Recent finished jobs cached up to 20m (max 3 per user) so the user can click "🔄 Dựng lại kịch bản khác"
 REROLLED_JOBS: dict[str, dict] = {}
@@ -255,6 +255,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "product_info": "",
         "saved_hook_opener": "",
         "saved_hook_idx": 0,
+        "use_hook_bank": False,
         "channel_presets": {},
         "active_preset": "",
         "ask_sp": True,  # ask per video: user script / product info / AI writes
@@ -268,9 +269,32 @@ def _saved_hook_lines(prefs: dict) -> list[str]:
     return [ln.strip() for ln in raw.splitlines() if ln.strip()]
 
 
+def _append_hook_lines(prefs: dict, raw_text: str) -> tuple[int, int]:
+    """Append new hook template line(s) into the user's hook bank (deduped, max 30). Returns (added_count, total_count)."""
+    existing = _saved_hook_lines(prefs)
+    seen = {x.lower() for x in existing}
+    added = 0
+    for ln in raw_text.splitlines():
+        clean = ln.strip()[:220]
+        if not clean or clean.lower() in seen:
+            continue
+        if len(existing) >= 30:
+            break
+        existing.append(clean)
+        seen.add(clean.lower())
+        added += 1
+    prefs["saved_hook_opener"] = "\n".join(existing)
+    if existing:
+        prefs["use_hook_bank"] = True
+    _save_prefs()
+    return added, len(existing)
+
+
 def _next_saved_hook_opener(user_id: int) -> str:
-    """Return user's saved opening hook (auto-rotating line by line if multiple lines saved)."""
+    """Return next hook template from user's bank if enabled, auto-rotating per video."""
     prefs = _get_prefs(user_id)
+    if not bool(prefs.get("use_hook_bank", False)):
+        return ""
     lines = _saved_hook_lines(prefs)
     if not lines:
         return ""
@@ -566,34 +590,49 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         keyboard.append([InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:presets")])
         return text, InlineKeyboardMarkup(keyboard)
 
+    hook_bank_on = bool(prefs.get("use_hook_bank", False)) and bool(saved_hooks)
     if submenu == "hook_opener":
         if saved_hooks:
-            if len(saved_hooks) == 1:
-                body = f"Đang cố định 1 câu mở đầu:\n• {saved_hooks[0]}"
-            else:
-                listed = "\n".join(f"{i + 1}. {ln}" for i, ln in enumerate(saved_hooks[:10]))
-                more = f"\n… (+{len(saved_hooks) - 10} câu khác)" if len(saved_hooks) > 10 else ""
-                body = f"Đang lưu {len(saved_hooks)} câu mở đầu (tự động xoay vòng mỗi video 1 câu):\n{listed}{more}"
+            listed = "\n".join(f"{i + 1}. {ln}" for i, ln in enumerate(saved_hooks[:15]))
+            more = f"\n… (+{len(saved_hooks) - 15} mẫu khác)" if len(saved_hooks) > 15 else ""
+            st_line = "✅ Đang BẬT — mỗi video tự xoay 1 mẫu & AI tự điền đúng tên sản phẩm" if hook_bank_on else "⏸ Đang TẮT — AI tự viết đa dạng (kho mẫu vẫn giữ nguyên)"
             text = (
-                "🎣 CÂU HOOK MỞ ĐẦU ĐANG LƯU\n\n"
-                f"{body}\n\n"
-                "AI sẽ dùng đúng câu này cho 3 giây đầu rồi tự viết phần thân nối tiếp mượt mà."
+                f"🎣 KHO MẪU HOOK MỞ ĐẦU ({len(saved_hooks)} mẫu)\n"
+                f"Trạng thái: {st_line}\n\n"
+                f"{listed}{more}\n\n"
+                "💡 Bạn có thể viết có `[sp]` hoặc viết câu mẫu tự nhiên — AI sẽ giữ đúng khung câu và tự điền tên sản phẩm của từng video!"
             )
+            toggle_lbl = "⏸ Tạm tắt (về AI tự viết)" if hook_bank_on else "▶️ Bật dùng Kho Mẫu"
             keyboard = [
-                [InlineKeyboardButton("✍️ Nhập / Đổi câu Hook", callback_data="vid:edit_hook_opener")],
-                [InlineKeyboardButton("🗑 Xóa (về AI tự viết đa dạng)", callback_data="vid:clear_hook_opener")],
+                [InlineKeyboardButton(toggle_lbl, callback_data="vid:toggle_hook_bank")],
+                [
+                    InlineKeyboardButton("➕ Thêm mẫu Hook", callback_data="vid:edit_hook_opener"),
+                    InlineKeyboardButton("🗑 Xóa bớt mẫu", callback_data="vid:sub:del_hook"),
+                ],
                 [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
             ]
         else:
             text = (
-                "🎣 CÂU HOOK MỞ ĐẦU: TỰ ĐỘNG\n\n"
-                "Hiện AI đang tự viết câu mở đầu đa dạng (xoay vòng 6 kiểu xưng hô, không lặp 'các bác ơi').\n\n"
-                "Bạn có thể lưu sẵn 1 câu mở đầu cố định hoặc nhiều câu (mỗi dòng 1 câu để tự xoay vòng cho từng video)."
+                "🎣 KHO MẪU HOOK MỞ ĐẦU (Đang trống)\n\n"
+                "Hiện AI đang tự viết câu mở đầu đa dạng.\n\n"
+                "💡 Tùy chọn thêm: bạn có thể nạp dần các mẫu Hook hay vào đây (vd: `Nhìn nhỏ vậy thôi chứ [sp] này làm được việc phết`), "
+                "bot sẽ xoay vòng từng mẫu và AI tự điền đúng sản phẩm của mỗi video!"
             )
             keyboard = [
-                [InlineKeyboardButton("✍️ Nhập / Lưu câu Hook", callback_data="vid:edit_hook_opener")],
+                [InlineKeyboardButton("➕ Thêm mẫu Hook đầu tiên", callback_data="vid:edit_hook_opener")],
                 [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
             ]
+        return text, InlineKeyboardMarkup(keyboard)
+
+    if submenu == "del_hook":
+        text = "🗑 CHỌN MẪU HOOK MUỐN XÓA:"
+        keyboard = [
+            [InlineKeyboardButton(f"❌ {i + 1}. {ln[:38]}{'…' if len(ln) > 38 else ''}", callback_data=f"vid:del_hook:{i}")]
+            for i, ln in enumerate(saved_hooks[:15])
+        ]
+        if saved_hooks:
+            keyboard.append([InlineKeyboardButton("🗑 Xóa toàn bộ kho mẫu", callback_data="vid:clear_hook_opener")])
+        keyboard.append([InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:hook_opener")])
         return text, InlineKeyboardMarkup(keyboard)
 
     tpl_full = tpl_names.get(tpl, tpl)
@@ -603,12 +642,12 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         if sp_info
         else ""
     )
-    if len(saved_hooks) == 1:
-        hook_line = f"• Hook mở đầu: ✅ {saved_hooks[0][:38]}{'…' if len(saved_hooks[0]) > 38 else ''}\n"
-        hook_btn = "🎣 Hook mở đầu: Đã lưu (1 câu)"
-    elif len(saved_hooks) > 1:
-        hook_line = f"• Hook mở đầu: ✅ Đã lưu {len(saved_hooks)} câu (xoay vòng)\n"
-        hook_btn = f"🎣 Hook mở đầu: Xoay vòng ({len(saved_hooks)})"
+    if hook_bank_on:
+        hook_line = f"• Hook mở đầu: ✅ Kho mẫu ({len(saved_hooks)} mẫu — AI tự điền SP)\n"
+        hook_btn = f"🎣 Hook: Kho mẫu ({len(saved_hooks)})"
+    elif saved_hooks:
+        hook_line = f"• Hook mở đầu: Tự động (đang lưu {len(saved_hooks)} mẫu)\n"
+        hook_btn = f"🎣 Hook: Tự động ({len(saved_hooks)} mẫu)"
     else:
         hook_line = "• Hook mở đầu: Tự động (AI đa dạng)\n"
         hook_btn = "🎣 Hook mở đầu: Tự động"
@@ -891,28 +930,38 @@ async def cmd_savehook(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         t, mk = _build_video_settings_card(prefs, submenu="hook_opener")
         await update.message.reply_text(t, reply_markup=mk)
         return
-    if raw.lower() in {"off", "xoa", "xóa", "clear", "none", "0"}:
+    if raw.lower() in {"off", "tat", "tắt", "0"}:
+        prefs["use_hook_bank"] = False
+        _save_prefs()
+        await update.message.reply_text("⏸ Đã tạm tắt Kho Mẫu Hook (chuyển về AI tự viết, các mẫu đã lưu vẫn giữ nguyên).")
+        return
+    if raw.lower() in {"on", "bat", "bật", "1"}:
+        if not _saved_hook_lines(prefs):
+            await update.message.reply_text("Kho Mẫu Hook đang trống, bạn gửi `/savehook <mẫu câu>` để thêm trước nhé.")
+            return
+        prefs["use_hook_bank"] = True
+        _save_prefs()
+        await update.message.reply_text(f"▶️ Đã bật Kho Mẫu Hook ({len(_saved_hook_lines(prefs))} mẫu — AI tự điền tên SP theo từng video).")
+        return
+    if raw.lower() in {"clear", "xoa", "xóa"}:
         prefs["saved_hook_opener"] = ""
         prefs["saved_hook_idx"] = 0
+        prefs["use_hook_bank"] = False
         _save_prefs()
-        await update.message.reply_text("🗑 Đã xóa câu Hook mở đầu đã lưu. AI sẽ tự viết mở đầu đa dạng như mặc định.")
+        await update.message.reply_text("🗑 Đã xóa toàn bộ Kho Mẫu Hook.")
         return
-    lines = [ln.strip()[:220] for ln in raw.splitlines() if ln.strip()][:20]
-    prefs["saved_hook_opener"] = "\n".join(lines)
-    prefs["saved_hook_idx"] = 0
-    _save_prefs()
+    added, total = _append_hook_lines(prefs, raw)
     mk = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("🗑 Xóa (về AI tự viết)", callback_data="vid:clear_hook_opener"),
+            InlineKeyboardButton("🎣 Xem Kho Mẫu", callback_data="vid:sub:hook_opener"),
             InlineKeyboardButton("🎛️ Mở Menu", callback_data="vid:settings"),
         ]
     ])
-    if len(lines) == 1:
-        msg_body = f"✅ Đã lưu câu Hook mở đầu:\n• {lines[0]}\n\n👉 Các video tiếp theo sẽ mở đầu bằng đúng câu này, rồi AI tự viết phần thân nối tiếp!"
-    else:
-        listed = "\n".join(f"{i + 1}. {ln}" for i, ln in enumerate(lines[:10]))
-        msg_body = f"✅ Đã lưu {len(lines)} câu Hook mở đầu (tự động xoay vòng mỗi video 1 câu):\n{listed}"
-    await update.message.reply_text(msg_body, reply_markup=mk)
+    await update.message.reply_text(
+        f"✅ Đã thêm {added} mẫu Hook mới (tổng kho: {total} mẫu, đã tự BẬT).\n"
+        "👉 Mỗi video bot sẽ tự xoay 1 mẫu và AI tự điền đúng tên sản phẩm cho mượt!",
+        reply_markup=mk,
+    )
 
 
 def _probe_seconds(path: Path) -> float:
@@ -1425,15 +1474,40 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action == "edit_hook_opener":
+                PRESET_NAME_WAITING.discard(user.id)
                 HOOK_OPENER_WAITING.add(user.id)
                 mk = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Hủy", callback_data="vid:cancel_hook_opener")]])
                 await query.edit_message_text(
-                    "✍️ Nhắn câu Hook mở đầu muốn lưu vào đây:\n\n"
-                    "• Gửi 1 dòng: cố định câu đó cho 3 giây đầu mọi video.\n"
-                    "• Gửi nhiều dòng (mỗi dòng 1 câu): bot tự xoay vòng từng câu cho mỗi video.\n"
-                    "• Nhắn `off` nếu muốn xóa về chế độ AI tự viết đa dạng.",
+                    "➕ Nhắn 1 hoặc nhiều mẫu Hook muốn BỔ SUNG vào kho (mỗi dòng 1 mẫu — không ghi đè mẫu cũ):\n\n"
+                    "• Có thể dùng `[sp]` để AI điền sản phẩm, hoặc viết câu mẫu tự nhiên bất kỳ.\n"
+                    "• Ví dụ:\n"
+                    "`Nhìn nhỏ vậy thôi chứ [sp] này làm được việc phết`\n"
+                    "`Thử đổi sang [sp] này đi, đỡ tốn công hơn hẳn`",
                     reply_markup=mk,
                 )
+                return
+            if action == "toggle_hook_bank":
+                if _saved_hook_lines(prefs):
+                    prefs["use_hook_bank"] = not bool(prefs.get("use_hook_bank", False))
+                    _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="hook_opener")
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("del_hook:"):
+                lines_h = _saved_hook_lines(prefs)
+                try:
+                    idx_h = int(action.split(":", 1)[1])
+                except ValueError:
+                    idx_h = -1
+                if 0 <= idx_h < len(lines_h):
+                    lines_h.pop(idx_h)
+                    prefs["saved_hook_opener"] = "\n".join(lines_h)
+                    prefs["saved_hook_idx"] = 0
+                    if not lines_h:
+                        prefs["use_hook_bank"] = False
+                    _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="del_hook" if lines_h else "hook_opener")
+                await query.edit_message_text(t, reply_markup=m)
                 return
             if action == "cancel_hook_opener":
                 HOOK_OPENER_WAITING.discard(user.id)
@@ -1444,8 +1518,9 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 HOOK_OPENER_WAITING.discard(user.id)
                 prefs["saved_hook_opener"] = ""
                 prefs["saved_hook_idx"] = 0
+                prefs["use_hook_bank"] = False
                 _save_prefs()
-                t, m = _build_video_settings_card(prefs)
+                t, m = _build_video_settings_card(prefs, submenu="hook_opener")
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_voice:"):
@@ -1794,31 +1869,27 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         )
         return
 
-    # 0b. Saving custom opening hook sentence(s) from /menu -> Hook mở đầu
+    # 0b. Appending new hook template(s) into user's hook bank from /menu -> Hook mở đầu
     if user.id in HOOK_OPENER_WAITING:
         HOOK_OPENER_WAITING.discard(user.id)
-        if txt.lower() in {"off", "xoa", "xóa", "clear", "none", "0"}:
-            prefs["saved_hook_opener"] = ""
-            prefs["saved_hook_idx"] = 0
+        if txt.lower() in {"off", "tat", "tắt", "0"}:
+            prefs["use_hook_bank"] = False
             _save_prefs()
-            await update.message.reply_text("🗑 Đã xóa câu Hook mở đầu đã lưu. AI sẽ tự viết mở đầu đa dạng.")
+            await update.message.reply_text("⏸ Đã tạm tắt Kho Mẫu Hook (về chế độ AI tự viết).")
             return
-        lines = [ln.strip()[:220] for ln in txt.splitlines() if ln.strip()][:20]
-        prefs["saved_hook_opener"] = "\n".join(lines)
-        prefs["saved_hook_idx"] = 0
-        _save_prefs()
+        added, total = _append_hook_lines(prefs, txt)
         mk = InlineKeyboardMarkup([
             [
-                InlineKeyboardButton("🗑 Xóa (về AI tự viết)", callback_data="vid:clear_hook_opener"),
-                InlineKeyboardButton("🎛️ Mở Menu", callback_data="vid:settings"),
-            ]
+                InlineKeyboardButton("➕ Thêm mẫu nữa", callback_data="vid:edit_hook_opener"),
+                InlineKeyboardButton("🎣 Xem Kho Mẫu", callback_data="vid:sub:hook_opener"),
+            ],
+            [InlineKeyboardButton("🎛️ Mở Menu", callback_data="vid:settings")],
         ])
-        if len(lines) == 1:
-            msg_body = f"✅ Đã lưu câu Hook mở đầu:\n• {lines[0]}\n\n👉 Các video tiếp theo sẽ mở đầu bằng đúng câu này, rồi AI tự viết phần thân nối tiếp!"
-        else:
-            listed = "\n".join(f"{i + 1}. {ln}" for i, ln in enumerate(lines[:10]))
-            msg_body = f"✅ Đã lưu {len(lines)} câu Hook mở đầu (tự xoay vòng mỗi video 1 câu):\n{listed}"
-        await update.message.reply_text(msg_body, reply_markup=mk)
+        await update.message.reply_text(
+            f"✅ Đã bổ sung {added} mẫu Hook mới (tổng kho: {total} mẫu, đã tự BẬT).\n"
+            "👉 Khi gửi video, AI sẽ tự xoay mẫu trong kho và điền đúng tên sản phẩm vào khung câu!",
+            reply_markup=mk,
+        )
         return
 
     # 0. Script / product info for a video waiting on the per-video prompt

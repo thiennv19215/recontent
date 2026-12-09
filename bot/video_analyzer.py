@@ -660,7 +660,9 @@ def _build_prompt(
     if cvh:
         safe_cvh = cvh.replace('"', "'")
         voice_rule = (
-            f'  "voice_text": "{safe_cvh}",  // GIỮ NGUYÊN 100% câu Hook mở đầu người dùng đã cài sẵn này; viết `commentary` nối mạch tự nhiên NGAY SAU nó và KHÔNG lặp lại nó\n'
+            f'  "voice_text": "<DỰA ĐÚNG MẪU HOOK NGƯỜI DÙNG NẠP: \'{safe_cvh}\'. '
+            'Giữ đúng khung câu, nhịp điệu và cách mở đầu của mẫu này — CHỈ tự điền/thay thế tên sản phẩm (kể cả chỗ [sp] / {sp} / [sản phẩm] nếu có) và bối cảnh cho khớp tự nhiên 100% với sản phẩm trong video này '
+            '(nếu mẫu đã khớp sẵn sản phẩm rồi thì giữ nguyên). Tối đa 18 từ, KHÔNG dấu {} hay []. Viết `commentary` nối tiếp NGAY SAU nó và KHÔNG lặp lại ý Hook>",\n'
         )
     else:
         voice_rule = (
@@ -1119,7 +1121,8 @@ def analyze_videos(
     hook_text = custom_hook.strip() if custom_hook.strip() else str(data.get("hook_text", "")).strip()
     hook_title_only = re.sub(r"[{}]", "", hook_text.split("||", 1)[0]).strip()
     if custom_voice_hook.strip():
-        voice_text = re.sub(r"[{}]", "", custom_voice_hook).strip()
+        ai_filled = re.sub(r"[{}\[\]]", "", str(data.get("voice_text", ""))).strip()
+        voice_text = ai_filled or re.sub(r"[{}\[\]]", "", custom_voice_hook).strip()
     else:
         raw_vt = hook_title_only if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or hook_title_only)
         voice_text = re.sub(r"[{}]", "", raw_vt).strip()
