@@ -1,0 +1,38 @@
+{
+  "id": "mau_3_hong_anh_kim",
+  "name": "Mẫu 3 - Hồng Ánh Kim",
+  "layout": "card",
+  "bg_overlay": "bg_overlay.png",
+  "blank_card": "blank_card.png",
+  "reference_layout": "reference_layout.jpg",
+  "accent_fill": [
+    183,
+    110,
+    121,
+    255
+  ],
+  "highlight_text": [
+    152,
+    78,
+    92,
+    255
+  ],
+  "text_color": [
+    28,
+    22,
+    24,
+    255
+  ],
+  "border_color": [
+    15,
+    15,
+    15,
+    255
+  ],
+  "card_top": 1310,
+  "card_height": 380,
+  "card_left": 68,
+  "card_right": 1012,
+  "card_bottom_max": 1730,
+  "text_align": "center_2tier"
+}
