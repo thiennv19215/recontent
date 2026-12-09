@@ -495,7 +495,8 @@ def _build_prompt(
         f"{hint}\n"
         "QUY TẮC BẮT BUỘC KHI CÓ THÔNG TIN SẢN PHẨM TRÊN:\n"
         "- BẮT BUỘC dùng đúng tên sản phẩm, chất liệu, công dụng, cách dùng và không gian sử dụng theo đúng mô tả người dùng cung cấp (nếu hình ảnh dễ nhìn nhầm thì ƯU TIÊN TUYỆT ĐỐI thông tin người dùng, KHÔNG tự đoán sai hoặc bịa thêm công dụng lệch mô tả).\n"
-        "- Gọi sản phẩm bằng ngôn ngữ tự nhiên đúng ngữ cảnh nói chuyện, KHÔNG đọc máy móc nguyên tiêu đề danh mục TMĐT.\n"
+        "- BẮT BUỘC GHI RÕ TÊN NGẮN GỌN CỦA SẢN PHẨM NGAY TRONG TẦNG 1 THẺ TRẮNG (`hook_text` phần IN HOA trước dấu `||`): người xem lướt qua phải thấy ngay tên sản phẩm, TUYỆT ĐỐI KHÔNG viết tiêu đề chung chung thiếu tên sản phẩm (nếu tên sàn TMĐT quá dài thì rút gọn tự nhiên còn 2-5 từ cốt lõi, vd: BÚI CỌ NỒI INOX {ĐÁNH BAY VẾT CHÁY}, BÀN CHẢI KHE HỞ {CHÀ SẠCH TẬN GÓC}).\n"
+        "- Trong lời thoại (`voice_text` / `commentary`), gọi sản phẩm bằng ngôn ngữ tự nhiên đúng ngữ cảnh nói chuyện, KHÔNG đọc máy móc nguyên tiêu đề danh mục TMĐT.\n"
         "- Nếu đoạn mô tả người dùng dán từ sàn TMĐT có dính giá tiền, khuyến mãi, link, số điện thoại hay từ cấm TikTok Shop thì TỰ ĐỘNG LỌC BỎ.\n"
         "=========================================================================\n"
         if hint
@@ -535,12 +536,17 @@ def _build_prompt(
         "==============================================================================\n"
     )
 
+    product_in_card_req = (
+        "BẮT BUỘC GHI RÕ TÊN NGẮN GỌN CỦA SẢN PHẨM NGƯỜI DÙNG CUNG CẤP ngay trong Tầng 1 (rút gọn tự nhiên 2-5 từ nếu tên sàn dài, KHÔNG viết tiêu đề chung chung thiếu tên sản phẩm). "
+        if hint.strip()
+        else ""
+    )
     hook_rule = (
         f'  "hook_text": "{custom_hook}",\n'
         if custom_hook
         else (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
-            'Tầng 1: 5-9 từ IN HOA ngắn gọn, tự nhiên theo đúng sắc thái đã chọn (KHÔNG rập khuôn mãi một kiểu "BỎ NGAY..." hay "ĐỪNG ĐỂ..."), đặt {...} quanh 2-4 từ đinh để tô xanh || '
+            f'Tầng 1: 5-10 từ IN HOA ngắn gọn, tự nhiên theo đúng sắc thái đã chọn (KHÔNG rập khuôn mãi một kiểu "BỎ NGAY..." hay "ĐỪNG ĐỂ..."), {product_in_card_req}đặt {{...}} quanh 2-4 từ đinh (hoặc tên sản phẩm/lợi ích chính) để tô xanh || '
             'Tầng 2: 12-20 từ văn nói tóm lại vì sao sản phẩm đỡ hơn cách cũ hoặc nó xử lý được những gì (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
