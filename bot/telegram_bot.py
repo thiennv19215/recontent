@@ -38,7 +38,7 @@ from telegram.ext import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from drive_uploader import upload_to_drive
+from drive_uploader import get_or_create_subfolder, upload_to_drive
 from video_analyzer import analyze_video, analyze_videos, load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1082,12 +1082,22 @@ def _render_from_plan_sync(
     drive_info = None
     folder_id = os.getenv("GDRIVE_FOLDER_ID", "").strip()
     if folder_id:
+        tpl_id = prefs.get("template", "mau_1_xanh")
+        channel_folder = {
+            "mau_1_xanh": "Kenh 1 - Thien Review",
+            "mau_4_vang_kem": "Kenh 2 - Thu Review",
+        }.get(tpl_id, tpl_id)
         if progress_cb is not None:
-            progress_cb("Đang tải video & audio lên Google Drive...")
+            progress_cb(f"Đang tải video & audio lên Google Drive ({channel_folder})...")
+        try:
+            target_folder_id = get_or_create_subfolder(folder_id, channel_folder)
+        except Exception:
+            target_folder_id = folder_id
         public_link = os.getenv("GDRIVE_PUBLIC_LINK", "true").strip().lower() in {"1", "true", "yes"}
-        drive_info = upload_to_drive(mp4_path, folder_id, public_link=public_link)
+        drive_info = upload_to_drive(mp4_path, target_folder_id, public_link=public_link)
+        drive_info["channel_folder"] = channel_folder
         if audio_path and audio_path.exists():
-            audio_drive = upload_to_drive(audio_path, folder_id, public_link=public_link)
+            audio_drive = upload_to_drive(audio_path, target_folder_id, public_link=public_link)
             drive_info["audio_webViewLink"] = audio_drive.get("webViewLink", "")
 
     return mp4_path, audio_path, thumb_path, drive_info

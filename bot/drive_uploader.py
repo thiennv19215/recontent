@@ -10,6 +10,7 @@ from pathlib import Path
 from googleapiclient.http import MediaFileUpload
 
 GOOGLE_API_SCRIPT = Path("/home/ubuntu/.hermes/skills/productivity/google-workspace/scripts/google_api.py")
+_SUBFOLDER_CACHE: dict[tuple[str, str], str] = {}
 
 
 def _build_drive_service():
@@ -17,6 +18,42 @@ def _build_drive_service():
     ga = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ga)
     return ga.build_service("drive", "v3")
+
+
+def get_or_create_subfolder(parent_id: str, folder_name: str) -> str:
+    """Find or create a named subfolder inside parent_id and cache its Drive ID."""
+    clean_name = folder_name.strip()
+    if not clean_name:
+        return parent_id
+    key = (parent_id, clean_name)
+    if key in _SUBFOLDER_CACHE:
+        return _SUBFOLDER_CACHE[key]
+    svc = _build_drive_service()
+    safe_q = clean_name.replace("'", "\\'")
+    q = (
+        f"'{parent_id}' in parents and name = '{safe_q}' "
+        "and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    )
+    res = svc.files().list(q=q, fields="files(id,name)", pageSize=5).execute()
+    files = res.get("files") or []
+    if files:
+        fid = files[0]["id"]
+    else:
+        created = (
+            svc.files()
+            .create(
+                body={
+                    "name": clean_name,
+                    "mimeType": "application/vnd.google-apps.folder",
+                    "parents": [parent_id],
+                },
+                fields="id",
+            )
+            .execute()
+        )
+        fid = created["id"]
+    _SUBFOLDER_CACHE[key] = fid
+    return fid
 
 
 def upload_to_drive(file_path: Path, folder_id: str, public_link: bool = True) -> dict[str, str]:
