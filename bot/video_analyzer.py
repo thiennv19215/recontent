@@ -660,9 +660,10 @@ def _build_prompt(
     if cvh:
         safe_cvh = cvh.replace('"', "'")
         voice_rule = (
-            f'  "voice_text": "<DỰA ĐÚNG MẪU HOOK NGƯỜI DÙNG NẠP: \'{safe_cvh}\'. '
-            'Giữ đúng khung câu, nhịp điệu và cách mở đầu của mẫu này — CHỈ tự điền/thay thế tên sản phẩm (kể cả chỗ [sp] / {sp} / [sản phẩm] nếu có) và bối cảnh cho khớp tự nhiên 100% với sản phẩm trong video này '
-            '(nếu mẫu đã khớp sẵn sản phẩm rồi thì giữ nguyên). Tối đa 18 từ, KHÔNG dấu {} hay []. Viết `commentary` nối tiếp NGAY SAU nó và KHÔNG lặp lại ý Hook>",\n'
+            f'  "voice_text": "<DỰA THEO MẪU HOOK NGƯỜI DÙNG NẠP: \'{safe_cvh}\'. '
+            'Giữ tinh thần, sắc thái và nhịp điệu mở đầu của mẫu này, tự điền đúng tên sản phẩm (chỗ [sp]/{sp}/[sản phẩm] nếu có) VÀ linh hoạt điều chỉnh vế ngữ cảnh cho khớp 100% bản chất sản phẩm trong video '
+            '(TUYỆT ĐỐI KHÔNG lắp máy móc lệch ngữ cảnh, vd mẫu nói việc nhà mà video là củ sạc thì tự đổi vế ngữ cảnh sang sạc điện thoại/di chuyển cho tự nhiên như người thật nói). '
+            'Tối đa 18 từ, KHÔNG dấu {} hay []. Viết `commentary` nối tiếp NGAY SAU nó và KHÔNG lặp lại ý Hook>",\n'
         )
     else:
         voice_rule = (
