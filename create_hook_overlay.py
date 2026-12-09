@@ -176,12 +176,14 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "card_right": int(data.get("card_right", 1012)),
                 "card_bottom_max": int(data.get("card_bottom_max", 1730)),
                 "text_align": str(data.get("text_align", "center_2tier")),
+                "prebuilt_card": bool(data.get("prebuilt_card", False)),
             }
     cfg = dict(THEMES[theme])
     cfg["card_top"] = 1310
     cfg["card_height"] = 380
     cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1730
     cfg["text_align"] = "center_2tier"
+    cfg["prebuilt_card"] = False
     return cfg
 
 
@@ -253,7 +255,8 @@ def make_card_overlay(
     # Fixed card geometry: never resize or shift the white card; auto-fit & vertically center text inside it
     fixed_card_h = int(cfg.get("card_height", 380))
     card_bottom = top_y + fixed_card_h
-    inner_top = top_y + 62   # below top-right accent bar (top_y + 28..44) with breathing room
+    prebuilt_card = bool(cfg.get("prebuilt_card", False))
+    inner_top = top_y + (34 if prebuilt_card else 62)   # below top-right accent bar unless card is prebuilt
     inner_bottom = card_bottom - 34
     avail_h = max(140, inner_bottom - inner_top)
 
@@ -300,35 +303,36 @@ def make_card_overlay(
             font_size = max(28, int(round(font_size * 0.92)))
         text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
 
-    # 1. Offset 3D accent shadow card behind the main white card
-    draw.rounded_rectangle(
-        (card_left + shadow_dx, top_y + shadow_dy, card_right + shadow_dx, card_bottom + shadow_dy),
-        radius=radius,
-        fill=cfg["accent_fill"],
-        outline=cfg["border_color"],
-        width=4,
-    )
+    if not prebuilt_card:
+        # 1. Offset 3D accent shadow card behind the main white card
+        draw.rounded_rectangle(
+            (card_left + shadow_dx, top_y + shadow_dy, card_right + shadow_dx, card_bottom + shadow_dy),
+            radius=radius,
+            fill=cfg["accent_fill"],
+            outline=cfg["border_color"],
+            width=4,
+        )
 
-    # 2. Main white rounded card
-    draw.rounded_rectangle(
-        (card_left, top_y, card_right, card_bottom),
-        radius=radius,
-        fill=(255, 255, 255, 255),
-        outline=cfg["border_color"],
-        width=4,
-    )
+        # 2. Main white rounded card
+        draw.rounded_rectangle(
+            (card_left, top_y, card_right, card_bottom),
+            radius=radius,
+            fill=(255, 255, 255, 255),
+            outline=cfg["border_color"],
+            width=4,
+        )
 
-    # 3. Top-right accent bar inside the card
-    bar_w, bar_h = 136, 16
-    bar_right = card_right - 46
-    bar_left = bar_right - bar_w
-    bar_top = top_y + 28
-    draw.rectangle(
-        (bar_left, bar_top, bar_right, bar_top + bar_h),
-        fill=cfg["accent_fill"],
-        outline=cfg["border_color"],
-        width=3,
-    )
+        # 3. Top-right accent bar inside the card
+        bar_w, bar_h = 136, 16
+        bar_right = card_right - 46
+        bar_left = bar_right - bar_w
+        bar_top = top_y + 28
+        draw.rectangle(
+            (bar_left, bar_top, bar_right, bar_top + bar_h),
+            fill=cfg["accent_fill"],
+            outline=cfg["border_color"],
+            width=3,
+        )
 
     # 4. Draw text inside the card
     x_text_left = card_left + pad_x

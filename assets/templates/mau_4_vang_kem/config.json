@@ -1,0 +1,39 @@
+{
+  "id": "mau_4_vang_kem",
+  "name": "Mẫu 4 - Vàng Kem (Kênh 2)",
+  "layout": "card",
+  "prebuilt_card": true,
+  "bg_overlay": "bg_overlay.png",
+  "blank_card": "blank_card.png",
+  "reference_layout": "reference_layout.jpg",
+  "accent_fill": [
+    245,
+    197,
+    24,
+    255
+  ],
+  "highlight_text": [
+    217,
+    107,
+    0,
+    255
+  ],
+  "text_color": [
+    58,
+    36,
+    12,
+    255
+  ],
+  "border_color": [
+    245,
+    197,
+    24,
+    255
+  ],
+  "card_top": 1275,
+  "card_height": 487,
+  "card_left": 88,
+  "card_right": 989,
+  "card_bottom_max": 1765,
+  "text_align": "center_2tier"
+}
