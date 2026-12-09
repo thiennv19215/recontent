@@ -314,6 +314,9 @@ _AI_CLICHE_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bvĩnh viễn\b", re.IGNORECASE), "rất lâu", "vĩnh viễn"),
     (re.compile(r",?\s*\bkẻo\s+(?:hết|lên giá|giá lên|lát về giá|về giá gốc)[^.!?]*", re.IGNORECASE), "", "kẻo hết/lên giá"),
     (re.compile(r"\bsăn luôn\b", re.IGNORECASE), "lấy luôn", "săn luôn"),
+    # Natural TikTok Shop addressing: prefer "các bác / bác nào" over stiff "các bạn / bạn nào"
+    (re.compile(r"\bcác bạn\b", re.IGNORECASE), "các bác", "các bạn->các bác"),
+    (re.compile(r"\bbạn nào\b", re.IGNORECASE), "bác nào", "bạn nào->bác nào"),
 ]
 
 # Comprehensive TikTok Community Guidelines & TikTok Shop Vietnam violation sanitizer.
@@ -690,7 +693,7 @@ def _build_prompt(
             'QUY TẮC NỐI MẠCH QUAN TRỌNG: `voice_text` ĐÃ mở đầu và chạm vấn đề xong rồi — câu đầu tiên của `commentary` PHẢI đi thẳng vào sản phẩm và cảnh đang chiếu (tả ngay 2-3 điểm hay NHÌN THẤY THẬT trên clip, cảm giác cầm/dùng thực tế, phạm vi sử dụng), TUYỆT ĐỐI KHÔNG nhắc lại hay diễn đạt lại ý/nỗi đau vừa nói ở `voice_text`. '
             'Nếu clip có cảnh thao tác thì nói gọn cách dùng + 1 chi tiết thực tế giúp yên tâm (KHÔNG nói giá), rồi '
             f'chốt 1 câu ngắn tự nhiên theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
-            'XƯNG HÔ nhất quán với câu hook và target_user (người nói xưng "mình" hoặc "em"). '
+            'XƯNG HÔ nhất quán với câu hook và target_user (gọi "các bác", "mọi người", "cả nhà", "chị em/anh em" — TUYỆT ĐỐI KHÔNG xưng "các bạn" hay "bạn nào", hạn chế "các vợ"; người nói xưng "mình" hoặc "em"). '
             'Câu dài ngắn đan xen tự nhiên như văn nói thật, câu ngắn 4-6 từ xen câu kể 10-15 từ, KHÔNG viết như bài quảng cáo hay mô tả sàn TMĐT. '
             'TUYỆT ĐỐI KHÔNG lặp lại hoặc nói lại ý của voice_text, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
             'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, lung linh đón xuân, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
