@@ -315,33 +315,6 @@ def _mark(active: bool, label: str) -> str:
     return f"✅ {label}" if active else label
 
 
-def _build_video_card_text(prefs: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
-    ov_label = {"hook_3s": "Tin tức (3.2s)", "full": "Thương mại (Full)", "off": "Không phủ"}.get(prefs["overlay_mode"], "")
-    col_label = {
-        "natural_warm": "Sáng tự nhiên",
-        "dark_matte": "Đen mờ",
-    }.get(prefs["color_preset"], "Sáng tự nhiên")
-    flip_label = {"off": "Giữ góc", "hflip": "Lật ngang", "split_flip": "Lật 4s"}.get(prefs.get("flip_mode", "off"), "Giữ góc")
-    trans_label = {"smoothleft": "Trượt 3s", "fade": "Mờ 3s", "zoomin": "Phóng 3s", "none": "Cắt thẳng"}.get(prefs.get("transition", "smoothleft"), "Trượt 3s")
-
-    text = (
-        "Đã nhận video! Bấm chọn 1 kiểu bên dưới để chạy ngay:\n"
-        f"({col_label} | {ov_label} | {flip_label} | {trans_label})"
-    )
-    keyboard = [
-        [InlineKeyboardButton("1. Hook 3s tự động", callback_data="vid:hook_auto")],
-        [InlineKeyboardButton("2. AI Review 5 nhịp (duyệt trước)", callback_data="vid:ai_review")],
-        [InlineKeyboardButton("3. Viết lại nhẹ theo thoại gốc (duyệt)", callback_data="vid:ai_rewrite")],
-        [InlineKeyboardButton("4. Tự nhập Tiêu đề / Giọng riêng", callback_data="vid:manual")],
-        [InlineKeyboardButton("5. Chỉ đổi màu (Không phủ)", callback_data="vid:color_only")],
-        [
-            InlineKeyboardButton("⚙️ Cài đặt (Màu / Phủ / Tiếng)", callback_data="vid:settings"),
-            InlineKeyboardButton("Hủy", callback_data="man:cancel"),
-        ],
-    ]
-    return text, InlineKeyboardMarkup(keyboard)
-
-
 def _list_templates() -> list[tuple[str, str]]:
     """Return sorted [(template_id, display_name), ...] for every template in assets/templates/."""
     tpl_root = ROOT / "assets" / "templates"
@@ -362,7 +335,9 @@ def _list_templates() -> list[tuple[str, str]]:
 
 
 def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tuple[str, InlineKeyboardMarkup]:
-    rm = prefs.get("run_mode", "ask")
+    rm = prefs.get("run_mode", "ai_review")
+    if rm == "ai_review_sp":
+        rm = "ai_review"
     ov = prefs["overlay_mode"]
     col = prefs["color_preset"]
     flip = prefs.get("flip_mode", "off")
@@ -409,9 +384,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     if submenu == "rm":
         text = "🎯 CHỌN KIỂU LÀM VIDEO"
         keyboard = [
-            [InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Review tự động (Mặc định)"), callback_data="vid:set_rm:ai_review")],
             [
-                InlineKeyboardButton(_p(rm == "ai_review_sp", "📦 AI Review + Hỏi tên SP"), callback_data="vid:set_rm:ai_review_sp"),
+                InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Review tự động"), callback_data="vid:set_rm:ai_review"),
                 InlineKeyboardButton(_p(rm == "split_2", "🪞 2 video song song"), callback_data="vid:set_rm:split_2"),
             ],
             [
@@ -1411,11 +1385,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action == "back":
-                if sess:
-                    t, m = _build_video_card_text(prefs)
-                    await query.edit_message_text(t, reply_markup=m)
-                else:
-                    await query.edit_message_text("Đã lưu cài đặt mặc định! Giờ bạn chỉ cần gửi video vào đây.")
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_rm:"):
                 new_rm = action.split(":", 1)[1]
