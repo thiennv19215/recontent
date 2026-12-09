@@ -468,6 +468,32 @@ def _fit_commentary(text: str, max_words: int) -> str:
     return " ".join([head] + kept_mid + [last])
 
 
+def _build_system_instruction(hint: str = "") -> str:
+    """System-level instruction giving Gemini strict ground-truth authority over user-provided product info."""
+    base = (
+        "Bạn là chuyên gia biên tập video & viết kịch bản bán hàng TikTok Shop tiếng Việt. "
+        "Luôn trả về đúng 1 JSON hợp lệ, trung thực với sản phẩm và tuân thủ chính sách TikTok Shop "
+        "(không nói giá, không khuyến mãi, không phóng đại tuyệt đối, không từ ngữ y tế thần thánh)."
+    )
+    h = hint.strip()
+    if not h:
+        return base
+    return (
+        f"{base}\n\n"
+        "=== CHỈ DẪN HỆ THỐNG BẮT BUỘC VỀ SẢN PHẨM (NGUỒN SỰ THẬT TUYỆT ĐỐI) ===\n"
+        f"{h}\n\n"
+        "NGUYÊN TẮC TỐI THƯỢNG (ƯU TIÊN CAO HƠN MỌI SUY ĐOÁN TỪ HÌNH ẢNH):\n"
+        "1. ĐÚNG SẢN PHẨM & ĐÚNG CHỨC NĂNG: Sản phẩm trong video CHÍNH LÀ sản phẩm được mô tả ở trên. "
+        "Nếu khung hình dễ nhìn nhầm sang món khác hoặc công dụng khác, TUYỆT ĐỐI tuân theo mô tả trên — "
+        "KHÔNG tự đoán sai loại đồ, KHÔNG bịa thêm công dụng hay tính năng mâu thuẫn với mô tả.\n"
+        "2. TÊN SẢN PHẨM TRÊN THẺ TRẮNG: BẮT BUỘC ghi rõ tên ngắn gọn của sản phẩm (2-5 từ cốt lõi) ngay trong "
+        "Tầng 1 (phần IN HOA trước dấu ||) của `hook_text`.\n"
+        "3. LỌC AN TOÀN: Nếu mô tả người dùng dán từ sàn TMĐT có giá tiền, khuyến mãi, link, số điện thoại "
+        "hoặc từ cấm TikTok Shop thì tự động bỏ qua các chi tiết đó.\n"
+        "========================================================================"
+    )
+
+
 def _build_prompt(
     duration: float,
     hint: str = "",
@@ -839,9 +865,12 @@ def analyze_videos(
                     custom_voice_hook=custom_voice_hook,
                 )
                 parts.append({"text": prompt})
+                sys_inst = _build_system_instruction(hint)
+                temp_val = 0.78 if hint.strip() else 0.95
                 payload = {
+                    "systemInstruction": {"parts": [{"text": sys_inst}]},
                     "contents": [{"role": "user", "parts": parts}],
-                    "generationConfig": {"temperature": 0.95, "topP": 0.95, "responseMimeType": "application/json"},
+                    "generationConfig": {"temperature": temp_val, "topP": 0.95, "responseMimeType": "application/json"},
                 }
                 text = gen(payload)
                 try:
@@ -854,8 +883,9 @@ def analyze_videos(
                     data = _extract_json(text)
                 if commentary_mode:
                     _shorten_commentary(data, budget_w, lambda p_txt: gen({
+                        "systemInstruction": {"parts": [{"text": sys_inst}]},
                         "contents": [{"role": "user", "parts": [{"text": p_txt}]}],
-                        "generationConfig": {"temperature": 0.7, "responseMimeType": "application/json"},
+                        "generationConfig": {"temperature": 0.65, "responseMimeType": "application/json"},
                     }))
                 if idx_k > 0:
                     print(f"[KEY ROTATE] Đã chạy xong bằng key {key_label}.", flush=True)
@@ -897,6 +927,8 @@ def analyze_videos(
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
             custom_voice_hook=custom_voice_hook,
         )
+        sys_inst = _build_system_instruction(hint)
+        temp_val = 0.78 if hint.strip() else 0.95
         if vision_base and vision_key:
             content_parts: list[dict] = [{"type": "text", "text": prompt}]
             for img_b64 in img_b64_list:
@@ -906,8 +938,11 @@ def analyze_videos(
                 headers={"Authorization": f"Bearer {vision_key}", "Content-Type": "application/json"},
                 payload={
                     "model": vision_model,
-                    "temperature": 0.95,
-                    "messages": [{"role": "user", "content": content_parts}],
+                    "temperature": temp_val,
+                    "messages": [
+                        {"role": "system", "content": sys_inst},
+                        {"role": "user", "content": content_parts},
+                    ],
                 },
             )
             text = resp.json()["choices"][0]["message"]["content"]
@@ -917,14 +952,16 @@ def analyze_videos(
             for img_b64 in img_b64_list:
                 g_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": img_b64}})
             text = _key_generate(contact_key, model, {
+                "systemInstruction": {"parts": [{"text": sys_inst}]},
                 "contents": [{"role": "user", "parts": g_parts}],
-                "generationConfig": {"temperature": 0.95, "topP": 0.95},
+                "generationConfig": {"temperature": temp_val, "topP": 0.95},
             })
             data = _extract_json(text)
             if commentary_mode:
                 _shorten_commentary(data, budget_w, lambda p_txt: _key_generate(contact_key, model, {
+                    "systemInstruction": {"parts": [{"text": sys_inst}]},
                     "contents": [{"role": "user", "parts": [{"text": p_txt}]}],
-                    "generationConfig": {"temperature": 0.7},
+                    "generationConfig": {"temperature": 0.65},
                 }))
         else:
             raise RuntimeError("Missing GEMINI_API_KEY or VISION_BASE_URL + VISION_API_KEY in .env")
