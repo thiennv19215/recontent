@@ -385,7 +385,7 @@ def make_card_overlay(
             width=4,
         )
 
-        # 3. Top-right accent bar inside the card
+        # 3. Top-right accent bar + optional top-left channel badge inside the white card
         bar_w, bar_h = 136, 16
         bar_right = card_right - 46
         bar_left = bar_right - bar_w
@@ -396,6 +396,21 @@ def make_card_overlay(
             outline=cfg["border_color"],
             width=3,
         )
+        badge_txt = str(cfg.get("badge_text", "")).strip()
+        if badge_txt:
+            bfnt = font(title_font_path, 26)
+            bw = int(draw.textlength(badge_txt, font=bfnt)) + 28
+            bh = 38
+            bx = card_left + 44
+            by = top_y + 18
+            draw.rounded_rectangle(
+                (bx, by, bx + bw, by + bh),
+                radius=10,
+                fill=cfg["badge_bg"],
+                outline=cfg["border_color"],
+                width=2,
+            )
+            draw.text((bx + 14, by + 2), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
 
     # 4. Draw text inside the card
     x_text_left = card_left + pad_x
