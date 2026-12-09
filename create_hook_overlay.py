@@ -181,6 +181,9 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "title_font_file": str(data.get("title_font_file", "")).strip(),
                 "title_size": int(data.get("title_size", 50)),
                 "sub_size": int(data.get("sub_size", 34)),
+                "badge_text": str(data.get("badge_text", "")).strip(),
+                "badge_bg": tuple(data.get("badge_bg", [253, 224, 71, 255])),
+                "badge_text_color": tuple(data.get("badge_text_color", [15, 15, 15, 255])),
             }
     cfg = dict(THEMES[theme])
     cfg["card_top"] = 1310
@@ -192,6 +195,9 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
     cfg["title_font_file"] = ""
     cfg["title_size"] = 50
     cfg["sub_size"] = 34
+    cfg["badge_text"] = ""
+    cfg["badge_bg"] = (253, 224, 71, 255)
+    cfg["badge_text_color"] = (15, 15, 15, 255)
     return cfg
 
 
@@ -324,6 +330,29 @@ def make_card_overlay(
                 break
             font_size = max(34, int(round(font_size * 0.92)))
         text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
+    elif text_align == "news_direct":
+        # Direct broadcast news style on background (no white card): yellow badge + left-aligned ALL-CAPS white/yellow Anton block
+        title_raw, sub_raw = split_card_tiers(text)
+        combined = f"{title_raw}, {sub_raw}" if (title_raw and sub_raw) else (title_raw or sub_raw)
+        raw_tokens = parse_highlight_tokens(combined)
+        has_hl = any(hl for _, hl in raw_tokens)
+        tokens = [
+            (w.upper(), hl if has_hl else (idx_t < 2))
+            for idx_t, (w, hl) in enumerate(raw_tokens)
+        ]
+        direct_max_w = (card_right - card_left) - 16
+        font_size = int(cfg.get("title_size", 58))
+        for _ in range(12):
+            fnt = font(title_font_path, font_size)
+            lines = wrap_tokens(draw, tokens, fnt, direct_max_w)
+            line_height = int(font_size * 1.25)
+            content_h = max(1, len(lines)) * line_height
+            if content_h <= (fixed_card_h - 60) and len(lines) <= 4:
+                break
+            if font_size <= 38:
+                break
+            font_size = max(38, int(round(font_size * 0.92)))
+        text_start_y = top_y + (76 if cfg.get("badge_text") else 10)
     else:
         tokens = parse_highlight_tokens(text)
         font_size = 48
@@ -337,7 +366,7 @@ def make_card_overlay(
             font_size = max(28, int(round(font_size * 0.92)))
         text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
 
-    if not prebuilt_card:
+    if not prebuilt_card and text_align != "news_direct":
         # 1. Offset 3D accent shadow card behind the main white card
         draw.rounded_rectangle(
             (card_left + shadow_dx, top_y + shadow_dy, card_right + shadow_dx, card_bottom + shadow_dy),
@@ -387,6 +416,26 @@ def make_card_overlay(
                     align="center", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
                 )
                 cur_y += sub_lh
+    elif text_align == "news_direct":
+        # Left-aligned yellow badge + bold ALL-CAPS white/yellow text with subtle dark drop-shadow directly on green map
+        bx = card_left
+        badge_txt = str(cfg.get("badge_text", "")).strip()
+        if badge_txt:
+            bfnt = font(title_font_path, 38)
+            bw = int(draw.textlength(badge_txt, font=bfnt)) + 28
+            bh = 56
+            draw.rectangle((bx, top_y, bx + bw, top_y + bh), fill=cfg["badge_bg"])
+            draw.text((bx + 14, top_y + 4), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
+        for idx, line in enumerate(lines):
+            ly = text_start_y + idx * line_height
+            _draw_token_line(
+                draw, line, fnt, ly + 4, bx + 3, card_right + 3,
+                align="left", default_color=(5, 40, 20, 175), highlight_color=(5, 40, 20, 175),
+            )
+            _draw_token_line(
+                draw, line, fnt, ly, bx, card_right,
+                align="left", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
+            )
     else:
         align_mode = "center" if text_align == "single_block" else "left"
         for idx, line in enumerate(lines):
