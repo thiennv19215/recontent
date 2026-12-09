@@ -99,6 +99,16 @@ def _cleanup_stale_files() -> None:
                     f.unlink(missing_ok=True)
             except Exception:
                 pass
+    # Clean cached downloads from Local Bot API Server (>30m) so 100MB+ videos don't fill VPS disk
+    local_api_dir = Path(os.getenv("TELEGRAM_LOCAL_API_DIR", "/var/lib/telegram-bot-api"))
+    if local_api_dir.exists():
+        for f in local_api_dir.rglob("*"):
+            try:
+                if f.is_file() and f.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".avi", ".ogg", ".mp3", ".m4a", ".wav"}:
+                    if now - f.stat().st_mtime > 1800:
+                        f.unlink(missing_ok=True)
+            except Exception:
+                pass
 
 
 USER_PREFS: dict[int, dict[str, str]] = _load_prefs()
@@ -1234,8 +1244,9 @@ async def _enqueue_render_plan(
                 else:
                     await reply_target.reply_text(caption, reply_markup=menu_markup)
             else:
-                if size_mb > 48.0:
-                    await status.edit_text(f"File {size_mb:.1f}MB vượt 48MB, đang nén nhẹ để gửi Telegram...")
+                max_tg_upload_mb = 500.0 if os.getenv("TELEGRAM_API_BASE_URL", "").strip() else 48.0
+                if size_mb > max_tg_upload_mb:
+                    await status.edit_text(f"File {size_mb:.1f}MB vượt {int(max_tg_upload_mb)}MB, đang nén nhẹ để gửi Telegram...")
                     slim_mp4 = mp4_path.with_name(f"{mp4_path.stem}_tg.mp4")
                     cmp_res = await asyncio.to_thread(
                         subprocess.run,
@@ -2368,9 +2379,11 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     file_size_mb = (media.file_size or 0) / (1024 * 1024)
-    if file_size_mb > 20.0:
+    has_local_api = bool(os.getenv("TELEGRAM_API_BASE_URL", "").strip())
+    max_in_mb = float(os.getenv("MAX_INPUT_VIDEO_MB", "500" if has_local_api else "20"))
+    if file_size_mb > max_in_mb:
         await msg.reply_text(
-            f"Video nặng {file_size_mb:.1f}MB vượt giới hạn tải 20MB của Telegram Bot API. Vui lòng gửi bản nhẹ hơn (<= 20MB)."
+            f"Video nặng {file_size_mb:.1f}MB vượt giới hạn tải {int(max_in_mb)}MB hiện tại. Vui lòng gửi bản nhẹ hơn (<= {int(max_in_mb)}MB)."
         )
         return
 
@@ -2460,7 +2473,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:
                 tg_file = await asyncio.wait_for(media.get_file(), timeout=60)
-                await asyncio.wait_for(tg_file.download_to_drive(custom_path=str(src_path)), timeout=90)
+                await asyncio.wait_for(tg_file.download_to_drive(custom_path=str(src_path)), timeout=300)
             except Exception as exc:
                 src_path.unlink(missing_ok=True)
                 await dl_msg.edit_text(f"❌ Không tải được video: {exc}")
@@ -2609,7 +2622,7 @@ def main() -> None:
     if not token:
         raise RuntimeError("Missing TELEGRAM_BOT_TOKEN in .env")
 
-    app = (
+    builder = (
         Application.builder()
         .token(token)
         .concurrent_updates(True)
@@ -2618,8 +2631,14 @@ def main() -> None:
         .write_timeout(600)
         .media_write_timeout(600)
         .pool_timeout(30)
-        .build()
     )
+    api_base = os.getenv("TELEGRAM_API_BASE_URL", "").strip().rstrip("/")
+    if api_base:
+        api_file = os.getenv("TELEGRAM_API_FILE_URL", "").strip().rstrip("/") or api_base.replace("/bot", "/file/bot")
+        use_local = os.getenv("TELEGRAM_LOCAL_MODE", "1").strip().lower() in {"1", "true", "yes"}
+        builder = builder.base_url(api_base).base_file_url(api_file).local_mode(use_local)
+        print(f"[*] Using Telegram Local Bot API Server: {api_base} (local_mode={use_local})", flush=True)
+    app = builder.build()
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("huongdan", cmd_start))
     app.add_handler(CommandHandler("menu", cmd_menu))
