@@ -177,6 +177,9 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "card_bottom_max": int(data.get("card_bottom_max", 1730)),
                 "text_align": str(data.get("text_align", "center_2tier")),
                 "prebuilt_card": bool(data.get("prebuilt_card", False)),
+                "font_file": str(data.get("font_file", "")).strip(),
+                "title_size": int(data.get("title_size", 50)),
+                "sub_size": int(data.get("sub_size", 34)),
             }
     cfg = dict(THEMES[theme])
     cfg["card_top"] = 1310
@@ -184,6 +187,9 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
     cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1730
     cfg["text_align"] = "center_2tier"
     cfg["prebuilt_card"] = False
+    cfg["font_file"] = ""
+    cfg["title_size"] = 50
+    cfg["sub_size"] = 34
     return cfg
 
 
@@ -260,6 +266,11 @@ def make_card_overlay(
     inner_bottom = card_bottom - 34
     avail_h = max(140, inner_bottom - inner_top)
 
+    font_file_cfg = str(cfg.get("font_file", "")).strip()
+    card_font_path = (ROOT / "assets" / "fonts" / font_file_cfg) if font_file_cfg else FONT_BOLD
+    if not card_font_path.exists():
+        card_font_path = FONT_BOLD
+
     if text_align == "center_2tier":
         title_raw, sub_raw = split_card_tiers(text)
         title_tokens = [(w.upper(), hl) for w, hl in parse_highlight_tokens(title_raw)]
@@ -269,14 +280,14 @@ def make_card_overlay(
         sub_tokens = parse_highlight_tokens(sub_raw) if sub_raw else []
 
         # Auto-fit typography inside the fixed card height while keeping balanced line wraps
-        title_size = 50
-        sub_size = 34
+        title_size = int(cfg.get("title_size", 50))
+        sub_size = int(cfg.get("sub_size", 34))
         tier_gap = 20 if sub_tokens else 0
         for _ in range(12):
-            title_fnt = font(FONT_BOLD, title_size)
+            title_fnt = font(card_font_path, title_size)
             title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
             title_lh = int(title_size * 1.24)
-            sub_fnt = font(FONT_BOLD, sub_size)
+            sub_fnt = font(card_font_path, sub_size)
             sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width) if sub_tokens else []
             sub_lh = int(sub_size * 1.36)
             content_h = len(title_lines) * title_lh + (tier_gap if sub_lines else 0) + len(sub_lines) * sub_lh
@@ -294,7 +305,7 @@ def make_card_overlay(
         tokens = parse_highlight_tokens(text)
         font_size = 48
         for _ in range(10):
-            fnt = font(FONT_BOLD, font_size)
+            fnt = font(card_font_path, font_size)
             lines = wrap_tokens(draw, tokens, fnt, max_text_width)
             line_height = int(font_size * 1.36)
             content_h = max(1, len(lines)) * line_height
