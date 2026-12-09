@@ -131,7 +131,8 @@ def render_split_screen_video(
     else:
         min_audio_out = max(actual_hook_dur + 1.0, v_dur + 0.5)
 
-    out_dur = max(base_out_dur, min_audio_out)
+    # Commercial video minimum floor (>=15s) while covering spoken audio cleanly
+    out_dur = max(15.0, base_out_dur, min_audio_out)
     out_dur = min(out_dur, 42.0)
 
     # Smart per-panel tempo: keep within natural [0.95x..1.55x] so unequal clips finish together without looping

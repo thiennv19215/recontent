@@ -446,26 +446,26 @@ def _plan_durations(durations: list[float], layout_mode: str = "single") -> dict
     """Estimate final video length and body word budget the same way auto_hook_editor / split_screen_renderer renders it."""
     total_dur = sum(durations)
     if layout_mode == "split_2" and len(durations) > 1:
-        # Side-by-side playback: duration follows the shorter clip (or balanced average when ratio <= 1.35), NOT dur1+dur2
+        # Side-by-side playback: duration follows the shorter clip (or balanced average when ratio <= 1.35), min 15s for commercial
         short_d = min(durations[0], durations[1])
         long_d = max(durations[0], durations[1])
         ratio = long_d / max(0.5, short_d)
         if ratio <= 1.35:
-            est_total = max(10.0, min(36.0, (short_d + long_d) / (2.0 * 1.30)))
+            est_total = max(15.0, min(36.0, (short_d + long_d) / (2.0 * 1.25)))
         else:
-            est_total = max(10.0, min(32.0, short_d / 1.15))
+            est_total = max(15.0, min(32.0, short_d / 1.12))
         n_segs_min, n_segs_max = 4, 8
     elif len(durations) > 1:
         if total_dur >= 28.0:
             est_total = max(25.0, min(42.0, total_dur * 0.78))
         else:
-            est_total = max(12.0, total_dur * 0.85)
+            est_total = max(15.0, total_dur * 0.85)
         n_segs_min = max(5, int(est_total // 2.4))
         n_segs_max = max(n_segs_min + 3, int(est_total // 1.6))
     else:
         d = durations[0]
-        hook_reuse = 3.2 if (d - 3.2) >= 9.0 else 0.0  # renderer drops the hook range from the body on longer clips
-        est_total = 3.2 + max(1.0, d - hook_reuse) / 1.25 - 0.6
+        hook_reuse = 3.2 if (d - 3.2) >= 12.0 else 0.0  # only drop hook range when plenty of footage remains for >=15s
+        est_total = max(15.0, 3.2 + max(1.0, d - hook_reuse) / 1.25 - 0.6)
         n_segs_min, n_segs_max = 4, 8
     # Body voice starts after the ~3.2s hook voice + breath and must end ~0.2s before the video ends
     body_sec = max(3.0, est_total - 3.55)

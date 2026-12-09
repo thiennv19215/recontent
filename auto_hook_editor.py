@@ -422,16 +422,25 @@ def _render_hook_video_impl(
     trans_planned = 0.60 if (transition != "none" and actual_hook_dur > 1.2) else 0.0
     max_comm_tempo = 1.10 if skip_hook_voice else 1.20
 
-    # Keep natural clip duration (never artificially stretch/loop footage)
+    # Commercial video minimum floor (>=15s): relax tempo gently to 1.04x first to avoid repeating clips
     remix_needed = False
     v_tempo = 1.25 if commentary_mp3 else 1.20
     pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    if c_dur > 1.0:
-        needed_main = c_dur / max_comm_tempo + comm_delay + 0.2 - actual_hook_dur + trans_planned
-        if needed_main > pass1_dur:
-            v_tempo = max(1.05, min(v_tempo, spec_src_dur / max(1.0, needed_main + pass1_overlap)))
-            pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    main_out_dur = pass1_dur
+    min_main_15 = max(1.0, 15.0 - actual_hook_dur + trans_planned) if (commentary_mp3 or remix_mode) else 0.0
+    needed_main = (
+        (c_dur / max_comm_tempo + comm_delay + 0.2 - actual_hook_dur + trans_planned)
+        if c_dur > 1.0
+        else 0.0
+    )
+    target_main = max(min_main_15, needed_main)
+    if target_main > pass1_dur:
+        v_tempo = max(1.04, min(v_tempo, spec_src_dur / max(1.0, target_main + pass1_overlap)))
+        pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
+    if target_main > pass1_dur + 0.25 and (commentary_mp3 or remix_mode):
+        main_out_dur = target_main
+        remix_needed = True
+    else:
+        main_out_dur = pass1_dur
     use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
     trans_dur = 0.60 if use_xfade else 0.0
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
