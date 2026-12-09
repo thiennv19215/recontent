@@ -684,13 +684,12 @@ def _build_prompt(
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
             f'  "commentary": "<Phần thoại nối tiếp NGAY SAU câu voice_text — nói tự nhiên như người thật đang cầm sản phẩm trên tay kể cho bạn nghe (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
-            'Mạch kể trôi chảy, KHÔNG trả bài kiểu gạch đầu dòng máy móc: '
-            'nêu nhanh điểm phiền của cách/đồ cũ nếu hợp cảnh → gọi sản phẩm tự nhiên (em này / cái này / loại này) → kể 2-3 điểm hay NHÌN THẤY THẬT trên clip gắn đúng thao tác đang chiếu (so sánh nhanh cũ-mới bằng lời đời thường) → '
-            'nếu clip có cảnh hướng dẫn dùng thì nói gọn cách thao tác + 1 chi tiết thực tế giúp yên tâm (KHÔNG nói giá) → '
+            'QUY TẮC NỐI MẠCH QUAN TRỌNG: `voice_text` ĐÃ mở đầu và chạm vấn đề xong rồi — câu đầu tiên của `commentary` PHẢI đi thẳng vào sản phẩm và cảnh đang chiếu (tả ngay 2-3 điểm hay NHÌN THẤY THẬT trên clip, cảm giác cầm/dùng thực tế, phạm vi sử dụng), TUYỆT ĐỐI KHÔNG nhắc lại hay diễn đạt lại ý/nỗi đau vừa nói ở `voice_text`. '
+            'Nếu clip có cảnh thao tác thì nói gọn cách dùng + 1 chi tiết thực tế giúp yên tâm (KHÔNG nói giá), rồi '
             f'chốt 1 câu ngắn tự nhiên theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
             'XƯNG HÔ nhất quán với câu hook và target_user (người nói xưng "mình" hoặc "em"). '
             'Câu dài ngắn đan xen tự nhiên như văn nói thật, câu ngắn 4-6 từ xen câu kể 10-15 từ, KHÔNG viết như bài quảng cáo hay mô tả sàn TMĐT. '
-            'TUYỆT ĐỐI KHÔNG lặp lại câu voice_text, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
+            'TUYỆT ĐỐI KHÔNG lặp lại hoặc nói lại ý của voice_text, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
             'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, lung linh đón xuân, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
         )
     elif commentary_mode:
@@ -1127,16 +1126,26 @@ def analyze_videos(
     title_slug = str(data.get("title_slug", "video_auto")).strip()
 
     commentary_str = re.sub(r"[{}]", "", str(data.get("commentary", ""))).strip()
-    # Safety net: strip duplicate voice_text if model repeated it at the start of commentary
+    # Safety net: strip first sentence of commentary if it repeats or heavily paraphrases voice_text
     if voice_text and commentary_str:
+        _STOP = {"là", "thì", "mà", "cái", "này", "đó", "nha", "nhé", "luôn", "rất", "quá", "lắm", "với", "cho", "của", "và", "các", "bác", "mọi", "người", "em", "mình", "ơi", "đi", "nè"}
         vt_clean = re.sub(r"[^\w\s]", "", voice_text.lower()).strip()
         vt_words = vt_clean.split()
-        if len(vt_words) >= 4:
-            first_sent_m = re.match(r"^([^.!?,\n]+[.!?,]?\s*)", commentary_str)
-            if first_sent_m:
-                fs_clean = re.sub(r"[^\w\s]", "", first_sent_m.group(1).lower()).strip()
-                if fs_clean == vt_clean or (len(fs_clean.split()) >= 4 and fs_clean.split()[:5] == vt_words[:5]):
-                    commentary_str = commentary_str[len(first_sent_m.group(1)):].lstrip(" ,.-")
+        vt_core = {w for w in vt_words if len(w) > 1 and w not in _STOP}
+        sents_c = [s.strip() for s in re.split(r"(?<=[.!?…])\s+|\n+", commentary_str) if s.strip()]
+        if len(vt_words) >= 4 and len(sents_c) >= 2:
+            fs_clean = re.sub(r"[^\w\s]", "", sents_c[0].lower()).strip()
+            fs_words = fs_clean.split()
+            fs_core = {w for w in fs_words if len(w) > 1 and w not in _STOP}
+            overlap = (len(vt_core & fs_core) / max(1, min(len(vt_core), len(fs_core)))) if (vt_core and fs_core) else 0.0
+            is_dup = (
+                fs_clean == vt_clean
+                or (len(fs_words) >= 4 and fs_words[:4] == vt_words[:4])
+                or (len(vt_core & fs_core) >= 4 and overlap >= 0.55)
+            )
+            if is_dup:
+                print(f"[SCRIPT][DEDUP] Bỏ câu đầu phần thân trùng ý Hook ({overlap:.0%}): {sents_c[0]}", flush=True)
+                commentary_str = " ".join(sents_c[1:]).strip()
 
     # Hard limits + AI cliché & TikTok policy soft-scrubbing
     if not custom_hook.strip():
