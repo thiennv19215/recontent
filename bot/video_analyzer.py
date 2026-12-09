@@ -187,9 +187,11 @@ _HISTORY_MAX_ITEMS = 12
 
 # Price / promo talk that TikTok Shop flags (do NOT match non-money phrases like "tiết kiệm diện tích" or "đỡ tốn công")
 _PRICE_RE = re.compile(
-    r"\b(rẻ|đắt|hời|ưu đãi|giảm giá|khuyến mãi|trợ giá|săn sale|giá tốt|giá hời|"
-    r"giá rẻ|siêu rẻ|tiết kiệm tiền|tiết kiệm chi phí|tiết kiệm được khối tiền|"
-    r"đỡ tốn tiền|tốn tiền|tốn kém tiền|miễn phí vận chuyển|miễn ship|freeship|xả lỗ|thanh lý)\b"
+    r"\b(rẻ|đắt|hời|ưu đãi|giảm giá|khuyến mãi|trợ giá|săn sale|flash sale|deal hời|voucher|mã giảm giá|"
+    r"giá tốt|giá hời|giá rẻ|siêu rẻ|giá sốc|giá hủy diệt|giá gốc|phá giá|sập giá|rẻ vô địch|rẻ nhất|"
+    r"tiết kiệm tiền|tiết kiệm chi phí|tiết kiệm được khối tiền|"
+    r"đỡ tốn tiền|tốn tiền|tốn kém tiền|miễn phí vận chuyển|miễn ship|freeship|"
+    r"xả lỗ|xả kho|bán lỗ|thanh lý|tặng miễn phí|0 đồng)\b"
     r"|\b\d+(?:[.,]\d+)?\s*(?:k|nghìn|ngàn|đồng|vnđ|vnd)\b",
     re.IGNORECASE,
 )
@@ -310,8 +312,44 @@ _AI_CLICHE_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\b(?:tốt nhất|đỉnh nhất|số một|số 1)\b", re.IGNORECASE), "ổn áp", "tốt nhất"),
     (re.compile(r"\bduy nhất\s*", re.IGNORECASE), "", "duy nhất"),
     (re.compile(r"\bvĩnh viễn\b", re.IGNORECASE), "rất lâu", "vĩnh viễn"),
-    (re.compile(r",?\s*\bkẻo\s+(?:hết|lên giá|giá lên|lát về giá)[^.!?]*", re.IGNORECASE), "", "kẻo hết/lên giá"),
+    (re.compile(r",?\s*\bkẻo\s+(?:hết|lên giá|giá lên|lát về giá|về giá gốc)[^.!?]*", re.IGNORECASE), "", "kẻo hết/lên giá"),
     (re.compile(r"\bsăn luôn\b", re.IGNORECASE), "lấy luôn", "săn luôn"),
+]
+
+# Comprehensive TikTok Community Guidelines & TikTok Shop Vietnam violation sanitizer.
+# Replaces risky/banned words with natural, policy-safe Vietnamese equivalents.
+_TIKTOK_POLICY_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
+    # 1. Off-platform redirect / external traffic / contact info
+    (re.compile(r"\b(?:shopee|lazada|tiki|sendo|facebook|zalo|instagram|youtube|telegram|messenger|whatsapp|fb|ig)\b", re.IGNORECASE), "", "nền tảng ngoài"),
+    (re.compile(r"\b(?:link\s*bio|nhắn tin riêng|inbox|ib\b|chuyển khoản|đặt ngoài|mua ngoài|số điện thoại|hotline|website)\b", re.IGNORECASE), "", "điều hướng ngoài"),
+    # 2. Exaggerated / absolute claims & fake scarcity
+    (re.compile(r"\b(?:hiệu quả ngay lập tức|hiệu quả tức thì|tức thì|ngay lần đầu tiên)\b", re.IGNORECASE), "thấy rõ rệt", "hiệu quả tức thì"),
+    (re.compile(r"\b(?:bảo hành trọn đời|không bao giờ hỏng|không bao giờ rách|bất tử)\b", re.IGNORECASE), "dùng bền lâu", "cam kết vĩnh viễn"),
+    (re.compile(r"\b(?:chính hãng\s*100\s*%|chống thấm tuyệt đối\b|sạch bóng\s*100\s*%|đánh bay\s*100\s*%|hàng đầu thế giới\b)", re.IGNORECASE), "chất lượng ổn áp", "phóng đại 100%"),
+    (re.compile(r"\b(?:chỉ còn vài suất|chỉ còn hôm nay|chỉ hôm nay|nhanh tay kẻo hết|số lượng có hạn)\b", re.IGNORECASE), "", "khan hiếm giả"),
+    # 3. Medical / health / miracle claims
+    (re.compile(r"\bthần thánh\b", re.IGNORECASE), "rất tiện", "thần thánh"),
+    (re.compile(r"\b(?:dứt điểm|khỏi hẳn|trị tận gốc|chữa khỏi)\b", re.IGNORECASE), "đỡ hẳn", "cam kết chữa khỏi"),
+    (re.compile(r"\b(?:đặc trị|điều trị|chữa bệnh)\b", re.IGNORECASE), "chăm sóc", "từ ngữ y tế"),
+    (re.compile(r"\btrị\s+(?:mụn|nám|thâm|hôi|rụng tóc|gàu|ngứa)\b", re.IGNORECASE), "chăm sóc cải thiện", "trị bệnh lý"),
+    (re.compile(r"\b(?:tiêu diệt vi khuẩn\b|diệt khuẩn\s*99(?:[.,]\d+)?\s*%?|kháng khuẩn\s*100\s*%?)", re.IGNORECASE), "làm sạch kỹ", "diệt khuẩn %"),
+    (re.compile(r"\b(?:ngăn ngừa ung thư|chống ung thư|gây ung thư|ung thư)\b", re.IGNORECASE), "không tốt cho sức khỏe", "ung thư"),
+    (re.compile(r"\b(?:giảm cân cấp tốc|giảm mỡ cấp tốc|tan mỡ)\b", re.IGNORECASE), "giữ dáng gọn gàng", "giảm cân cấp tốc"),
+    (re.compile(r"\b(?:trắng bật tông|trắng da cấp tốc|kích trắng|lột xác|cải lão hoàn đồng)\b", re.IGNORECASE), "sáng mịn hơn", "trắng cấp tốc"),
+    (re.compile(r"\b(?:bác sĩ khuyên dùng|chứng nhận y tế|chuẩn y khoa)\b", re.IGNORECASE), "được nhiều người chọn", "mạo danh y tế"),
+    (re.compile(r"\bđộc hại\b", re.IGNORECASE), "không an toàn", "độc hại"),
+    # 4. Unfair competition / disparagement
+    (re.compile(r"\b(?:hàng giả|hàng nhái|hàng fake|lừa đảo|bóc phốt)\b", re.IGNORECASE), "hàng kém chuẩn", "dìm hàng/lừa đảo"),
+    # 5. Community Guidelines: violence, death, fearmongering, dangerous events
+    (re.compile(r"\b(?:giật chết|chết người|tử vong|đột quỵ|tự tử|giết|máu me|bạo lực|đâm chém)\b", re.IGNORECASE), "nguy hiểm", "bạo lực/tử vong"),
+    (re.compile(r"\b(?:cháy nổ|nổ tung|ngộ độc|sốc điện)\b", re.IGNORECASE), "mất an toàn", "gây sợ hãi"),
+    # 6. Community Guidelines: body shaming, offensive slurs, 18+ / restricted goods
+    (re.compile(r"\b(?:béo phì|mập ú)\b", re.IGNORECASE), "dáng đầy đặn", "body shaming"),
+    (re.compile(r"\b(?:xấu xí|già nua)\b", re.IGNORECASE), "chưa gọn đẹp", "body shaming"),
+    (re.compile(r"\b(?:ghê tởm|kinh tởm)\b", re.IGNORECASE), "khó chịu", "từ gây phản cảm"),
+    (re.compile(r"\b(?:bẩn thỉu|dơ bẩn|hôi hám)\b", re.IGNORECASE), "bám bẩn", "từ gây phản cảm"),
+    (re.compile(r"\b(?:ngu ngốc|đần độn|dốt nát)\b", re.IGNORECASE), "bất tiện", "xúc phạm"),
+    (re.compile(r"\b(?:rượu bia|thuốc lá|vape|pod|cá độ|cờ bạc|kích dục)\b", re.IGNORECASE), "", "hàng/từ cấm cộng đồng"),
 ]
 
 
@@ -380,6 +418,22 @@ def _clean_ai_cliches(text: str) -> tuple[str, list[str]]:
             out = pat.sub(repl, out)
     out = re.sub(r"\s{2,}", " ", out).strip()
     out = re.sub(r"\s+([,.!?…])", r"\1", out)
+    if out and out[0].islower():
+        out = out[0].upper() + out[1:]
+    return out, hits
+
+
+def _sanitize_tiktok_policy(text: str) -> tuple[str, list[str]]:
+    """Strip/soften TikTok Community Guidelines & TikTok Shop restricted words."""
+    hits: list[str] = []
+    out = text
+    for pat, repl, label in _TIKTOK_POLICY_PATTERNS:
+        if pat.search(out):
+            hits.append(label)
+            out = pat.sub(repl, out)
+    out = re.sub(r"\s{2,}", " ", out).strip()
+    out = re.sub(r"\s+([,.!?…])", r"\1", out)
+    out = re.sub(r"([,.!?…])\s*,+", r"\1", out)
     if out and out[0].islower():
         out = out[0].upper() + out[1:]
     return out, hits
@@ -644,12 +698,13 @@ def _build_prompt(
         "1. Quan sát kỹ diễn biến thật từng cảnh, ghi ngắn vào `scenes`.\n"
         "2. PHÂN TÍCH BÁN HÀNG như một người làm TikTok Shop lâu năm vào `product_analysis`: món này là gì, ai cần, nỗi phiền nào nó giải quyết, điểm bán nào CHỨNG MINH ĐƯỢC bằng hình (kèm mốc giây), và chi tiết gì làm người xem tin. Toàn bộ thẻ, hook và lời thoại phía sau PHẢI dựa trên phân tích này.\n"
         "3. Viết lời thoại 100% tiếng Việt khẩu ngữ tự nhiên để giọng đọc AI không đọc ngọng (KHÔNG từ tiếng Anh như combo, review, form, size, video, clip, crush, trend, sale, deal, ship, ok -> đổi sang tiếng Việt tự nhiên hoặc phiên âm; KHÔNG viết tắt ko/đc/mn/sp/ib; viết rõ đơn vị phần trăm). Hook phải chạm đúng pain_point hoặc điểm bán đắt nhất để giữ người xem.\n"
-        "4. TUYỆT ĐỐI TUÂN THỦ CHÍNH SÁCH TIKTOK SHOP trong cả `hook_text`, `voice_text` và `commentary`:\n"
-        "   - CẤM từ phóng đại tuyệt đối: tuyệt đối, 100%, một trăm phần trăm, duy nhất, số 1, tốt nhất, rẻ nhất, đỉnh nhất, vĩnh viễn, hoàn hảo, cam kết, đảm bảo.\n"
-        "   - CẤM kéo traffic & giao dịch: miễn ship, miễn phí vận chuyển, giá tiền cụ thể (30k, 99k...), xả lỗ, thanh lý toàn bộ, inbox, nhắn tin riêng, Zalo, Facebook, chuyển khoản, đặt ngoài.\n"
-        "   - CẤM y tế / thần thánh: thần thánh, dứt điểm, khỏi hẳn, chữa khỏi, đặc trị, trị tận gốc, giảm cân cấp tốc, trắng bật tông, siêu phẩm.\n"
+        "4. TUYỆT ĐỐI TUÂN THỦ CHÍNH SÁCH CỘNG ĐỒNG TIKTOK & TIKTOK SHOP trong cả `hook_text`, `voice_text` và `commentary`:\n"
+        "   - CẤM từ phóng đại tuyệt đối & khan hiếm giả: tuyệt đối, 100%, một trăm phần trăm, duy nhất, số 1, tốt nhất, rẻ nhất, đỉnh nhất, vĩnh viễn, hoàn hảo, cam kết, đảm bảo, bảo hành trọn đời, hiệu quả tức thì, chỉ còn vài suất, chỉ hôm nay, nhanh tay kẻo hết.\n"
+        "   - CẤM kéo traffic ngoài nền tảng & giao dịch ngoài: Shopee, Lazada, Tiki, Facebook, Zalo, Instagram, YouTube, Telegram, link bio, inbox, nhắn tin riêng, chuyển khoản, đặt ngoài, số điện thoại, hotline, miễn ship, freeship, xả kho, xả lỗ, thanh lý, phá giá, sập giá, voucher, flash sale, giá tiền cụ thể (30k, 99k...).\n"
+        "   - CẤM y tế / thần thánh / cam kết hiệu quả: thần thánh, dứt điểm, khỏi hẳn, chữa khỏi, chữa bệnh, điều trị, đặc trị, trị tận gốc, trị mụn/nám/thâm/hôi, diệt khuẩn 99%, chống/ngăn/gây ung thư, giảm cân cấp tốc, tan mỡ, trắng bật tông, kích trắng, bác sĩ khuyên dùng, siêu phẩm, độc hại.\n"
+        "   - CẤM vi phạm tiêu chuẩn cộng đồng (bạo lực, gây sợ hãi, body shaming, xúc phạm, dìm hàng, hàng cấm): chết người, tử vong, đột quỵ, ngộ độc, cháy nổ, máu me, bạo lực, béo phì, mập ú, xấu xí, ghê tởm, kinh tởm, bẩn thỉu, hôi hám, hàng giả/nhái/fake, lừa đảo, bóc phốt, rượu bia, thuốc lá, vape, cờ bạc; KHÔNG tự bịa tên thương hiệu lớn (Nike, Adidas, Gucci, Dyson...).\n"
         "   - CẤM nói giá & so sánh giá: không so với chợ/siêu thị; không dùng rẻ, đắt, hời, giá tốt, giá hời, ưu đãi, khuyến mãi, giảm giá, trợ giá, săn sale, tiết kiệm tiền, đỡ tốn tiền.\n"
-        "   - CÁCH NÓI AN TOÀN MÀ ĐỜI THƯỜNG: thay vì dùng từ sáo rỗng ('cá nhân mình thấy', 'dùng khá tiện'), hãy tả thẳng hành động hoặc cảm giác mắt thấy ('kéo một phát ôm khít', 'cầm đầm tay', 'khỏi lo tràn nước').\n"
+        "   - CÁCH NÓI AN TOÀN MÀ ĐỜI THƯỜNG: thay vì dùng từ sáo rỗng ('cá nhân mình thấy', 'dùng khá tiện') hay phóng đại, hãy tả thẳng hành động hoặc cảm giác mắt thấy ('kéo một phát ôm khít', 'cầm đầm tay', 'khỏi lo tràn nước', 'đỡ hẳn', 'làm sạch kỹ').\n"
         "5. Gọi rõ món đồ đó là gì một cách tự nhiên giữa câu chuyện (vd 'cặp đèn sen này', 'bịch túi chun bọc bát'), KHÔNG đọc cứng như tên sản phẩm trên sàn TMĐT. Không bịa thông số hay chi tiết không thấy trên hình.\n\n"
         "{\n"
         '  "scenes": "<tóm tắt ngắn diễn biến thật theo mốc giây>",\n'
@@ -1068,15 +1123,19 @@ def analyze_videos(
                 if fs_clean == vt_clean or (len(fs_clean.split()) >= 4 and fs_clean.split()[:5] == vt_words[:5]):
                     commentary_str = commentary_str[len(first_sent_m.group(1)):].lstrip(" ,.-")
 
-    # Hard limits + AI cliché soft-scrubbing
+    # Hard limits + AI cliché & TikTok policy soft-scrubbing
     if not custom_hook.strip():
         hook_text, hc_hits = _clean_ai_cliches(hook_text)
+        hook_text, hp_hits = _sanitize_tiktok_policy(hook_text)
         if not custom_voice_hook.strip():
             voice_text, vc_hits = _clean_ai_cliches(voice_text)
+            voice_text, vp_hits = _sanitize_tiktok_policy(voice_text)
         else:
-            vc_hits = []
+            vc_hits, vp_hits = [], []
         if hc_hits or vc_hits:
             print(f"[SCRIPT][CLICHE] hook/voice cleaned: {hc_hits + vc_hits}", flush=True)
+        if hp_hits or vp_hits:
+            print(f"[POLICY][CLEAN] hook/voice sanitized: {hp_hits + vp_hits}", flush=True)
         if "||" in hook_text:
             h_parts = [x.strip() for x in hook_text.split("||") if x.strip()]
             h_t = h_parts[0]
@@ -1103,8 +1162,11 @@ def analyze_videos(
     if commentary_str:
         commentary_str = re.sub(r"xem\s+(mức\s+)?ưu đãi(\s+hôm nay)?", "xem chi tiết", commentary_str, flags=re.IGNORECASE)
         commentary_str, cc_hits = _clean_ai_cliches(commentary_str)
+        commentary_str, cp_hits = _sanitize_tiktok_policy(commentary_str)
         if cc_hits:
             print(f"[SCRIPT][CLICHE] commentary cleaned: {cc_hits}", flush=True)
+        if cp_hits:
+            print(f"[POLICY][CLEAN] commentary sanitized: {cp_hits}", flush=True)
         sentences = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", commentary_str) if s.strip()]
         if len(sentences) > 1:
             kept = [s for s in sentences[:-1] if not _PRICE_RE.search(s)] + [sentences[-1]]
