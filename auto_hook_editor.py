@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import re
 import subprocess
 import sys
@@ -225,6 +226,9 @@ def render_clean_reup_video(
     total_out_dur = max(main_src_dur / v_tempo, c_dur)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["natural_warm"])
+    if flip_mode == "random":
+        flip_mode = random.choice(["off", "hflip", "split_flip"])
+        print(f"  [RANDOM] Đổi góc quay: {flip_mode}", flush=True)
     flip_f = _flip_filter(flip_mode, is_hook=False)
     visual_grade = (
         "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
@@ -352,6 +356,13 @@ def _render_hook_video_impl(
     has_top_watermark: bool = False,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
+    is_random_trans = (transition == "random")
+    if flip_mode == "random":
+        flip_mode = random.choice(["off", "hflip", "split_flip"])
+        print(f"  [RANDOM] Đổi góc quay: {flip_mode}", flush=True)
+    if is_random_trans:
+        transition = random.choice(["zoomin", "fade", "smoothleft", "none"])
+        print(f"  [RANDOM] Chuyển cảnh 3.2s: {transition}", flush=True)
     clips_list = source_clips if source_clips else [src_video]
     hook_clip = clips_list[max(0, min(hook_video_index, len(clips_list) - 1))]
     hook_info = probe_media(hook_clip)
@@ -551,7 +562,12 @@ def _render_hook_video_impl(
                     s0 = max(0.0, float(sp.get("start", 0.0)))
                     s1 = min(c_dur_sp, float(sp.get("end", c_dur_sp)))
                     if s1 - s0 >= 0.6:
-                        do_f = bool(sp.get("hflip", False)) or (flip_mode == "split_flip" and (idx_sp % 2 == 1))
+                        if flip_mode == "off":
+                            do_f = False
+                        elif flip_mode == "hflip":
+                            do_f = True
+                        else:
+                            do_f = bool(sp.get("hflip", False)) or (idx_sp % 2 == 1)
                         seg_yp = float(sp.get("y_pct", base_y_pct))
                         seg_zm = float(sp.get("zoom", base_zoom))
                         segs.append((c_path, s0, s1 - s0, v_tempo, do_f, seg_yp, seg_zm))
@@ -612,7 +628,9 @@ def _render_hook_video_impl(
                 vm_filters.append(f"[{in_idx}:v]fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
 
             # 3 clean transitions: Hard Cut (0s), dissolve/fade (0.25s), zoomin (0.35s)
-            sub_pattern = ("hard_cut", "dissolve", "hard_cut", "fade", "hard_cut", "zoomin")
+            sub_pattern = ["hard_cut", "dissolve", "hard_cut", "fade", "hard_cut", "zoomin"]
+            if is_random_trans:
+                random.shuffle(sub_pattern)
             cur_tag = "[vm0]"
             cum_dur = segs[0][2] / segs[0][3]
             for idx_s in range(1, len(segs)):
@@ -761,8 +779,8 @@ def main() -> int:
     )
     parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
     parser.add_argument("--layout-mode", choices=("single", "split_2"), default="single", help="Bố cục khung hình: single (1 khung) hoặc split_2 (2 video song song Trái | Phải)")
-    parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip"), default="off", help="Lật trái/phải khung hình: off, hflip (toàn bộ), split_flip (đổi góc mỗi 4s)")
-    parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none"), default="zoomin", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: zoomin)")
+    parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip", "random"), default="off", help="Lật trái/phải khung hình: off (giữ nguyên), hflip (lật ngang), split_flip (luân phiên), random (ngẫu nhiên)")
+    parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none", "random"), default="zoomin", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: zoomin)")
     parser.add_argument("--remix", action="store_true", help="Chế độ edit bán hàng: tăng nhịp 1.18x-1.30x và tự lồng lặp đoạn hay 2 lần (đảo góc) cho đủ thời lượng thoại")
     parser.add_argument("--cut-points", default="", help="Các mốc giây chuyển cảnh trong phần chính (cách nhau dấu phẩy, vd: 5.5,10.2,15.0)")
     parser.add_argument("--commentary", default="", help="Lời bình luận xuyên suốt từ đầu tới hết video (tùy chọn)")

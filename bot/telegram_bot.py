@@ -344,15 +344,17 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         "off": "Không phủ",
     }
     flip_names = {
-        "off": "Giữ góc",
+        "off": "Giữ nguyên",
         "hflip": "Lật ngang",
-        "split_flip": "Lật 4s luân phiên",
+        "split_flip": "Lật luân phiên",
+        "random": "🎲 Ngẫu nhiên",
     }
     trans_names = {
-        "zoomin": "Zoom In (Khuyên dùng)",
+        "zoomin": "Zoom In",
         "fade": "Mờ dần",
-        "none": "Cắt thẳng",
         "smoothleft": "Trượt ngang",
+        "none": "Cắt thẳng",
+        "random": "🎲 Ngẫu nhiên",
     }
 
     if submenu == "rm":
@@ -399,25 +401,44 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "flip":
-        text = "🔄 CHỌN ĐỔI GÓC QUAY"
+        text = (
+            "🔄 CHỌN CHẾ ĐỘ ĐỔI GÓC QUAY\n"
+            f"Đang dùng: {flip_names.get(flip, flip)}\n\n"
+            "• Giữ nguyên: không lật bất kỳ cảnh nào\n"
+            "• Lật ngang: lật toàn bộ video\n"
+            "• Lật luân phiên: đổi góc trái ↔ phải theo từng cảnh\n"
+            "• 🎲 Ngẫu nhiên: mỗi video tự chọn 1 kiểu đổi góc"
+        )
         keyboard = [
             [
-                InlineKeyboardButton(_p(flip == "off", "Giữ góc"), callback_data="vid:set_flip:off"),
+                InlineKeyboardButton(_p(flip == "off", "Giữ nguyên"), callback_data="vid:set_flip:off"),
                 InlineKeyboardButton(_p(flip == "hflip", "Lật ngang"), callback_data="vid:set_flip:hflip"),
             ],
-            [InlineKeyboardButton(_p(flip == "split_flip", "Lật 4s luân phiên"), callback_data="vid:set_flip:split_flip")],
+            [
+                InlineKeyboardButton(_p(flip == "split_flip", "Lật luân phiên"), callback_data="vid:set_flip:split_flip"),
+                InlineKeyboardButton(_p(flip == "random", "🎲 Ngẫu nhiên"), callback_data="vid:set_flip:random"),
+            ],
             [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "trans":
-        text = "✨ CHỌN CHUYỂN CẢNH TẠI 3.2S"
+        text = (
+            "✨ CHỌN CHẾ ĐỘ CHUYỂN CẢNH\n"
+            f"Đang dùng: {trans_names.get(trans, trans)}\n\n"
+            "• Zoom In / Mờ dần / Trượt ngang / Cắt thẳng: cố định kiểu chuyển tại 3.2s\n"
+            "• 🎲 Ngẫu nhiên: mỗi video tự chọn ngẫu nhiên kiểu chuyển 3.2s & xáo trộn chuyển giữa các cảnh"
+        )
         keyboard = [
-            [InlineKeyboardButton(_p(trans == "zoomin", "Zoom In (Khuyên dùng)"), callback_data="vid:set_trans:zoomin")],
             [
+                InlineKeyboardButton(_p(trans == "zoomin", "Zoom In"), callback_data="vid:set_trans:zoomin"),
                 InlineKeyboardButton(_p(trans == "fade", "Mờ dần"), callback_data="vid:set_trans:fade"),
+            ],
+            [
+                InlineKeyboardButton(_p(trans == "smoothleft", "Trượt ngang"), callback_data="vid:set_trans:smoothleft"),
                 InlineKeyboardButton(_p(trans == "none", "Cắt thẳng"), callback_data="vid:set_trans:none"),
             ],
+            [InlineKeyboardButton(_p(trans == "random", "🎲 Ngẫu nhiên (Mỗi video 1 kiểu)"), callback_data="vid:set_trans:random")],
             [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
@@ -519,8 +540,8 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
             InlineKeyboardButton(f"🎨 {col_names.get(col, col)}", callback_data="vid:sub:col"),
         ],
         [
-            InlineKeyboardButton(f"🔄 {flip_names.get(flip, flip)}", callback_data="vid:sub:flip"),
-            InlineKeyboardButton(f"✨ {trans_names.get(trans, trans)}", callback_data="vid:sub:trans"),
+            InlineKeyboardButton(f"🔄 Góc: {flip_names.get(flip, flip)}", callback_data="vid:sub:flip"),
+            InlineKeyboardButton(f"✨ Chuyển: {trans_names.get(trans, trans)}", callback_data="vid:sub:trans"),
         ],
         [
             InlineKeyboardButton(ask_btn, callback_data="vid:toggle_ask_sp"),
