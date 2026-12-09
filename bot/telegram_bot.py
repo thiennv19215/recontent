@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import random
 import re
 import shutil
 import signal
@@ -107,6 +108,27 @@ REVIEW_SESSIONS: dict[int, dict] = {}
 SPLIT2_WAITING: dict[int, dict] = {}
 # Users currently typing a saved opening hook sentence (or multi-line list) from /menu
 HOOK_OPENER_WAITING: set[int] = set()
+# Users currently typing a name for a new saved channel preset from /menu
+PRESET_NAME_WAITING: set[int] = set()
+
+VOICE_LABELS: dict[str, str] = {
+    "the_anh_28": "Nam Bản Tin",
+    "hoat_ngon": "Nữ Hoạt Ngôn",
+    "nam_tiktok": "Nam Tự Tin",
+    "nam_tram": "Nam Trầm",
+    "ngot_ngao": "Nữ Ngọt Ngào",
+    "review_phim": "Nữ Review",
+    "ban_tin_nu": "Nữ Bản Tin",
+    "alex_dai_de": "Nam Hài Hước",
+    "chi_google": "Chị Google",
+    "random": "🎲 Ngẫu nhiên",
+}
+RANDOM_VOICE_POOL = ("the_anh_28", "hoat_ngon", "nam_tiktok", "review_phim", "ban_tin_nu", "ngot_ngao")
+CHANNEL_PRESET_KEYS = (
+    "run_mode", "template", "color_preset", "overlay_mode",
+    "voice", "with_lofi", "flip_mode", "transition",
+    "saved_hook_opener", "ask_sp",
+)
 # Recent finished jobs cached up to 20m (max 3 per user) so the user can click "🔄 Dựng lại kịch bản khác"
 REROLLED_JOBS: dict[str, dict] = {}
 REROLL_TTL_SEC = 1200
@@ -224,6 +246,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
         "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "natural_warm"),
         "voice": os.getenv("DEFAULT_VOICE", "the_anh_28"),
+        "with_lofi": False,
         "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "full"),
         "mute_orig": os.getenv("DEFAULT_MUTE_ORIG", "true").strip().lower() in {"1", "true", "yes"},
         "flip_mode": os.getenv("DEFAULT_FLIP_MODE", "off"),
@@ -232,6 +255,8 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "product_info": "",
         "saved_hook_opener": "",
         "saved_hook_idx": 0,
+        "channel_presets": {},
+        "active_preset": "",
         "ask_sp": True,  # ask per video: user script / product info / AI writes
     })
 
@@ -467,6 +492,80 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         return text, InlineKeyboardMarkup(keyboard)
 
     saved_hooks = _saved_hook_lines(prefs)
+    if submenu == "voice":
+        cur_v = prefs.get("voice", "the_anh_28")
+        text = (
+            "🎙️ CHỌN GIỌNG ĐỌC AI\n"
+            f"Đang dùng: {VOICE_LABELS.get(cur_v, cur_v)}"
+        )
+        keyboard = [
+            [
+                InlineKeyboardButton(_p(cur_v == "the_anh_28", "Nam Bản Tin (Mặc định)"), callback_data="vid:set_voice:the_anh_28"),
+                InlineKeyboardButton(_p(cur_v == "hoat_ngon", "Nữ Hoạt Ngôn"), callback_data="vid:set_voice:hoat_ngon"),
+            ],
+            [
+                InlineKeyboardButton(_p(cur_v == "nam_tiktok", "Nam Tự Tin"), callback_data="vid:set_voice:nam_tiktok"),
+                InlineKeyboardButton(_p(cur_v == "review_phim", "Nữ Review"), callback_data="vid:set_voice:review_phim"),
+            ],
+            [
+                InlineKeyboardButton(_p(cur_v == "ban_tin_nu", "Nữ Bản Tin"), callback_data="vid:set_voice:ban_tin_nu"),
+                InlineKeyboardButton(_p(cur_v == "ngot_ngao", "Nữ Ngọt Ngào"), callback_data="vid:set_voice:ngot_ngao"),
+            ],
+            [
+                InlineKeyboardButton(_p(cur_v == "nam_tram", "Nam Trầm"), callback_data="vid:set_voice:nam_tram"),
+                InlineKeyboardButton(_p(cur_v == "alex_dai_de", "Nam Hài Hước"), callback_data="vid:set_voice:alex_dai_de"),
+            ],
+            [
+                InlineKeyboardButton(_p(cur_v == "chi_google", "Chị Google"), callback_data="vid:set_voice:chi_google"),
+                InlineKeyboardButton(_p(cur_v == "random", "🎲 Ngẫu nhiên"), callback_data="vid:set_voice:random"),
+            ],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
+
+    ch_presets = prefs.get("channel_presets")
+    if not isinstance(ch_presets, dict):
+        ch_presets = {}
+        prefs["channel_presets"] = ch_presets
+    preset_names = sorted(ch_presets.keys())
+    active_preset = str(prefs.get("active_preset", "")).strip()
+
+    if submenu == "presets":
+        if preset_names:
+            text = (
+                "🗂 BỘ CÀI ĐẶT THEO KÊNH (PRESET)\n\n"
+                "Bấm vào tên kênh bên dưới để áp dụng ngay toàn bộ cấu hình "
+                "(kiểu làm, khung, màu, giọng đọc, nhạc nền, góc quay, chuyển cảnh, câu hook):"
+            )
+            keyboard = [
+                [InlineKeyboardButton(_p(pname == active_preset, f"📁 {pname}"), callback_data=f"vid:apply_preset:{idx}")]
+                for idx, pname in enumerate(preset_names[:12])
+            ]
+            keyboard.append([
+                InlineKeyboardButton("💾 Lưu cấu hình hiện tại", callback_data="vid:add_preset"),
+                InlineKeyboardButton("🗑 Xóa Preset", callback_data="vid:sub:del_preset"),
+            ])
+        else:
+            text = (
+                "🗂 BỘ CÀI ĐẶT THEO KÊNH (PRESET)\n\n"
+                "Chưa có Preset nào được lưu.\n"
+                "Bạn có thể chỉnh sẵn khung, màu, giọng đọc, nhạc nền, câu hook cho từng kênh (vd: Gia Dụng, Mỹ Phẩm, Reels FB) rồi lưu lại để đổi nhanh trong 1 chạm!"
+            )
+            keyboard = [
+                [InlineKeyboardButton("💾 Lưu cấu hình hiện tại", callback_data="vid:add_preset")],
+            ]
+        keyboard.append([InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")])
+        return text, InlineKeyboardMarkup(keyboard)
+
+    if submenu == "del_preset":
+        text = "🗑 CHỌN PRESET MUỐN XÓA:"
+        keyboard = [
+            [InlineKeyboardButton(f"❌ Xóa: {pname}", callback_data=f"vid:del_preset:{idx}")]
+            for idx, pname in enumerate(preset_names[:12])
+        ]
+        keyboard.append([InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:presets")])
+        return text, InlineKeyboardMarkup(keyboard)
+
     if submenu == "hook_opener":
         if saved_hooks:
             if len(saved_hooks) == 1:
@@ -514,14 +613,23 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     else:
         hook_line = "• Hook mở đầu: Tự động (AI đa dạng)\n"
         hook_btn = "🎣 Hook mở đầu: Tự động"
+    cur_voice = prefs.get("voice", "the_anh_28")
+    voice_label = VOICE_LABELS.get(cur_voice, cur_voice)
+    lofi_on = bool(prefs.get("with_lofi", False))
+    lofi_btn = "🎵 Nhạc nền: Lo-fi ✅" if lofi_on else "🎵 Nhạc nền: Tắt"
+    lofi_line = "Lo-fi nhẹ (Bật)" if lofi_on else "Tắt (tự ghép nhạc trend)"
+    preset_btn = f"🗂 Preset kênh ({len(preset_names)})" if preset_names else "🗂 Preset kênh"
+    preset_line = f"• Preset kênh: 📁 {active_preset}\n" if (active_preset and active_preset in ch_presets) else ""
     ask_active = _is_ask_sp_enabled(prefs)
     ask_btn = "❓ Hỏi mỗi video: BẬT ✅" if ask_active else "❓ Hỏi mỗi video: Tắt"
     ask_line = "Bật (hỏi kịch bản / thông tin SP)" if ask_active else "Tắt (AI tự viết luôn)"
     text = (
         "🎛️ BẢNG ĐIỀU KHIỂN BOT EDIT VIDEO\n\n"
+        f"{preset_line}"
         f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
         f"• Hỏi mỗi video: {ask_line}\n"
         f"• Mẫu khung: {tpl_names.get(tpl, tpl)}\n"
+        f"• Giọng đọc: {voice_label} | Nhạc nền: {lofi_line}\n"
         f"{hook_line}"
         f"{sp_line}"
         f"• Khung phủ: {ov_names.get(ov, ov)} | Màu: {col_names.get(col, col)}\n"
@@ -529,7 +637,14 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     )
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
-        [InlineKeyboardButton(f"🧩 Mẫu khung: {tpl_short}", callback_data="vid:sub:tpl")],
+        [
+            InlineKeyboardButton(f"🧩 {tpl_short}", callback_data="vid:sub:tpl"),
+            InlineKeyboardButton(preset_btn, callback_data="vid:sub:presets"),
+        ],
+        [
+            InlineKeyboardButton(f"🎙️ {voice_label}", callback_data="vid:sub:voice"),
+            InlineKeyboardButton(lofi_btn, callback_data="vid:toggle_lofi"),
+        ],
         [InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener")],
     ]
     if sp_info:
@@ -824,6 +939,9 @@ def _render_from_plan_sync(
     render_timeout: float = 600.0,
 ) -> tuple[Path, Path, dict | None]:
     out_root = ROOT / "output_videos"
+    voice_val = prefs.get("voice", "the_anh_28")
+    if voice_val == "random":
+        voice_val = random.choice(RANDOM_VOICE_POOL)
     cmd = [
         PYTHON_BIN,
         "-u",
@@ -836,7 +954,7 @@ def _render_from_plan_sync(
         "--main-end", str(plan.get("main_end", 0.0)),
         "--hook-text", plan.get("hook_text", ""),
         "--voice-text", plan.get("voice_text", ""),
-        "--voice", prefs["voice"],
+        "--voice", voice_val,
         "--template", prefs["template"],
         "--color-preset", prefs["color_preset"],
         "--overlay-mode", prefs["overlay_mode"],
@@ -844,6 +962,8 @@ def _render_from_plan_sync(
         "--flip-mode", prefs.get("flip_mode", "off"),
         "--transition", prefs.get("transition", "zoomin"),
     ]
+    if prefs.get("with_lofi"):
+        cmd.append("--with-lofi")
     if plan.get("extra_paths"):
         cmd.append("--extra-inputs")
         cmd.extend(str(p) for p in plan["extra_paths"])
@@ -1327,6 +1447,70 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
+            if action.startswith("set_voice:"):
+                v_val = action.split(":", 1)[1]
+                if v_val in VOICE_LABELS:
+                    prefs["voice"] = v_val
+                    _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "toggle_lofi":
+                prefs["with_lofi"] = not bool(prefs.get("with_lofi", False))
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "add_preset":
+                HOOK_OPENER_WAITING.discard(user.id)
+                PRESET_NAME_WAITING.add(user.id)
+                mk = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Hủy", callback_data="vid:cancel_preset")]])
+                await query.edit_message_text(
+                    "💾 Nhắn tên Preset kênh muốn lưu (vd: `Gia Dụng`, `Mỹ Phẩm`, `Reels FB`):\n\n"
+                    "(Nếu trùng tên cũ, bot sẽ cập nhật đè cấu hình mới cho kênh đó.)",
+                    reply_markup=mk,
+                )
+                return
+            if action == "cancel_preset":
+                PRESET_NAME_WAITING.discard(user.id)
+                t, m = _build_video_settings_card(prefs, submenu="presets")
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("apply_preset:"):
+                ch_presets = prefs.get("channel_presets") if isinstance(prefs.get("channel_presets"), dict) else {}
+                pnames = sorted(ch_presets.keys())
+                try:
+                    idx_p = int(action.split(":", 1)[1])
+                except ValueError:
+                    idx_p = -1
+                if 0 <= idx_p < len(pnames):
+                    pname = pnames[idx_p]
+                    snap = ch_presets.get(pname) or {}
+                    for k in CHANNEL_PRESET_KEYS:
+                        if k in snap:
+                            prefs[k] = snap[k]
+                    prefs["saved_hook_idx"] = 0
+                    prefs["active_preset"] = pname
+                    _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action.startswith("del_preset:"):
+                ch_presets = prefs.get("channel_presets") if isinstance(prefs.get("channel_presets"), dict) else {}
+                pnames = sorted(ch_presets.keys())
+                try:
+                    idx_p = int(action.split(":", 1)[1])
+                except ValueError:
+                    idx_p = -1
+                if 0 <= idx_p < len(pnames):
+                    pname = pnames[idx_p]
+                    ch_presets.pop(pname, None)
+                    if prefs.get("active_preset") == pname:
+                        prefs["active_preset"] = ""
+                    _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="presets")
+                await query.edit_message_text(t, reply_markup=m)
+                return
             if action.startswith("set_mute:"):
                 prefs["mute_orig"] = action.split(":", 1)[1] == "1"
                 _save_prefs()
@@ -1430,9 +1614,14 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             _clear_split2_waiting(user.id)
             _discard_all_pending_for_user(user.id)
             HOOK_OPENER_WAITING.discard(user.id)
+            PRESET_NAME_WAITING.discard(user.id)
+            saved_presets = prefs.get("channel_presets") if isinstance(prefs.get("channel_presets"), dict) else {}
             USER_PREFS.pop(user.id, None)
+            fresh = _get_prefs(user.id)
+            if saved_presets:
+                fresh["channel_presets"] = saved_presets
             _save_prefs()
-            text, markup = _build_video_settings_card(_get_prefs(user.id))
+            text, markup = _build_video_settings_card(fresh)
             await query.edit_message_text(text, reply_markup=markup)
         elif data == "split2:cancel":
             _clear_split2_waiting(user.id)
@@ -1574,7 +1763,37 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("Đã thu gọn thanh nút. Gõ /menu để mở lại bất cứ lúc nào.", reply_markup=ReplyKeyboardRemove())
         return
 
-    # 0a. Saving custom opening hook sentence(s) from /menu -> Hook mở đầu
+    # 0a. Saving a named channel preset from /menu -> Preset kênh
+    if user.id in PRESET_NAME_WAITING:
+        PRESET_NAME_WAITING.discard(user.id)
+        pname = re.sub(r"\s+", " ", txt).strip()[:40]
+        if not pname:
+            await update.message.reply_text("Tên Preset không hợp lệ, hãy thử lại trong /menu -> Preset kênh.")
+            return
+        ch_presets = prefs.get("channel_presets")
+        if not isinstance(ch_presets, dict):
+            ch_presets = {}
+            prefs["channel_presets"] = ch_presets
+        if pname not in ch_presets and len(ch_presets) >= 12:
+            await update.message.reply_text("⚠️ Đã đạt giới hạn tối đa 12 Preset kênh. Hãy xóa bớt Preset cũ rồi lưu mới nhé.")
+            return
+        ch_presets[pname] = {k: prefs.get(k) for k in CHANNEL_PRESET_KEYS}
+        prefs["active_preset"] = pname
+        _save_prefs()
+        mk = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("🗂 Mở Preset kênh", callback_data="vid:sub:presets"),
+                InlineKeyboardButton("🎛️ Mở Menu", callback_data="vid:settings"),
+            ]
+        ])
+        await update.message.reply_text(
+            f"✅ Đã lưu Preset kênh: 📁 {pname}\n"
+            "Lần sau chỉ cần bấm vào tên kênh trong 🗂 Preset kênh là đổi toàn bộ cấu hình trong 1 chạm!",
+            reply_markup=mk,
+        )
+        return
+
+    # 0b. Saving custom opening hook sentence(s) from /menu -> Hook mở đầu
     if user.id in HOOK_OPENER_WAITING:
         HOOK_OPENER_WAITING.discard(user.id)
         if txt.lower() in {"off", "xoa", "xóa", "clear", "none", "0"}:
