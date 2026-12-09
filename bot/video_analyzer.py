@@ -439,10 +439,20 @@ def _sanitize_tiktok_policy(text: str) -> tuple[str, list[str]]:
     return out, hits
 
 
-def _plan_durations(durations: list[float]) -> dict:
-    """Estimate final video length and body word budget the same way auto_hook_editor.py renders it."""
+def _plan_durations(durations: list[float], layout_mode: str = "single") -> dict:
+    """Estimate final video length and body word budget the same way auto_hook_editor / split_screen_renderer renders it."""
     total_dur = sum(durations)
-    if len(durations) > 1:
+    if layout_mode == "split_2" and len(durations) > 1:
+        # Side-by-side playback: duration follows the shorter clip (or balanced average when ratio <= 1.35), NOT dur1+dur2
+        short_d = min(durations[0], durations[1])
+        long_d = max(durations[0], durations[1])
+        ratio = long_d / max(0.5, short_d)
+        if ratio <= 1.35:
+            est_total = max(10.0, min(36.0, (short_d + long_d) / (2.0 * 1.30)))
+        else:
+            est_total = max(10.0, min(32.0, short_d / 1.15))
+        n_segs_min, n_segs_max = 4, 8
+    elif len(durations) > 1:
         if total_dur >= 28.0:
             est_total = max(25.0, min(42.0, total_dur * 0.78))
         else:
@@ -560,6 +570,7 @@ def _build_prompt(
     durations: list[float] | None = None,
     brief: dict | None = None,
     custom_voice_hook: str = "",
+    layout_mode: str = "single",
 ) -> str:
     dur_list = durations or [duration]
     multi_video = len(dur_list) > 1
@@ -584,10 +595,16 @@ def _build_prompt(
     )
     if multi_video:
         dur_desc = ", ".join(f"Video {i} dài {d:.1f}s" for i, d in enumerate(dur_list))
-        media_desc = (
-            f"Bạn nhận được {len(dur_list)} video nguồn ({dur_desc}). "
-            "Hãy xem kỹ cả hình ảnh lẫn âm thanh của TẤT CẢ các video để chọn lọc các đoạn đắt giá nhất từ mỗi video và cắt ghép mượt mà thành 1 video thống nhất."
-        )
+        if layout_mode == "split_2":
+            media_desc = (
+                f"Bạn nhận được {len(dur_list)} video nguồn ({dur_desc}) sẽ phát SONG SONG CÙNG LÚC Trái | Phải. "
+                "Hãy xem kỹ cả 2 video và viết lời thoại vừa khít độ dài song song để tránh ép video ngắn bị lặp lại."
+            )
+        else:
+            media_desc = (
+                f"Bạn nhận được {len(dur_list)} video nguồn ({dur_desc}). "
+                "Hãy xem kỹ cả hình ảnh lẫn âm thanh của TẤT CẢ các video để chọn lọc các đoạn đắt giá nhất từ mỗi video và cắt ghép mượt mà thành 1 video thống nhất."
+            )
     else:
         media_desc = (
             f"Ảnh đính kèm là contact sheet của video dài {duration:.1f}s ({tiles} ô, mỗi ô cách {step:.2f}s)."
@@ -632,7 +649,7 @@ def _build_prompt(
         )
     )
 
-    plan_d = _plan_durations(dur_list)
+    plan_d = _plan_durations(dur_list, layout_mode=layout_mode)
     target_total = plan_d["target_total"]
     body_sec = plan_d["body_sec"]
     min_words = plan_d["min_words"]
@@ -822,6 +839,7 @@ def analyze_videos(
     commentary_style: str = "funny",
     cancel_event: threading.Event | None = None,
     custom_voice_hook: str = "",
+    layout_mode: str = "single",
 ) -> dict:
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -845,7 +863,7 @@ def analyze_videos(
 
     data: dict | None = None
     text = ""
-    budget_w = _plan_durations(durations)["max_words"]
+    budget_w = _plan_durations(durations, layout_mode=layout_mode)["max_words"]
     backup_key = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
     use_full_video = bool(gemini_key) and not gemini_key.startswith("AQ.") and not (vision_base and vision_key)
     if use_full_video:
@@ -917,7 +935,7 @@ def analyze_videos(
                     dur, hint=hint, custom_hook=custom_hook,
                     commentary_mode=commentary_mode, commentary_style=commentary_style,
                     is_contact_sheet=False, durations=durations, brief=brief,
-                    custom_voice_hook=custom_voice_hook,
+                    custom_voice_hook=custom_voice_hook, layout_mode=layout_mode,
                 )
                 parts.append({"text": prompt})
                 sys_inst = _build_system_instruction(hint)
@@ -980,7 +998,7 @@ def analyze_videos(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
-            custom_voice_hook=custom_voice_hook,
+            custom_voice_hook=custom_voice_hook, layout_mode=layout_mode,
         )
         sys_inst = _build_system_instruction(hint)
         temp_val = 0.78 if hint.strip() else 0.95
@@ -1173,7 +1191,7 @@ def analyze_videos(
             if len(kept) < len(sentences):
                 print(f"[SCRIPT] Bỏ {len(sentences) - len(kept)} câu nói về giá trong phần thân", flush=True)
                 commentary_str = " ".join(kept)
-        word_budget = _plan_durations(durations)["max_words"]
+        word_budget = _plan_durations(durations, layout_mode=layout_mode)["max_words"]
         before = len(commentary_str.split())
         commentary_str = _fit_commentary(commentary_str, int(round(word_budget * 1.22)))
         after = len(commentary_str.split())

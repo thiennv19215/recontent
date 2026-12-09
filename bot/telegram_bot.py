@@ -2086,8 +2086,9 @@ async def _run_ai_pipeline(
                 except Exception:
                     pass
             saved_vh = "" if exact_script else _next_saved_hook_opener(user_id)
+            l_mode = "split_2" if run_mode == "split_2" else "single"
             plan = await asyncio.wait_for(
-                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev, saved_vh),
+                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev, saved_vh, l_mode),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )
         if exact_script:
@@ -2278,8 +2279,9 @@ async def _process_media_group_after_delay(group_id: str) -> None:
                 except Exception:
                     pass
             saved_vh = "" if exact_script else _next_saved_hook_opener(user_id)
+            l_mode = "split_2" if run_mode == "split_2" else "single"
             plan = await asyncio.wait_for(
-                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev, saved_vh),
+                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev, saved_vh, l_mode),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * len(paths),
             )
         if exact_script:
