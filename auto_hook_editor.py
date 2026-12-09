@@ -172,8 +172,8 @@ def concatenate_clips(clips: list[Path], out_path: Path) -> Path:
 
 COLOR_PRESETS = {
     "natural_warm": (
-        "eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,"
-        "colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0"
+        "eq=contrast=1.05:brightness=0.048:saturation=1.13:gamma=1.02,"
+        "colorbalance=rs=-0.004:gs=0.006:bs=0.010:rm=0.004:gm=0.006:bm=0.004"
     ),
     "dark_matte": (
         "eq=contrast=1.04:brightness=-0.005:saturation=0.97:gamma=0.99,"
@@ -231,10 +231,10 @@ def render_clean_reup_video(
         print(f"  [RANDOM] Đổi góc quay: {flip_mode}", flush=True)
     flip_f = _flip_filter(flip_mode, is_hook=False)
     visual_grade = (
-        "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
+        "scale=1134:2016:force_original_aspect_ratio=increase:flags=lanczos,crop=1134:2016,"
         f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_f}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
+        "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
 
     cmd = ["ffmpeg", "-y", "-ss", f"{main_start:.3f}", "-t", f"{main_src_dur:.3f}", "-i", str(src_video)]
@@ -280,7 +280,7 @@ def render_clean_reup_video(
         "-map", "[vout]", "-map", "[aout]",
         "-t", f"{total_out_dur:.3f}",
         "-map_metadata", "-1", "-map_chapters", "-1",
-        "-c:v", "libx264", "-crf", "22", "-preset", "veryfast",
+        "-c:v", "libx264", "-crf", "21", "-preset", "veryfast",
         "-maxrate", "6000k", "-bufsize", "12000k",
         "-c:a", "aac", "-b:a", "192k",
         str(output_mp4),
@@ -492,26 +492,26 @@ def _render_hook_video_impl(
         upper_y = max(min_y, min(max_border, max_cn))
         shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 640.0))))
         return (
-            f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,crop={scale_w}:{scale_h},"
+            f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={scale_w}:{scale_h},"
             f"crop=1080:1500:x='{margin_x}+{amp_x}*sin(t*1.1)':y='{shift_y}+{amp_y}*cos(t*0.9)',pad=1080:1920:0:0,"
         )
 
     visual_grade_full = (
-        "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
+        "scale=1134:2016:force_original_aspect_ratio=increase:flags=lanczos,crop=1134:2016,"
         f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{main_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
+        "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
     # Smart Reframe when overlay is visible so product/subject sits cleanly above Y=1310 fixed card
     visual_grade_shifted = (
         f"{_build_shifted_crop(eff_hook_y, base_zoom)}{hook_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
+        "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
     visual_grade_shifted_main = (
         f"{_build_shifted_crop(base_y_pct, base_zoom)}{main_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
+        "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
 
     cmd = [
@@ -545,12 +545,12 @@ def _render_hook_video_impl(
                 if shifted:
                     return (
                         f"{_build_shifted_crop(y_pct, zoom)}{flip_part}"
-                        f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
+                        f"{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
                     )
                 return (
-                    "scale=1134:2016:force_original_aspect_ratio=increase,crop=1134:2016,"
+                    "scale=1134:2016:force_original_aspect_ratio=increase:flags=lanczos,crop=1134:2016,"
                     f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_part}"
-                    f"{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
+                    f"{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
                 )
 
             if segments_spec:
@@ -729,7 +729,7 @@ def _render_hook_video_impl(
             "-map", "[vout]", "-map", "[aout]",
             "-t", f"{total_out_dur:.3f}",
             "-map_metadata", "-1", "-map_chapters", "-1",
-            "-c:v", "libx264", "-crf", "22", "-preset", "veryfast",
+            "-c:v", "libx264", "-crf", "21", "-preset", "veryfast",
             "-maxrate", "6000k", "-bufsize", "12000k",
             "-c:a", "aac", "-b:a", "192k",
             str(output_mp4),

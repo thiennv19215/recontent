@@ -39,9 +39,9 @@ def _panel_filter(
     shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - (panel_h * 0.5)))))
     flip_part = "hflip," if do_hflip else ""
     return (
-        f"scale={panel_w + 40}:{scale_h}:force_original_aspect_ratio=increase,"
+        f"scale={panel_w + 40}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={panel_w}:1310:x='(iw-{panel_w})/2+{amp_x}*sin(t*1.0)':y='{shift_y}+{amp_y}*cos(t*0.8)',"
-        f"{flip_part}{color_filter},unsharp=lx=3:ly=3:la=0.45,vignette=PI/12"
+        f"{flip_part}{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
 
 
@@ -211,7 +211,7 @@ def render_split_screen_video(
         "-r", "30",
         "-map_metadata", "-1",
         "-map_chapters", "-1",
-        "-c:v", "libx264", "-crf", "22", "-preset", "fast",
+        "-c:v", "libx264", "-crf", "21", "-preset", "fast",
         "-maxrate", "6000k", "-bufsize", "12000k",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k",
