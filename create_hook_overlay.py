@@ -301,6 +301,23 @@ def make_card_overlay(
             tier_gap = max(12, int(round(tier_gap * 0.92))) if sub_tokens else 0
 
         text_block_top = inner_top + max(0, (avail_h - content_h) // 2)
+    elif text_align == "single_block":
+        # Unified big chunky display block (like @Shin Review): uses natural Tier 2 sentence (or Tier 1 if no Tier 2)
+        title_raw, sub_raw = split_card_tiers(text)
+        block_raw = sub_raw.strip() if sub_raw.strip() else title_raw.strip()
+        tokens = parse_highlight_tokens(block_raw)
+        font_size = int(cfg.get("title_size", 56))
+        for _ in range(12):
+            fnt = font(card_font_path, font_size)
+            lines = wrap_tokens_balanced(draw, tokens, fnt, max_text_width)
+            line_height = int(font_size * 1.32)
+            content_h = max(1, len(lines)) * line_height
+            if content_h <= avail_h and len(lines) <= 4:
+                break
+            if font_size <= 34:
+                break
+            font_size = max(34, int(round(font_size * 0.92)))
+        text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
     else:
         tokens = parse_highlight_tokens(text)
         font_size = 48
@@ -365,10 +382,11 @@ def make_card_overlay(
                 )
                 cur_y += sub_lh
     else:
+        align_mode = "center" if text_align == "single_block" else "left"
         for idx, line in enumerate(lines):
             _draw_token_line(
                 draw, line, fnt, text_start_y + idx * line_height, x_text_left, x_text_right,
-                align="left", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
+                align=align_mode, default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
             )
 
     output.parent.mkdir(parents=True, exist_ok=True)
