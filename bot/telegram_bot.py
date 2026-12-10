@@ -135,7 +135,7 @@ VOICE_LABELS: dict[str, str] = {
 }
 RANDOM_VOICE_POOL = ("the_anh_28", "hoat_ngon", "nam_tiktok", "review_phim", "ban_tin_nu", "ngot_ngao")
 CHANNEL_PRESET_KEYS = (
-    "run_mode", "template", "color_preset", "overlay_mode",
+    "run_mode", "script_style", "template", "color_preset", "overlay_mode",
     "voice", "with_lofi", "flip_mode", "transition",
     "saved_hook_opener", "use_hook_bank", "ask_sp",
 )
@@ -251,7 +251,8 @@ def _is_authorized(user_id: int | None) -> bool:
 def _get_prefs(user_id: int) -> dict[str, str]:
     return USER_PREFS.setdefault(user_id, {
         "workflow": "auto",        # auto | manual
-        "commentary_mode": "review5", # hook | review5 | rewrite
+        "commentary_mode": "story", # hook | story | review5 | rewrite
+        "script_style": os.getenv("DEFAULT_SCRIPT_STYLE", "story"),  # story (Bim Beauty) | review5
         "run_mode": "ai_review",   # ai_review | ai_review_sp | hook_auto | ai_rewrite | manual | color_only
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
         "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "natural_warm"),
@@ -634,7 +635,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
         hook_btn = f"🎣 Hook: Tự động ({len(saved_hooks)} mẫu)"
     else:
         hook_line = "• Hook mở đầu: Tự động (AI đa dạng)\n"
-        hook_btn = "🎣 Hook mở đầu: Tự động"
+        hook_btn = "🎣 Hook: Tự động"
     cur_voice = prefs.get("voice", "the_anh_28")
     voice_label = VOICE_LABELS.get(cur_voice, cur_voice)
     voice_btn_val = "Mặc định" if cur_voice == "the_anh_28" else voice_label
@@ -647,10 +648,16 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     ask_active = _is_ask_sp_enabled(prefs)
     ask_btn = "❓ Hỏi SP: Bật" if ask_active else "❓ Hỏi SP: Tắt"
     ask_line = "Bật (hỏi kịch bản / SP)" if ask_active else "Tắt (AI tự viết)"
+    script_style = prefs.get("script_style", "story")
+    if script_style not in {"story", "review5"}:
+        script_style = "story"
+    style_line = "Kể chuyện (Bim Beauty)" if script_style == "story" else "Review trực diện"
+    style_btn = "📖 Văn phong: Kể chuyện" if script_style == "story" else "📦 Văn phong: Review"
     text = (
         "🎛️ CÀI ĐẶT BOT EDIT VIDEO\n\n"
         f"{preset_line}"
         f"• Kiểu làm: {rm_names.get(rm, rm)}\n"
+        f"• Văn phong: {style_line}\n"
         f"• Mẫu khung: {tpl_full}\n"
         f"• Giọng đọc: {voice_line} | Nhạc: {lofi_line}\n"
         f"{hook_line}"
@@ -661,7 +668,10 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
     )
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {rm_names.get(rm, rm)}", callback_data="vid:sub:rm")],
-        [InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener")],
+        [
+            InlineKeyboardButton(style_btn, callback_data="vid:toggle_script_style"),
+            InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener"),
+        ],
     ]
     if sp_info:
         keyboard.append([InlineKeyboardButton("🗑 Xóa thông tin SP đang lưu", callback_data="vid:clear_sp")])
@@ -1317,6 +1327,7 @@ async def _send_review_prompt(reply_target, user_id: int, src_path: Path, plan: 
         [InlineKeyboardButton("❌ Hủy", callback_data="rev:cancel")],
     ])
     style_label = {
+        "story": "Kể chuyện đời thường (Bim Beauty)",
         "review5": "Review 5 nhịp tự nhiên",
         "rewrite": "Viết lại nhẹ theo thoại gốc",
     }.get(_get_prefs(user_id).get("commentary_mode", ""), "Bình luận tự nhiên")
@@ -1525,6 +1536,13 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 return
             if action == "toggle_lofi":
                 prefs["with_lofi"] = not bool(prefs.get("with_lofi", False))
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "toggle_script_style":
+                cur_st = prefs.get("script_style", "story")
+                prefs["script_style"] = "review5" if cur_st == "story" else "story"
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
@@ -1741,7 +1759,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text("Phiên thủ công đã hết hạn, hãy gửi lại video.")
                 return
             sess["manual_start"] = 0.0 if data == "man:zero_start" else None
-            if prefs["commentary_mode"] in {"full", "review5", "voice"}:
+            if prefs["commentary_mode"] in {"full", "story", "review5", "voice"}:
                 sess["step"] = "wait_commentary"
                 markup = InlineKeyboardMarkup([
                     [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
@@ -1769,7 +1787,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await _finish_manual_no_comm(query.message, user.id, src_path, sess)
             else:
                 await query.edit_message_text("🤖 AI đang xem video và viết lời bình để bạn duyệt...")
-                c_style = "review5" if prefs["commentary_mode"] == "review5" else "funny"
+                st = prefs.get("script_style", "story")
+                c_style = st if prefs["commentary_mode"] in {"story", "review5"} else "funny"
                 plan = await asyncio.to_thread(
                     analyze_video, src_path, "", sess.get("custom_hook", ""), True, c_style
                 )
@@ -1953,7 +1972,7 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if m_both:
             sess["manual_start"] = float(m_both.group(1))
             sess["custom_hook"] = m_both.group(2).strip()
-            if prefs["commentary_mode"] in {"full", "review5", "voice"}:
+            if prefs["commentary_mode"] in {"full", "story", "review5", "voice"}:
                 sess["step"] = "wait_commentary"
                 markup = InlineKeyboardMarkup([
                     [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
@@ -1992,7 +2011,7 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
             await update.message.reply_text("Vui lòng nhập một số giây hợp lệ (vd 10.8) hoặc bấm ✨ Để AI tự chọn giây.")
             return
         sess["manual_start"] = sec
-        if prefs["commentary_mode"] in {"full", "review5", "voice"}:
+        if prefs["commentary_mode"] in {"full", "story", "review5", "voice"}:
             sess["step"] = "wait_commentary"
             markup = InlineKeyboardMarkup([
                 [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
@@ -2123,7 +2142,10 @@ async def _run_ai_pipeline(
     job_prefs = dict(_get_prefs(user_id))
     run_mode = job_prefs.get("run_mode", "ai_review")
     is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "split_2"}
-    c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if is_comm else "funny")
+    st = job_prefs.get("script_style", "story")
+    if st not in {"story", "review5"}:
+        st = "story"
+    c_style = "rewrite" if run_mode == "ai_rewrite" else (st if is_comm else "funny")
     job_prefs["commentary_mode"] = c_style if is_comm else "hook"
     if job_prefs["overlay_mode"] == "off":
         job_prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
@@ -2325,8 +2347,11 @@ async def _process_media_group_after_delay(group_id: str) -> None:
         return
 
     job_prefs = dict(prefs)
-    c_style = "rewrite" if run_mode == "ai_rewrite" else ("review5" if job_prefs["commentary_mode"] in {"review5", "full"} or run_mode == "ai_review" else "funny")
-    is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (job_prefs["commentary_mode"] in {"full", "review5"})
+    st = job_prefs.get("script_style", "story")
+    if st not in {"story", "review5"}:
+        st = "story"
+    c_style = "rewrite" if run_mode == "ai_rewrite" else (st if job_prefs["commentary_mode"] in {"story", "review5", "full"} or run_mode == "ai_review" else "funny")
+    is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (job_prefs["commentary_mode"] in {"full", "story", "review5"})
     exact_script = _extract_exact_script(hint)
     ticket, ahead = _claim_task_ticket()
     if ahead > 0:
@@ -2571,14 +2596,15 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         )
         return
 
-    # 3. Commentary full-clip AI mode (funny or review5) -> AI analyzes & sends draft for user approval
-    if prefs["commentary_mode"] in {"full", "review5"}:
+    # 3. Commentary full-clip AI mode (funny, story, or review5) -> AI analyzes & sends draft for user approval
+    if prefs["commentary_mode"] in {"full", "story", "review5"}:
         dl_msg = await msg.reply_text("🤖 Đang tải video và viết kịch bản bình luận để bạn duyệt...")
         src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
         try:
             tg_file = await media.get_file()
             await tg_file.download_to_drive(custom_path=str(src_path))
-            c_style = "review5" if prefs["commentary_mode"] == "review5" else "funny"
+            st = prefs.get("script_style", "story")
+            c_style = st if prefs["commentary_mode"] in {"story", "review5"} else "funny"
             plan = await asyncio.to_thread(analyze_video, src_path, hint, custom_hook, True, c_style)
             if manual_start is not None:
                 plan["hook_start"] = manual_start

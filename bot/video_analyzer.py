@@ -535,13 +535,22 @@ def _fit_commentary(text: str, max_words: int) -> str:
     return " ".join([head] + kept_mid + [last])
 
 
-def _build_system_instruction(hint: str = "") -> str:
+def _build_system_instruction(hint: str = "", commentary_style: str = "story") -> str:
     """System-level instruction giving Gemini strict ground-truth authority over user-provided product info."""
-    base = (
-        "Bạn là chuyên gia biên tập video & viết kịch bản bán hàng TikTok Shop tiếng Việt. "
-        "Luôn trả về đúng 1 JSON hợp lệ, trung thực với sản phẩm và tuân thủ chính sách TikTok Shop "
-        "(không nói giá, không khuyến mãi, không phóng đại tuyệt đối, không từ ngữ y tế thần thánh)."
-    )
+    if commentary_style == "story":
+        base = (
+            "Bạn là người sáng tạo nội dung TikTok kể chuyện đời thường kiểu Bim Beauty (storytelling bán hàng khéo léo). "
+            "Thay vì review liệt kê thông số khô khan như mô tả Shopee, bạn luôn kể một câu chuyện nhỏ gần gũi có bối cảnh thật, "
+            "bước ngoặt bất ngờ và lồng trải nghiệm dùng món đồ một cách tự nhiên như bạn bè tâm sự. "
+            "Luôn trả về đúng 1 JSON hợp lệ, trung thực với sản phẩm và tuân thủ chính sách TikTok Shop "
+            "(không nói giá, không khuyến mãi, không phóng đại tuyệt đối, không từ ngữ y tế thần thánh)."
+        )
+    else:
+        base = (
+            "Bạn là chuyên gia biên tập video & viết kịch bản bán hàng TikTok Shop tiếng Việt. "
+            "Luôn trả về đúng 1 JSON hợp lệ, trung thực với sản phẩm và tuân thủ chính sách TikTok Shop "
+            "(không nói giá, không khuyến mãi, không phóng đại tuyệt đối, không từ ngữ y tế thần thánh)."
+        )
     h = hint.strip()
     if not h:
         return base
@@ -668,6 +677,13 @@ def _build_prompt(
             '(TUYỆT ĐỐI KHÔNG lắp máy móc lệch ngữ cảnh, vd mẫu nói việc nhà mà video là củ sạc thì tự đổi vế ngữ cảnh sang sạc điện thoại/di chuyển cho tự nhiên như người thật nói). '
             'Tối đa 18 từ, KHÔNG dấu {} hay []. Viết `commentary` nối tiếp NGAY SAU nó và KHÔNG lặp lại ý Hook>",\n'
         )
+    elif commentary_mode and commentary_style == "story":
+        voice_rule = (
+            '  "voice_text": "<Câu HOOK mở đầu KIỂU KỂ CHUYỆN ĐỜI THƯỜNG (Bim Beauty storytelling), 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
+            'Bắt đầu ngay bằng một tình huống thật ai cũng từng vướng, một câu tâm sự ngắn, một màn quay xe bất ngờ hoặc câu chuyện nhỏ mới gặp trong ngày '
+            '(vd kiểu giọng điệu: kể chuyện hồi trước hay gặp cảnh phiền, bữa sang nhà bạn thấy lạ, lúc mới cầm tưởng không ăn thua...). '
+            f'Giữ đúng cách mở/xưng hô [{brief["opener_id"]}] và Vai [{brief["persona_id"]}], KHÔNG lặp mãi "các bác ơi", KHÔNG đọc tên sản phẩm kiểu rao bán hay liệt kê thông số, KHÔNG dấu {{}}, KHÔNG chào hỏi>",\n'
+        )
     else:
         voice_rule = (
             '  "voice_text": "<Câu HOOK mở đầu 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
@@ -687,6 +703,19 @@ def _build_prompt(
                 f'nối tiếp NGAY SAU câu voice_text vừa viết ở trên, giữ đúng mạch ý và tông giọng của bản gốc (tối đa {max_words} từ, '
                 f'độ dài vừa vặn {min_words}-{max_words} từ). Nếu cuối clip chưa có lời kết, khép theo kiểu [{brief["cta_pattern_id"]}]. KHÔNG ghi giá tiền>",\n'
             )
+    elif commentary_mode and commentary_style == "story":
+        comm_rule = (
+            f'  "commentary": "<Phần thoại KỂ CHUYỆN ĐỜI THƯỜNG kiểu Bim Beauty nối tiếp NGAY SAU câu voice_text (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
+            'PHONG CÁCH BẮT BUỘC — KỂ CHUYỆN CHỨ KHÔNG REVIEW KHÔ KHAN: '
+            '1) Nối mạch câu chuyện ngay lập tức (TUYỆT ĐỐI KHÔNG lặp lại hay diễn đạt lại ý câu voice_text) sang BƯỚC NGOẶT lúc bắt gặp / cầm thử / đổi sang món đồ đang chiếu trên hình. '
+            '2) Biến 2-3 điểm hay NHÌN THẤY THẬT trên video thành TRẢI NGHIỆM ĐỜI THƯỜNG của người kể (tả cảm giác cầm, thao tác, lúc dùng thấy nhẹ đầu/gọn/sướng ra sao — bám sát cảnh đang chạy). '
+            'TUYỆT ĐỐI CẤM văn review đọc thông số kiểu Shopee như: thiết kế vuông vắn, trang bị cổng, thân vỏ nhám sần, tính năng nổi bật, sản phẩm có công dụng, hỗ trợ... '
+            '3) Có thể xen 1 chi tiết thật thà nhỏ thấy trên clip để tăng độ tin (KHÔNG nói giá). '
+            f'4) Khép câu chuyện bằng cảm giác nhẹ nhõm/đỡ phiền rồi rủ nhẹ như bạn bè theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
+            'XƯNG HÔ tự nhiên nhất quán (gọi "các bác", "mọi người", "cả nhà", "chị em/anh em" — TUYỆT ĐỐI KHÔNG xưng "các bạn" hay "bạn nào"; người kể xưng "mình" hoặc "em"). '
+            'Câu dài ngắn đan xen có nhịp thở như đang tâm sự thật, KHÔNG dấu {{}}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
+            'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
+        )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
             f'  "commentary": "<Phần thoại nối tiếp NGAY SAU câu voice_text — nói tự nhiên như người thật đang cầm sản phẩm trên tay kể cho bạn nghe (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
@@ -939,7 +968,7 @@ def analyze_videos(
                     custom_voice_hook=custom_voice_hook, layout_mode=layout_mode,
                 )
                 parts.append({"text": prompt})
-                sys_inst = _build_system_instruction(hint)
+                sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
                 temp_val = 0.78 if hint.strip() else 0.95
                 payload = {
                     "systemInstruction": {"parts": [{"text": sys_inst}]},
@@ -1001,7 +1030,7 @@ def analyze_videos(
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
             custom_voice_hook=custom_voice_hook, layout_mode=layout_mode,
         )
-        sys_inst = _build_system_instruction(hint)
+        sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
         temp_val = 0.78 if hint.strip() else 0.95
         if vision_base and vision_key:
             content_parts: list[dict] = [{"type": "text", "text": prompt}]
