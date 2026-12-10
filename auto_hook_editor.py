@@ -172,8 +172,8 @@ def concatenate_clips(clips: list[Path], out_path: Path) -> Path:
         cmd.extend(["-i", str(clip)])
         info = probe_media(clip)
         filter_parts.append(
-            f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-            f"crop=1080:1920,setsar=1,fps=30[v{i}];"
+            f"[{i}:v]setpts=PTS-STARTPTS,scale=1080:1920:force_original_aspect_ratio=increase,"
+            f"crop=1080:1920,setsar=1,fps=30,format=yuv420p[v{i}];"
         )
         if info and info["has_audio"]:
             filter_parts.append(f"[{i}:a]aformat=sample_rates=44100:channel_layouts=stereo[a{i}];")
@@ -251,7 +251,7 @@ def render_clean_reup_video(
             # Sync video tempo to fit user's voice naturally at 1.0x speed
             v_tempo = max(0.60, main_src_dur / c_dur)
 
-    total_out_dur = max(main_src_dur / v_tempo, c_dur)
+    total_out_dur = main_src_dur / v_tempo
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["natural_warm"])
     if flip_mode == "random":
@@ -279,7 +279,7 @@ def render_clean_reup_video(
         next_idx += 1
 
     orig_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
-    filters = [f"[0:v]{visual_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30[vout];"]
+    filters = [f"[0:v]{visual_grade},setpts=(PTS-STARTPTS)/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p[vout];"]
     if info["has_audio"]:
         rb_tempo = max(0.5, min(2.0, v_tempo))
         filters.append(f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_vol:.2f}[aorig];")
@@ -560,9 +560,13 @@ def _render_hook_video_impl(
         "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
 
+    # Two-step frame-accurate seek for hook stream so VFR/sparse-keyframe clips never drop hook duration below trans_offset
+    hook_coarse = max(0.0, hook_start - 1.5)
+    hook_fine = max(0.0, hook_start - hook_coarse)
+    hook_read_cap = hook_fine + actual_hook_dur + 0.5
     cmd = [
         "ffmpeg", "-y",
-        "-ss", f"{hook_start:.3f}", "-t", f"{actual_hook_dur:.3f}", "-i", str(hook_clip),
+        "-ss", f"{hook_coarse:.3f}", "-t", f"{hook_read_cap:.3f}", "-i", str(hook_clip),
         "-ss", f"{main_start:.3f}", "-t", f"{main_src_dur:.3f}", "-i", str(src_video),
         "-i", str(voice_mp3),
         "-loop", "1", "-i", str(overlay_png),
@@ -753,10 +757,13 @@ def _render_hook_video_impl(
                 print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
                 grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm)
-                # Reset PTS to 0 BEFORE tempo division so VFR/B-frame seeks never produce frozen lead-in frames
+                # Two-step frame-accurate seek + PTS reset so VFR/sparse-keyframe clips never freeze at start/end
+                coarse_ss = max(0.0, s_start - 1.5)
+                fine_ss = max(0.0, s_start - coarse_ss)
                 seg_cmd = [
                     "ffmpeg", "-y", "-threads", "2",
-                    "-ss", f"{s_start:.3f}", "-t", f"{s_len:.3f}", "-i", str(s_clip),
+                    "-ss", f"{coarse_ss:.3f}", "-i", str(s_clip),
+                    "-ss", f"{fine_ss:.3f}", "-t", f"{s_len:.3f}",
                     "-vf", f"{grade},setpts=(PTS-STARTPTS)/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p",
                     "-avoid_negative_ts", "make_zero",
                     "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
@@ -814,9 +821,10 @@ def _render_hook_video_impl(
             )
             return vm_filters
 
+        hook_trim_v = f"trim=start={hook_fine:.3f}:duration={actual_hook_dur:.3f},setpts=PTS-STARTPTS"
         if overlay_mode == "full":
             filters = [
-                f"[0:v]setpts=PTS-STARTPTS,{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
             ] + _build_main_vm_filters(visual_grade_shifted_main)
             if use_xfade:
                 filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},settb=AVTB[v_concat];")
@@ -828,7 +836,7 @@ def _render_hook_video_impl(
             ])
         else:
             filters = [
-                f"[0:v]setpts=PTS-STARTPTS,{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
                 f"[3:v]fps=30,format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1,settb=AVTB[ov_fade];",
                 "[vh_raw][ov_fade]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p,settb=AVTB[vh];",
             ] + _build_main_vm_filters(visual_grade_full)
@@ -840,7 +848,8 @@ def _render_hook_video_impl(
         orig_main_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
         if info["has_audio"]:
             rb_tempo = max(0.5, min(2.0, v_tempo))
-            ah_trim = f",atrim=0:{trans_offset:.3f}" if use_xfade else ""
+            ah_dur = trans_offset if use_xfade else actual_hook_dur
+            ah_trim = f",atrim=start={hook_fine:.3f}:duration={ah_dur:.3f},asetpts=PTS-STARTPTS"
             am_pad = ",apad"  # keep the base track at least as long as the video (-t trims it)
             filters.extend([
                 f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.0{ah_trim}[ah];",

@@ -198,9 +198,9 @@ def render_split_screen_video(
         if not needs_mirror:
             filters.append(f"{base}[{out_tag}];")
             return
-        # Alternate normal & horizontally flipped passes so overflow seconds show a fresh mirrored angle (zero RAM-heavy loop filter)
+        # Alternate normal & horizontally flipped passes so overflow seconds show a fresh mirrored angle (zero freeze!)
         pass_dur = max(1.0, span / tempo)
-        n_passes = max(2, min(4, int((out_dur / pass_dur) + 0.999)))
+        n_passes = max(2, min(10, int((out_dur + 1.0) / pass_dur) + 1))
         split_tags = "".join(f"[{out_tag}_p{i}]" for i in range(n_passes))
         filters.append(f"{base},split={n_passes}{split_tags};")
         cat_tags = []
@@ -216,7 +216,7 @@ def render_split_screen_video(
     _add_panel_filter(1, right_tempo, right_vf, right_needs_mirror, right_span, "vr")
     filters.extend([
         "[vl]pad=541:1310:0:0:color=#0B0E14[vlp];",
-        "[vlp][vr]hstack=inputs=2,pad=1080:1920:0:0:color=#0B0E14,format=yuv420p,settb=AVTB[vbase];",
+        "[vlp][vr]hstack=inputs=2:shortest=1,pad=1080:1920:0:0:color=#0B0E14,format=yuv420p,settb=AVTB[vbase];",
     ])
 
     if overlay_mode == "off":
