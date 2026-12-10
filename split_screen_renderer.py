@@ -274,6 +274,7 @@ def render_split_screen_video(
         "-r", "30",
         "-map_metadata", "-1",
         "-map_chapters", "-1",
+        "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
         "-c:v", "libx264", "-crf", "21", "-preset", "fast",
         "-maxrate", "6000k", "-bufsize", "12000k",
         "-pix_fmt", "yuv420p",
