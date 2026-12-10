@@ -475,7 +475,7 @@ def _render_hook_video_impl(
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
     total_out_dur = actual_hook_dur + main_out_dur - trans_dur
 
-    # Fit the body voice inside the video and never cut the last sentence
+    # Fit the body voice inside the video with ZERO freeze-frames (never use tpad clone freeze)
     comm_tempo = 1.0
     freeze_extra = 0.0
     if c_dur > 1.0:
@@ -484,14 +484,22 @@ def _render_hook_video_impl(
             comm_tempo = min(max_comm_tempo, c_dur / avail)
             overflow = c_dur / comm_tempo - avail
             if overflow > 0.05:
-                freeze_extra = min(1.5, overflow)
-                comm_tempo = max(comm_tempo, c_dur / (avail + freeze_extra))
-        total_out_dur += freeze_extra
+                # Prefer slightly faster voice (up to 1.28x) or extend real moving video instead of freezing!
+                if c_dur / 1.28 <= avail:
+                    comm_tempo = c_dur / avail
+                else:
+                    comm_tempo = max(comm_tempo, min(1.28, c_dur / avail))
+                    extra_need = max(0.0, c_dur / comm_tempo - avail)
+                    if extra_need > 0.05:
+                        main_out_dur += extra_need + 0.15
+                        total_out_dur = actual_hook_dur + main_out_dur - trans_dur
+                        remix_needed = True
         # Do not leave a long silent tail after the closing line: end ~0.8s after the voice
         comm_end = comm_delay + c_dur / comm_tempo
-        if freeze_extra <= 0.01 and total_out_dur - comm_end > 1.2:
+        if total_out_dur - comm_end > 1.2:
             total_out_dur = max(actual_hook_dur + 1.0, comm_end + 0.8)
-    freeze_f = f",tpad=stop_mode=clone:stop_duration={freeze_extra:.3f}" if freeze_extra > 0.01 else ""
+            main_out_dur = max(1.0, total_out_dur - actual_hook_dur + trans_dur)
+    freeze_f = ""
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["natural_warm"])
@@ -720,31 +728,46 @@ def _render_hook_video_impl(
             if not segs:
                 segs.append((src_video, main_start, main_src_dur, v_tempo, False, base_y_pct, base_zoom))
 
-            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _, _, _ in segs) - max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
-            if remix_needed:
-                # Allow at most 1 short extra highlight (flipped) to avoid TikTok repetitive-scene flags
-                hl_start = hook_start if (hook_src_dur - hook_start) >= 2.0 else max(0.0, hook_src_dur * 0.30)
-                hl_src_len = min(hook_src_dur - hl_start, 4.0)
-                if covered < main_out_dur - 0.25 and len(segs) < 10:
-                    segs.append((hook_clip, hl_start, hl_src_len, 1.25, True, eff_hook_y, base_zoom))
+            # Guarantee real moving footage covers main_out_dur + 0.5s safety margin (zero end-of-video freeze)
+            est_trans_loss = max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
+            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _, _, _ in segs) - est_trans_loss
+            pad_round = 0
+            while covered < main_out_dur + 0.5 and len(segs) < 14 and pad_round < 6:
+                c_pick = clips_list[(len(segs) + pad_round) % len(clips_list)]
+                c_pick_info = probe_media(c_pick)
+                c_pick_dur = c_pick_info["duration"] if c_pick_info else src_dur
+                if c_pick_dur >= 1.5:
+                    # Pick a different offset each round so we use fresh moving footage across both videos
+                    frac = (0.15 + 0.28 * pad_round) % 0.75
+                    p_start = max(0.0, min(c_pick_dur - 1.5, c_pick_dur * frac))
+                    p_len = min(c_pick_dur - p_start, max(2.2, (main_out_dur + 0.6 - covered) * v_tempo + 0.6))
+                    p_flip = (flip_mode == "hflip") or (flip_mode != "off" and (pad_round % 2 == 0))
+                    segs.append((c_pick, round(p_start, 3), round(p_len, 3), v_tempo, p_flip, base_y_pct, base_zoom))
                     overlap = sub_trans_dur if transition != "none" else 0.0
-                    covered += (hl_src_len / 1.25) - overlap
+                    covered += (p_len / v_tempo) - overlap
+                pad_round += 1
 
             is_shifted_main = (overlay_mode == "full")
+            seg_actual_durs: list[float] = []
             for idx_s, (s_clip, s_start, s_len, s_tempo, do_flip, seg_yp, seg_zm) in enumerate(segs):
                 print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
                 grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm)
+                # Reset PTS to 0 BEFORE tempo division so VFR/B-frame seeks never produce frozen lead-in frames
                 seg_cmd = [
                     "ffmpeg", "-y", "-threads", "2",
                     "-ss", f"{s_start:.3f}", "-t", f"{s_len:.3f}", "-i", str(s_clip),
-                    "-vf", f"{grade},setpts=PTS/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p",
+                    "-vf", f"{grade},setpts=(PTS-STARTPTS)/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p",
+                    "-avoid_negative_ts", "make_zero",
                     "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                     str(seg_file),
                 ]
                 ok_seg, _ = run_cmd(seg_cmd)
                 if not ok_seg or not seg_file.exists():
                     raise RuntimeError(f"Lỗi tạo phân đoạn {idx_s}")
+                s_probe = probe_media(seg_file)
+                actual_d = float(s_probe["duration"]) if (s_probe and s_probe.get("duration", 0) > 0.1) else (s_len / s_tempo)
+                seg_actual_durs.append(actual_d)
                 cmd.extend(["-i", str(seg_file)])
                 seg_input_indices.append(next_idx)
                 next_idx += 1
@@ -752,27 +775,28 @@ def _render_hook_video_impl(
         def _build_main_vm_filters(base_grade: str) -> list[str]:
             if not seg_input_indices:
                 return [
-                    f"[1:v]{base_grade},setpts=PTS/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];"
+                    f"[1:v]{base_grade},setpts=(PTS-STARTPTS)/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];"
                 ]
 
             vm_filters: list[str] = []
             for idx_s, in_idx in enumerate(seg_input_indices):
-                vm_filters.append(f"[{in_idx}:v]fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
+                vm_filters.append(f"[{in_idx}:v]setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
 
             # 3 clean transitions: Hard Cut (0s), dissolve/fade (0.25s), zoomin (0.35s)
+            # Use PROBED actual segment durations so xfade offset NEVER overshoots EOF (prevents freeze frames!)
             sub_pattern = ["hard_cut", "dissolve", "hard_cut", "fade", "hard_cut", "zoomin"]
             if is_random_trans:
                 random.shuffle(sub_pattern)
             cur_tag = "[vm0]"
-            cum_dur = segs[0][2] / segs[0][3]
+            cum_dur = seg_actual_durs[0]
             for idx_s in range(1, len(segs)):
-                seg_dur = segs[idx_s][2] / segs[idx_s][3]
+                seg_dur = seg_actual_durs[idx_s]
                 st_name = sub_pattern[(idx_s - 1) % len(sub_pattern)]
-                if transition != "none" and st_name != "hard_cut" and cum_dur > 0.6 and seg_dur > 0.6:
+                if transition != "none" and st_name != "hard_cut" and cum_dur > 0.7 and seg_dur > 0.7:
                     st_dur = 0.35 if st_name == "zoomin" else 0.25
-                    offset = cum_dur - st_dur
+                    offset = max(0.05, cum_dur - st_dur - 0.03)
                     vm_filters.append(
-                        f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={st_dur:.2f}:offset={offset:.3f}[vmx{idx_s}];"
+                        f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={st_dur:.2f}:offset={offset:.3f},settb=AVTB[vmx{idx_s}];"
                     )
                     cur_tag = f"[vmx{idx_s}]"
                     cum_dur = offset + seg_dur
@@ -781,14 +805,18 @@ def _render_hook_video_impl(
                     cur_tag = f"[vmx{idx_s}]"
                     cum_dur += seg_dur
 
+            nonlocal total_out_dur
+            eff_main_trim = min(main_out_dur, max(1.0, cum_dur - 0.04))
+            if eff_main_trim < main_out_dur - 0.05:
+                total_out_dur = actual_hook_dur + eff_main_trim - trans_dur
             vm_filters.append(
-                f"{cur_tag}trim=0:{main_out_dur:.3f},setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm];"
+                f"{cur_tag}trim=0:{eff_main_trim:.3f},setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm];"
             )
             return vm_filters
 
         if overlay_mode == "full":
             filters = [
-                f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]setpts=PTS-STARTPTS,{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
             ] + _build_main_vm_filters(visual_grade_shifted_main)
             if use_xfade:
                 filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},settb=AVTB[v_concat];")
@@ -800,7 +828,7 @@ def _render_hook_video_impl(
             ])
         else:
             filters = [
-                f"[0:v]{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]setpts=PTS-STARTPTS,{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
                 f"[3:v]fps=30,format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1,settb=AVTB[ov_fade];",
                 "[vh_raw][ov_fade]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p,settb=AVTB[vh];",
             ] + _build_main_vm_filters(visual_grade_full)
