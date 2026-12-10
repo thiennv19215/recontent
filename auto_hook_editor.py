@@ -211,6 +211,70 @@ COLOR_PRESETS = {
 }
 
 
+BODY_CUT_MIN_SHOT_SECONDS = 2.4
+MAX_BODY_CUTS = 6
+HOOK_TRANSITION_DURATION = 0.35
+BODY_TRANSITION_DURATION = 0.12
+
+
+def select_smooth_cut_points(
+    cut_points: list[float],
+    start: float,
+    end: float,
+    min_shot_seconds: float = BODY_CUT_MIN_SHOT_SECONDS,
+    max_cuts: int = MAX_BODY_CUTS,
+) -> list[float]:
+    """Keep body shots long enough to feel deliberate and avoid rapid-fire cuts."""
+    start = float(start)
+    end = float(end)
+    min_shot_seconds = float(min_shot_seconds)
+    duration = end - start
+    if min_shot_seconds <= 0 or duration < 2 * min_shot_seconds:
+        return []
+
+    duration_limit = max(0, int(duration / min_shot_seconds) - 1)
+    cut_limit = min(max(0, int(max_cuts)), duration_limit)
+    if cut_limit == 0:
+        return []
+
+    selected: list[float] = []
+    last = start
+    for raw in sorted(cut_points):
+        try:
+            cut = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if cut >= last + min_shot_seconds and cut <= end - min_shot_seconds:
+            selected.append(round(cut, 2))
+            last = cut
+            if len(selected) >= cut_limit:
+                break
+    return selected
+
+
+def build_body_xfade_timeline(
+    segment_durations: list[float],
+    transition_seconds: float = BODY_TRANSITION_DURATION,
+) -> tuple[list[float], float, float]:
+    """Build ordered FFmpeg xfade offsets and report the resulting body duration."""
+    durations = [max(0.0, float(d)) for d in segment_durations]
+    if not durations:
+        return [], 0.0, 0.0
+    if len(durations) == 1:
+        return [], durations[0], 0.0
+
+    fade = min(max(0.0, float(transition_seconds)), min(durations) / 2.0)
+    if fade <= 0.0:
+        return [], sum(durations), 0.0
+
+    offsets: list[float] = []
+    elapsed = durations[0]
+    for duration in durations[1:]:
+        offsets.append(round(elapsed - fade, 3))
+        elapsed += duration - fade
+    return offsets, round(elapsed, 3), round(fade, 3)
+
+
 def _flip_filter(flip_mode: str, is_hook: bool = False) -> str:
     """Return horizontal flip filter segment without altering story/audio order."""
     if flip_mode == "hflip":
@@ -408,15 +472,11 @@ def _render_hook_video_impl(
     effective_end = min(src_dur, main_end) if (main_end > main_start + 0.5) else src_dur
     main_src_dur = max(0.5, effective_end - main_start)
 
-    valid_cuts: list[float] = []
-    if transition != "none" and cut_points:
-        last_cp = main_start
-        for cp in sorted(cut_points):
-            if cp >= last_cp + 1.4 and cp <= effective_end - 1.0:
-                valid_cuts.append(cp)
-                last_cp = cp
-            if len(valid_cuts) >= 8:
-                break
+    valid_cuts = (
+        select_smooth_cut_points(cut_points, main_start, effective_end)
+        if transition != "none" and cut_points
+        else []
+    )
 
     c_dur = 0.0
     if commentary_mp3 and commentary_mp3.exists():
@@ -449,7 +509,7 @@ def _render_hook_video_impl(
     hook_voice_out = 0.0 if skip_hook_voice else voice_dur / voice_tempo
     # Body voice starts only after the hook voice has finished (short breath, no overlap)
     comm_delay = 0.0 if skip_hook_voice else hook_voice_out + 0.15
-    trans_planned = 0.60 if (transition != "none" and actual_hook_dur > 1.2) else 0.0
+    trans_planned = HOOK_TRANSITION_DURATION if (transition != "none" and actual_hook_dur > 1.2) else 0.0
     max_comm_tempo = 1.10 if skip_hook_voice else 1.20
 
     # Commercial video minimum floor (>=15s): relax tempo gently to 1.04x first to avoid repeating clips
@@ -472,7 +532,7 @@ def _render_hook_video_impl(
     else:
         main_out_dur = pass1_dur
     use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
-    trans_dur = 0.60 if use_xfade else 0.0
+    trans_dur = HOOK_TRANSITION_DURATION if use_xfade else 0.0
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
     total_out_dur = actual_hook_dur + main_out_dur - trans_dur
 
@@ -787,15 +847,19 @@ def _render_hook_video_impl(
             for idx_s, in_idx in enumerate(seg_input_indices):
                 vm_filters.append(f"[{in_idx}:v]setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
 
-            # Bim Beauty clean body cutting: razor-sharp Hard Cut (0s) between body shots,
-            # keeping the signature zoomin transition only at the 3.2s Hook -> Body boundary.
-            cat_in = "".join(f"[vm{i}]" for i in range(len(segs)))
-            cum_dur = sum(seg_actual_durs)
+            # Soften body shot changes with a brief dissolve; keep the hook transition separate.
+            body_offsets, cum_dur, body_fade = build_body_xfade_timeline(seg_actual_durs)
             if len(segs) == 1:
                 cur_tag = "[vm0]"
             else:
-                vm_filters.append(f"{cat_in}concat=n={len(segs)}:v=1:a=0,settb=AVTB[vm_cat];")
-                cur_tag = "[vm_cat]"
+                cur_tag = "[vm0]"
+                for idx_s, offset in enumerate(body_offsets, start=1):
+                    out_tag = f"[vm_xf{idx_s}]"
+                    vm_filters.append(
+                        f"{cur_tag}[vm{idx_s}]xfade=transition=fade:duration={body_fade:.3f}:"
+                        f"offset={offset:.3f},settb=AVTB{out_tag};"
+                    )
+                    cur_tag = out_tag
 
             nonlocal total_out_dur
             eff_main_trim = min(main_out_dur, max(1.0, cum_dur - 0.04))
@@ -862,6 +926,9 @@ def _render_hook_video_impl(
             mix_tags.append("[alofi]")
 
         if comm_idx is not None:
+            final_voice_window = max(1.0, total_out_dur - comm_delay - 0.2)
+            if c_dur > final_voice_window:
+                comm_tempo = max(comm_tempo, min(1.30, c_dur / final_voice_window))
             c_tf = f"atempo={comm_tempo:.3f}," if comm_tempo > 1.01 else ""
             delay_ms = max(0, int(round(comm_delay * 1000)))
             print(
