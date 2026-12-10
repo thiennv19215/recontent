@@ -655,8 +655,8 @@ def _build_prompt(
         if custom_hook
         else (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
-            f'Tầng 1: 5-10 từ IN HOA ngắn gọn, tự nhiên theo đúng sắc thái đã chọn (KHÔNG rập khuôn mãi một kiểu "BỎ NGAY..." hay "ĐỪNG ĐỂ..."), {product_in_card_req}đặt {{...}} quanh 2-4 từ đinh (hoặc tên sản phẩm/lợi ích chính) để tô xanh || '
-            'Tầng 2: 12-20 từ văn nói tóm lại vì sao sản phẩm đỡ hơn cách cũ hoặc nó xử lý được những gì (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
+            f'Tầng 1: 5-9 từ IN HOA SẮC NÉT, ĐÁNH THẲNG ĐIỂM ĐINH HOẶC NỖI ĐAU ĐỂ CHẶN LƯỚT (cấm viết nhạt/chung chung kiểu TIỆN LỢI, DỄ DÙNG), {product_in_card_req}đặt {{...}} quanh 2-4 từ đinh đắt giá nhất để tô màu nhấn || '
+            'Tầng 2: 12-20 từ văn nói sắc gọn làm rõ vì sao món này giải quyết gọn nỗi phiền hoặc khác hẳn đồ cũ (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
     )
@@ -679,10 +679,15 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "story":
         voice_rule = (
-            '  "voice_text": "<Câu HOOK mở đầu KIỂU TÂM SỰ / KỂ CHUYỆN ĐỜI THƯỜNG (Bim Beauty), 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
-            'Mở nhẹ nhàng, thân mật như bạn bè cùng gu mách nhau — KHÔNG cảnh báo gay gắt hay ra lệnh cứng. '
-            'Xoay vòng tự nhiên giữa: (a) gọi đúng gu/thói quen của người xem rồi giới thiệu gọn em này, hoặc (b) kể 1 tình huống nhỏ đời thường / màn quay xe bất ngờ mới gặp. '
-            f'Giữ đúng cách mở/xưng hô [{brief["opener_id"]}] và Vai [{brief["persona_id"]}], KHÔNG lặp mãi "các bác ơi", KHÔNG đọc tên danh mục kiểu sàn TMĐT, KHÔNG dấu {{}}, KHÔNG chào hỏi>",\n'
+            '  "voice_text": "<Câu HOOK 3 GIÂY ĐẦU CỰC MẠNH ĐỂ CHẶN LƯỚT (scroll-stopper), ngắn gọn 9-15 từ (TỐI ĐA 15 từ), đọc dứt khoát có lực trong ~2.5-3s đầu — sau đó mới hạ giọng kể chuyện ở phần thân. '
+            'BẮT BUỘC đánh 1 cú kéo mắt/kéo tai thật sắc ngay câu đầu (KHÔNG mở hiền lành, chung chung, nhạt nhẽo như kiểu Mọi người hay than... hay Ai thích gọn nhẹ...). '
+            'Xoay vòng tự nhiên 5 đòn Hook mạnh đời thường: '
+            '(1) Phản trực giác / Quay xe mạnh (tưởng dở/bé mà thử xong bất ngờ vứt luôn đồ cũ), '
+            '(2) Nói thẳng sự thật gây giật mình / gãi đúng chỗ bực nhất mà người xem hay gặp, '
+            '(3) Câu hỏi tò mò cực gắt chỉ thẳng vào cảnh đang chạy trên màn hình (Ủa sao làm kiểu gì mà... vậy trời?), '
+            '(4) So sánh sốc giữa người ta làm gọn ơ vs mình loay hoay mãi không xong, '
+            '(5) Gọi đích danh hội đang khổ vì đúng 1 nỗi phiền cụ thể. '
+            f'Theo đúng sắc thái [{brief["angle_id"]}] & xưng hô [{brief["opener_id"]}], KHÔNG lặp mãi "các bác ơi", KHÔNG đọc tên danh mục kiểu sàn TMĐT, KHÔNG dấu {{}}, KHÔNG dấu ||, KHÔNG chào hỏi>",\n'
         )
     else:
         voice_rule = (
