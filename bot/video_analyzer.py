@@ -679,15 +679,9 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "story":
         voice_rule = (
-            '  "voice_text": "<Câu HOOK 3 GIÂY ĐẦU CỰC MẠNH ĐỂ CHẶN LƯỚT (scroll-stopper), ngắn gọn 9-15 từ (TỐI ĐA 15 từ), đọc dứt khoát có lực trong ~2.5-3s đầu — sau đó mới hạ giọng kể chuyện ở phần thân. '
-            'BẮT BUỘC đánh 1 cú kéo mắt/kéo tai thật sắc ngay câu đầu (KHÔNG mở hiền lành, chung chung, nhạt nhẽo như kiểu Mọi người hay than... hay Ai thích gọn nhẹ...). '
-            'Xoay vòng tự nhiên 5 đòn Hook mạnh đời thường: '
-            '(1) Phản trực giác / Quay xe mạnh (tưởng dở/bé mà thử xong bất ngờ vứt luôn đồ cũ), '
-            '(2) Nói thẳng sự thật gây giật mình / gãi đúng chỗ bực nhất mà người xem hay gặp, '
-            '(3) Câu hỏi tò mò cực gắt chỉ thẳng vào cảnh đang chạy trên màn hình (Ủa sao làm kiểu gì mà... vậy trời?), '
-            '(4) So sánh sốc giữa người ta làm gọn ơ vs mình loay hoay mãi không xong, '
-            '(5) Gọi đích danh hội đang khổ vì đúng 1 nỗi phiền cụ thể. '
-            f'Theo đúng sắc thái [{brief["angle_id"]}] & xưng hô [{brief["opener_id"]}], KHÔNG lặp mãi "các bác ơi", KHÔNG đọc tên danh mục kiểu sàn TMĐT, KHÔNG dấu {{}}, KHÔNG dấu ||, KHÔNG chào hỏi>",\n'
+            '  "voice_text": "<1 câu HOOK mở đầu thật sắc và tự nhiên để chặn lướt (9-15 từ, đọc trong ~2.5-3s đầu), '
+            f'theo đúng góc [{brief["angle_id"]}] và cách xưng hô [{brief["opener_id"]}]. '
+            'Viết như người thật nói chuyện đời thường (không mở hiền lành chung chung, không lặp mãi các bác ơi, không dấu {}, không dấu ||, không chào hỏi)>",\n'
         )
     else:
         voice_rule = (
@@ -710,16 +704,10 @@ def _build_prompt(
             )
     elif commentary_mode and commentary_style == "story":
         comm_rule = (
-            f'  "commentary": "<Phần thoại KỂ CHUYỆN ĐỜI THƯỜNG kiểu Bim Beauty nối tiếp NGAY SAU câu voice_text (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
-            'CẤU TRÚC KỂ CHUYỆN ĐẢO NGƯỢC 4 NHỊP (tự nhiên như buôn chuyện, TUYỆT ĐỐI KHÔNG lặp lại ý voice_text và KHÔNG review liệt kê thông số): '
-            '1) Khoe gọn trải nghiệm thật ngay cảnh đang chiếu (dùng tới đâu thấy gọn/mượt/nhàn tới đó, tả cảm giác mắt thấy thật). '
-            '2) Quay về CHUYỆN HỒI TRƯỚC để kéo đồng cảm bằng câu hỏi tu từ nhẹ nhàng (kiểu mạch: hồi trước mình cứ phải dùng cách cũ hay bị bất tiện ra sao... đúng không?). '
-            '3) Lật kèo chỉ thẳng vào 1-2 chi tiết ăn tiền NHÌN THẤY RÕ trên video (kiểu mạch: nhưng mà em này thì khác nha, nhờ có cái chi tiết... như thế này nè nên dùng đỡ hẳn...). '
-            'TUYỆT ĐỐI CẤM văn review đọc thông số kiểu Shopee như: thiết kế vuông vắn, trang bị cổng, thân vỏ nhám sần, tính năng nổi bật, sản phẩm có công dụng, hỗ trợ... '
-            '4) CHỐT CỰC MỀM như người dùng thật chia sẻ cảm nhận (nhấn kết quả gọn/đẹp/nhàn hơn hẳn rồi rủ thử nhẹ nhàng — KHÔNG hối mua, KHÔNG ép video nào cũng phải gắn cụm cứng "ghé góc trái" nếu chốt mềm nghe tự nhiên hơn; KHÔNG nói giá). '
-            'XƯNG HÔ tự nhiên nhất quán (gọi "các bác", "mọi người", "cả nhà", "chị em/anh em" — TUYỆT ĐỐI KHÔNG xưng "các bạn" hay "bạn nào"; người kể xưng "mình" hoặc "em"). '
-            'Câu dài ngắn đan xen có nhịp thở như đang tâm sự thật, dùng khẩu ngữ đời thường ("nè", "nha", "luôn á", "đúng không"), KHÔNG dấu {{}}, KHÔNG dấu ||, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
-            'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
+            f'  "commentary": "<Lời thoại kể chuyện đời thường kiểu Bim Beauty nối tiếp NGAY SAU câu voice_text (khoảng ~{body_sec:.1f}s, TỐI ĐA {max_words} từ — viết gọn vừa đủ ngay từ đầu, không lan man). '
+            'Phong cách: như bạn bè đang tâm sự chia sẻ trải nghiệm dùng thật — tự nhiên, gần gũi, bám đúng hình ảnh đang chiếu, có thể xen nhẹ so sánh hồi trước vs lúc đổi sang em này rồi chốt mềm nhẹ nhàng (không hối mua, không nói giá). '
+            'QUAN TRỌNG: Câu đầu PHẢI nối mạch mới luôn, TUYỆT ĐỐI KHÔNG lặp lại ý vừa nói ở voice_text; KHÔNG liệt kê thông số khô khan kiểu mô tả Shopee (thiết kế vuông vắn, trang bị cổng, thân vỏ...); '
+            'không xưng các bạn/bạn nào (dùng các bác/mọi người/cả nhà/chị em, người kể xưng mình/em); không dấu {}, không dấu ||, không văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy)>",\n'
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
