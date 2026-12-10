@@ -1229,6 +1229,8 @@ def analyze_videos(
     if _PRICE_RE.search(hook_text):
         print(f"[SCRIPT][WARN] Tiêu đề thẻ có nói về giá: {hook_text}", flush=True)
     if commentary_str:
+        if "||" in commentary_str:
+            commentary_str = commentary_str.split("||", 1)[1].strip()
         commentary_str = re.sub(r"xem\s+(mức\s+)?ưu đãi(\s+hôm nay)?", "xem chi tiết", commentary_str, flags=re.IGNORECASE)
         commentary_str, cc_hits = _clean_ai_cliches(commentary_str)
         commentary_str, cp_hits = _sanitize_tiktok_policy(commentary_str)
