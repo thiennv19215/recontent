@@ -81,15 +81,15 @@
   - Canh độ dài lời bình **vừa vặn với phần thân clip** (`~3.8 – 4.3 từ/giây` sau khi tăng tốc `1.30x`, chừa vài nhịp thở `0.2–0.4s` ở cảnh đẹp để không bị ngộp) và **luân phiên 4 kiểu kết/CTA gọi tệp tự nhiên** (gọi tệp + nhu cầu chỉ góc trái, gọi tệp rủ lấy luôn không nhắc giá, chọn phân loại/cỡ, gắn theo tình huống vừa kể). Luôn tắt toàn bộ tiếng gốc (`volume=0.0`).
 
 ### 2. Xử lý Thị giác & Khung hình (Visual Anti-Detection)
-- **Bộ lọc màu Đen mờ (`dark_matte` — MẶC ĐỊNH cho Agent, tối lì nhẹ + lớp phủ đen 8% chống quét thị giác):**
+- **Bộ lọc màu Đen mờ (`dark_matte` — MẶC ĐỊNH cho Agent, bản gốc chuẩn `445beae` tối lì + lớp phủ đen 12% chống quét thị giác):**
   ```
-  eq=contrast=1.06:brightness=-0.01:saturation=0.96:gamma=0.98,
-  colorbalance=rs=-0.01:gs=-0.01:bs=0.008:rm=-0.01:gm=-0.01:bm=0.008,
-  drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.08:t=fill,
+  eq=contrast=1.08:brightness=-0.03:saturation=0.92:gamma=0.94,
+  colorbalance=rs=-0.02:gs=-0.02:bs=0.01:rm=-0.02:gm=-0.02:bm=0.01,
+  drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.12:t=fill,
   unsharp=lx=3:ly=3:la=0.50,
   vignette=PI/12
   ```
-  - Lớp phủ đen than mờ **8%** (`#0B0E14@0.08`) kết hợp `unsharp` làm nét vi sợi và `vignette=PI/12` nhẹ.
+  - Lớp phủ đen than mờ **12%** (`#0B0E14@0.12`) kết hợp `unsharp` làm nét vi sợi và `vignette=PI/12` nhẹ.
   - **Tùy chọn màu Sáng tự nhiên (`natural_warm` — khi người dùng yêu cầu sáng trong):** `eq=contrast=1.05:brightness=0.048:saturation=1.13:gamma=1.02,colorbalance=rs=-0.004:gs=0.006:bs=0.010:rm=0.004:gm=0.006:bm=0.004,unsharp=lx=3:ly=3:la=0.50,vignette=PI/12`.
 - **Phủ hạt Film Grain vi lượng (`noise filter`):** Áp dụng hạt nhiễu động siêu mịn (`noise=alls=4:allf=t+u`) trên từng khung hình.
 - **Tăng tốc video & đồng bộ nhịp:**
