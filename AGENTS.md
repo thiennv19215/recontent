@@ -83,7 +83,7 @@
 - **Tăng tốc video & đồng bộ nhịp:**
   - **Video bán hàng / có thoại bình luận:** Đồng bộ video chính và giọng đọc ở **1.3x** (`setpts=PTS/1.3` kết hợp `atempo=1.3`).
   - **Video thường (không thoại bán hàng):** Tăng tốc **1.2x** (`setpts=PTS/1.2` kết hợp `rubberband=tempo=1.2`) để giữ nhịp nhanh gọn và làm đứt gãy 100% chuỗi so khớp chuyển động.
-- **Chuẩn hóa khung hình & Metadata:** Resample **30 FPS** (`-r 30`), xóa sạch 100% metadata container và chapter (`-map_metadata -1 -map_chapters -1`).
+- **Chuẩn hóa khung hình & Metadata:** Resample **30 FPS** (`fps=30` đặt ngay đầu chuỗi lọc trước các filter nặng và `-r 30` ở đầu ra), xóa sạch 100% metadata container, chapter và chữ ký phần mềm (`-map_metadata -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact`).
 
 ### 3. Xử lý Âm thanh Đa tầng (Audio Anti-Detection)
 - **Dịch chuyển cao độ (Pitch Shift):** Tăng cao độ nốt nhạc và giọng nói lên **+4.5%** (dùng `rubberband=pitch=1.045`) giúp âm thanh tươi vui, lệch hoàn toàn tông nhạc gốc.
