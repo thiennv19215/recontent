@@ -679,10 +679,10 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "story":
         voice_rule = (
-            '  "voice_text": "<Câu HOOK mở đầu KIỂU KỂ CHUYỆN ĐỜI THƯỜNG (Bim Beauty storytelling), 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
-            'Bắt đầu ngay bằng một tình huống thật ai cũng từng vướng, một câu tâm sự ngắn, một màn quay xe bất ngờ hoặc câu chuyện nhỏ mới gặp trong ngày '
-            '(vd kiểu giọng điệu: kể chuyện hồi trước hay gặp cảnh phiền, bữa sang nhà bạn thấy lạ, lúc mới cầm tưởng không ăn thua...). '
-            f'Giữ đúng cách mở/xưng hô [{brief["opener_id"]}] và Vai [{brief["persona_id"]}], KHÔNG lặp mãi "các bác ơi", KHÔNG đọc tên sản phẩm kiểu rao bán hay liệt kê thông số, KHÔNG dấu {{}}, KHÔNG chào hỏi>",\n'
+            '  "voice_text": "<Câu HOOK mở đầu KIỂU TÂM SỰ / KỂ CHUYỆN ĐỜI THƯỜNG (Bim Beauty), 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
+            'Mở nhẹ nhàng, thân mật như bạn bè cùng gu mách nhau — KHÔNG cảnh báo gay gắt hay ra lệnh cứng. '
+            'Xoay vòng tự nhiên giữa: (a) gọi đúng gu/thói quen của người xem rồi giới thiệu gọn em này, hoặc (b) kể 1 tình huống nhỏ đời thường / màn quay xe bất ngờ mới gặp. '
+            f'Giữ đúng cách mở/xưng hô [{brief["opener_id"]}] và Vai [{brief["persona_id"]}], KHÔNG lặp mãi "các bác ơi", KHÔNG đọc tên danh mục kiểu sàn TMĐT, KHÔNG dấu {{}}, KHÔNG chào hỏi>",\n'
         )
     else:
         voice_rule = (
@@ -706,14 +706,14 @@ def _build_prompt(
     elif commentary_mode and commentary_style == "story":
         comm_rule = (
             f'  "commentary": "<Phần thoại KỂ CHUYỆN ĐỜI THƯỜNG kiểu Bim Beauty nối tiếp NGAY SAU câu voice_text (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
-            'PHONG CÁCH BẮT BUỘC — KỂ CHUYỆN CHỨ KHÔNG REVIEW KHÔ KHAN: '
-            '1) Nối mạch câu chuyện ngay lập tức (TUYỆT ĐỐI KHÔNG lặp lại hay diễn đạt lại ý câu voice_text) sang BƯỚC NGOẶT lúc bắt gặp / cầm thử / đổi sang món đồ đang chiếu trên hình. '
-            '2) Biến 2-3 điểm hay NHÌN THẤY THẬT trên video thành TRẢI NGHIỆM ĐỜI THƯỜNG của người kể (tả cảm giác cầm, thao tác, lúc dùng thấy nhẹ đầu/gọn/sướng ra sao — bám sát cảnh đang chạy). '
+            'CẤU TRÚC KỂ CHUYỆN ĐẢO NGƯỢC 4 NHỊP (tự nhiên như buôn chuyện, TUYỆT ĐỐI KHÔNG lặp lại ý voice_text và KHÔNG review liệt kê thông số): '
+            '1) Khoe gọn trải nghiệm thật ngay cảnh đang chiếu (dùng tới đâu thấy gọn/mượt/nhàn tới đó, tả cảm giác mắt thấy thật). '
+            '2) Quay về CHUYỆN HỒI TRƯỚC để kéo đồng cảm bằng câu hỏi tu từ nhẹ nhàng (kiểu mạch: hồi trước mình cứ phải dùng cách cũ hay bị bất tiện ra sao... đúng không?). '
+            '3) Lật kèo chỉ thẳng vào 1-2 chi tiết ăn tiền NHÌN THẤY RÕ trên video (kiểu mạch: nhưng mà em này thì khác nha, nhờ có cái chi tiết... như thế này nè nên dùng đỡ hẳn...). '
             'TUYỆT ĐỐI CẤM văn review đọc thông số kiểu Shopee như: thiết kế vuông vắn, trang bị cổng, thân vỏ nhám sần, tính năng nổi bật, sản phẩm có công dụng, hỗ trợ... '
-            '3) Có thể xen 1 chi tiết thật thà nhỏ thấy trên clip để tăng độ tin (KHÔNG nói giá). '
-            f'4) Khép câu chuyện bằng cảm giác nhẹ nhõm/đỡ phiền rồi rủ nhẹ như bạn bè theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
+            '4) CHỐT CỰC MỀM như người dùng thật chia sẻ cảm nhận (nhấn kết quả gọn/đẹp/nhàn hơn hẳn rồi rủ thử nhẹ nhàng — KHÔNG hối mua, KHÔNG ép video nào cũng phải gắn cụm cứng "ghé góc trái" nếu chốt mềm nghe tự nhiên hơn; KHÔNG nói giá). '
             'XƯNG HÔ tự nhiên nhất quán (gọi "các bác", "mọi người", "cả nhà", "chị em/anh em" — TUYỆT ĐỐI KHÔNG xưng "các bạn" hay "bạn nào"; người kể xưng "mình" hoặc "em"). '
-            'Câu dài ngắn đan xen có nhịp thở như đang tâm sự thật, KHÔNG dấu {{}}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
+            'Câu dài ngắn đan xen có nhịp thở như đang tâm sự thật, dùng khẩu ngữ đời thường ("nè", "nha", "luôn á", "đúng không"), KHÔNG dấu {{}}, KHÔNG dấu ||, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
             'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
         )
     elif commentary_mode and commentary_style == "review5":
