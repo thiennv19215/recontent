@@ -1128,6 +1128,9 @@ def analyze_videos(
     raw_segs = data.get("segments") or []
     segments: list[dict] = []
     if isinstance(raw_segs, list):
+        used_ranges: dict[int, list[tuple[float, float]]] = {}
+        if sum(durations) >= 18.0:
+            used_ranges.setdefault(hook_video_index, []).append((hook_start, hook_start + 3.2))
         for sp in raw_segs:
             if not isinstance(sp, dict):
                 continue
@@ -1136,7 +1139,15 @@ def analyze_videos(
                 v_d = durations[v_idx]
                 s0 = max(0.0, float(sp.get("start", 0.0)))
                 s1 = min(v_d, float(sp.get("end", v_d)))
+                # Trim away any overlap with already-used ranges on the same clip so scenes never repeat
+                for u0, u1 in used_ranges.get(v_idx, []):
+                    if s0 < u1 and s1 > u0:
+                        if s0 < u0 and (u0 - s0) >= (s1 - u1):
+                            s1 = min(s1, u0)
+                        else:
+                            s0 = max(s0, u1)
                 if s1 - s0 >= 0.8:
+                    used_ranges.setdefault(v_idx, []).append((s0, s1))
                     seg_item = {
                         "video_index": v_idx,
                         "start": round(s0, 2),

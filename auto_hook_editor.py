@@ -432,13 +432,13 @@ def _render_hook_video_impl(
         if hook_overlap > 0.3 and (main_src_dur - hook_overlap) >= 9.0:
             exclude_hook = True
 
-    sub_trans_dur = 0.25
+    # Body cuts use 0s Hard Cut concat, so 0s overlap is lost between body segments
+    sub_trans_dur = 0.0
+    pass1_overlap = 0.0
     if segments_spec:
         spec_src_dur = sum(max(0.6, float(s.get("end", 0)) - float(s.get("start", 0))) for s in segments_spec)
-        pass1_overlap = max(0, len(segments_spec) - 1) * 0.15
     else:
         spec_src_dur = main_src_dur - (hook_overlap if exclude_hook else 0.0)
-        pass1_overlap = len(valid_cuts) * 0.15 if valid_cuts else 0.0
 
     # Hook voice timing is needed before planning the body
     voice_info = probe_media(voice_mp3)
@@ -731,23 +731,21 @@ def _render_hook_video_impl(
             if not segs:
                 segs.append((src_video, main_start, main_src_dur, v_tempo, False, base_y_pct, base_zoom))
 
-            # Guarantee real moving footage covers main_out_dur + 0.5s safety margin (zero end-of-video freeze)
-            est_trans_loss = max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
-            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _, _, _ in segs) - est_trans_loss
+            # Only pad extra footage if real segments genuinely fall short of main_out_dur (e.g. <12s source clip reaching 15s floor)
+            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _, _, _ in segs)
             pad_round = 0
-            while covered < main_out_dur + 0.5 and len(segs) < 26 and pad_round < 8:
+            while covered < main_out_dur - 0.10 and len(segs) < 26 and pad_round < 6:
                 c_pick = clips_list[(len(segs) + pad_round) % len(clips_list)]
                 c_pick_info = probe_media(c_pick)
                 c_pick_dur = c_pick_info["duration"] if c_pick_info else src_dur
                 if c_pick_dur >= 1.5:
-                    # Pick a different offset each round so we use fresh moving footage across both videos
-                    frac = (0.15 + 0.28 * pad_round) % 0.75
+                    frac = (0.18 + 0.31 * pad_round) % 0.72
                     p_start = max(0.0, min(c_pick_dur - 1.5, c_pick_dur * frac))
-                    p_len = min(c_pick_dur - p_start, max(2.2, (main_out_dur + 0.6 - covered) * v_tempo + 0.6))
-                    p_flip = (flip_mode == "hflip") or (flip_mode != "off" and (pad_round % 2 == 0))
+                    p_len = min(c_pick_dur - p_start, max(1.8, (main_out_dur + 0.15 - covered) * v_tempo))
+                    # Always hflip fallback padding on single-video so it looks like a different angle
+                    p_flip = True if len(clips_list) == 1 else ((flip_mode == "hflip") or (flip_mode != "off" and (pad_round % 2 == 0)))
                     segs.append((c_pick, round(p_start, 3), round(p_len, 3), v_tempo, p_flip, base_y_pct, base_zoom))
-                    overlap = sub_trans_dur if transition != "none" else 0.0
-                    covered += (p_len / v_tempo) - overlap
+                    covered += (p_len / v_tempo)
                 pad_round += 1
 
             is_shifted_main = (overlay_mode == "full")
@@ -756,14 +754,15 @@ def _render_hook_video_impl(
                 print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
                 grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm)
-                # Two-step frame-accurate seek + PTS reset so VFR/sparse-keyframe clips never freeze at start/end
+                # CRITICAL: trim in SOURCE timestamps BEFORE setpts scales time!
+                # (Output -t after setpts=PTS/tempo would read s_len*tempo of source video and repeat ~0.7s at every cut!)
                 coarse_ss = max(0.0, s_start - 1.5)
                 fine_ss = max(0.0, s_start - coarse_ss)
+                read_cap = fine_ss + s_len + 0.5
                 seg_cmd = [
                     "ffmpeg", "-y", "-threads", "2",
-                    "-ss", f"{coarse_ss:.3f}", "-i", str(s_clip),
-                    "-ss", f"{fine_ss:.3f}", "-t", f"{s_len:.3f}",
-                    "-vf", f"setpts=(PTS-STARTPTS)/{s_tempo:.4f},fps=30,{grade},noise=alls=4:allf=t+u,setsar=1,format=yuv420p",
+                    "-ss", f"{coarse_ss:.3f}", "-t", f"{read_cap:.3f}", "-i", str(s_clip),
+                    "-vf", f"trim=start={fine_ss:.3f}:duration={s_len:.3f},setpts=(PTS-STARTPTS)/{s_tempo:.4f},fps=30,{grade},noise=alls=4:allf=t+u,setsar=1,format=yuv420p",
                     "-avoid_negative_ts", "make_zero",
                     "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                     str(seg_file),
