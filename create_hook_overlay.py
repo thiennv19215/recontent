@@ -298,7 +298,7 @@ def make_card_overlay(
         for _ in range(12):
             title_fnt = font(title_font_path, title_size)
             title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
-            title_lh = int(title_size * 1.24)
+            title_lh = int(title_size * 1.36)
             sub_fnt = font(card_font_path, sub_size)
             sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width) if sub_tokens else []
             sub_lh = int(sub_size * 1.36)
@@ -385,13 +385,15 @@ def make_card_overlay(
             width=4,
         )
 
-        # 3. Top-right accent bar + optional top-left channel badge inside the white card
+        # 3. Top header row inside the white card: exact horizontal symmetry & vertical centerline alignment
+        header_cy = top_y + 38
         bar_w, bar_h = 136, 16
-        bar_right = card_right - 46
+        bar_right = card_right - 44
         bar_left = bar_right - bar_w
-        bar_top = top_y + 28
-        draw.rectangle(
+        bar_top = header_cy - bar_h // 2
+        draw.rounded_rectangle(
             (bar_left, bar_top, bar_right, bar_top + bar_h),
+            radius=6,
             fill=cfg["accent_fill"],
             outline=cfg["border_color"],
             width=3,
@@ -399,10 +401,12 @@ def make_card_overlay(
         badge_txt = str(cfg.get("badge_text", "")).strip()
         if badge_txt:
             bfnt = font(title_font_path, 26)
-            bw = int(draw.textlength(badge_txt, font=bfnt)) + 28
-            bh = 38
+            bb = draw.textbbox((0, 0), badge_txt, font=bfnt)
+            tw_b, th_b = bb[2] - bb[0], bb[3] - bb[1]
+            bw = tw_b + 30
+            bh = 40
             bx = card_left + 44
-            by = top_y + 18
+            by = header_cy - bh // 2
             draw.rounded_rectangle(
                 (bx, by, bx + bw, by + bh),
                 radius=10,
@@ -410,7 +414,9 @@ def make_card_overlay(
                 outline=cfg["border_color"],
                 width=2,
             )
-            draw.text((bx + 14, by + 2), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
+            tx = bx + (bw - tw_b) // 2 - bb[0]
+            ty = by + (bh - th_b) // 2 - bb[1]
+            draw.text((tx, ty), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
 
     # 4. Draw text inside the card
     x_text_left = card_left + pad_x
