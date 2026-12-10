@@ -510,16 +510,16 @@ def _render_hook_video_impl(
     base_zoom = max(1.0, min(1.20, float(frame_zoom)))
 
     def _build_shifted_crop(y_pct: float, zoom: float) -> str:
-        """Smart Reframe: center subject around Y=640, cut top watermark, and hide bottom CN subtitles behind Y=1310 card."""
+        """Smart Reframe: center subject around Y=580 (above Y=1160 Bim-style card), cut top watermark, hide CN subs."""
         z = max(1.0, min(1.22, float(zoom)))
         yp = max(0.25, min(0.85, float(y_pct)))
         cn_y = max(0.70, min(1.0, float(cn_sub_y_pct)))
-        # Auto-zoom up to 1.22x if needed so shift_y neither reveals black borders nor lifts CN subs above Y=1310
+        # Auto-zoom up to 1.22x if needed so shift_y neither reveals black borders nor lifts CN subs above Y=1160
         for _ in range(8):
             scale_h = int(round(1991 * z))
-            desired_shift = yp * scale_h - 640.0
-            max_border = scale_h - 1500 - 15
-            max_cn = int(round(cn_y * scale_h - 1340.0)) if cn_y < 0.96 else max_border
+            desired_shift = yp * scale_h - 580.0
+            max_border = scale_h - 1350 - 15
+            max_cn = int(round(cn_y * scale_h - 1190.0)) if cn_y < 0.96 else max_border
             if desired_shift <= min(max_border, max_cn) or z >= 1.22:
                 break
             z = min(1.22, z + 0.04)
@@ -533,13 +533,13 @@ def _render_hook_video_impl(
         amp_x = min(18, max(0, margin_x - 2))
         amp_y = 15
         min_y = max(amp_y, int(round(0.06 * scale_h)) if has_top_watermark else amp_y)
-        max_border = max(min_y, scale_h - 1500 - amp_y)
-        max_cn = int(round(cn_y * scale_h - 1340.0)) if cn_y < 0.96 else max_border
+        max_border = max(min_y, scale_h - 1350 - amp_y)
+        max_cn = int(round(cn_y * scale_h - 1190.0)) if cn_y < 0.96 else max_border
         upper_y = max(min_y, min(max_border, max_cn))
-        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 640.0))))
+        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 580.0))))
         return (
             f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={scale_w}:{scale_h},"
-            f"crop=1080:1500:x='{margin_x}+{amp_x}*sin(t*1.1)':y='{shift_y}+{amp_y}*cos(t*0.9)',pad=1080:1920:0:0,"
+            f"crop=1080:1350:x='{margin_x}+{amp_x}*sin(t*1.1)':y='{shift_y}+{amp_y}*cos(t*0.9)',pad=1080:1920:0:0,"
         )
 
     visual_grade_full = (

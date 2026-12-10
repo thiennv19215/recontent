@@ -156,12 +156,12 @@ def render_split_screen_video(
     )
 
     left_vf = _panel_filter(
-        539, 1310, color_filter,
+        539, 1180, color_filter,
         do_hflip=False, y_pct=subject_y_pct, cn_sub_y_pct=cn_sub_y_pct,
         has_top_watermark=has_top_watermark, frame_zoom=frame_zoom,
     )
     right_vf = _panel_filter(
-        539, 1310, color_filter,
+        539, 1180, color_filter,
         do_hflip=(len(clips) == 1), y_pct=subject_y_pct, cn_sub_y_pct=cn_sub_y_pct,
         has_top_watermark=has_top_watermark, frame_zoom=frame_zoom,
     )
@@ -215,7 +215,7 @@ def render_split_screen_video(
     _add_panel_filter(0, left_tempo, left_vf, left_needs_mirror, left_span, "vl")
     _add_panel_filter(1, right_tempo, right_vf, right_needs_mirror, right_span, "vr")
     filters.extend([
-        "[vl]pad=541:1310:0:0:color=#0B0E14[vlp];",
+        "[vl]pad=541:1180:0:0:color=#0B0E14[vlp];",
         "[vlp][vr]hstack=inputs=2:shortest=1,pad=1080:1920:0:0:color=#0B0E14,format=yuv420p,settb=AVTB[vbase];",
     ])
 
