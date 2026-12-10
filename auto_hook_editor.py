@@ -736,7 +736,7 @@ def _render_hook_video_impl(
             est_trans_loss = max(0, len(segs) - 1) * (sub_trans_dur if transition != "none" else 0.0)
             covered = sum(s_len / s_tp for _, _, s_len, s_tp, _, _, _ in segs) - est_trans_loss
             pad_round = 0
-            while covered < main_out_dur + 0.5 and len(segs) < 14 and pad_round < 6:
+            while covered < main_out_dur + 0.5 and len(segs) < 26 and pad_round < 8:
                 c_pick = clips_list[(len(segs) + pad_round) % len(clips_list)]
                 c_pick_info = probe_media(c_pick)
                 c_pick_dur = c_pick_info["duration"] if c_pick_info else src_dur

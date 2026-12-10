@@ -446,27 +446,27 @@ def _plan_durations(durations: list[float], layout_mode: str = "single") -> dict
     """Estimate final video length and body word budget the same way auto_hook_editor / split_screen_renderer renders it."""
     total_dur = sum(durations)
     if layout_mode == "split_2" and len(durations) > 1:
-        # Side-by-side playback: duration follows the shorter clip (or balanced average when ratio <= 1.35), min 15s for commercial
+        # Side-by-side playback: duration follows the shorter clip (or balanced average when ratio <= 1.35), min 15s, dynamic ceiling up to 60s
         short_d = min(durations[0], durations[1])
         long_d = max(durations[0], durations[1])
         ratio = long_d / max(0.5, short_d)
         if ratio <= 1.35:
-            est_total = max(15.0, min(36.0, (short_d + long_d) / (2.0 * 1.25)))
+            est_total = max(15.0, min(60.0, (short_d + long_d) / (2.0 * 1.25)))
         else:
-            est_total = max(15.0, min(32.0, short_d / 1.12))
-        n_segs_min, n_segs_max = 4, 8
+            est_total = max(15.0, min(55.0, short_d / 1.12))
+        n_segs_min, n_segs_max = 4, 10
     elif len(durations) > 1:
         if total_dur >= 28.0:
-            est_total = max(25.0, min(42.0, total_dur * 0.78))
+            est_total = max(22.0, min(65.0, total_dur * 0.78))
         else:
             est_total = max(15.0, total_dur * 0.85)
-        n_segs_min = max(5, int(est_total // 2.4))
-        n_segs_max = max(n_segs_min + 3, int(est_total // 1.6))
+        n_segs_min = max(5, min(14, int(est_total // 2.8)))
+        n_segs_max = max(n_segs_min + 3, min(22, int(est_total // 1.8)))
     else:
         d = durations[0]
         hook_reuse = 3.2 if (d - 3.2) >= 12.0 else 0.0  # only drop hook range when plenty of footage remains for >=15s
-        est_total = max(15.0, 3.2 + max(1.0, d - hook_reuse) / 1.25 - 0.6)
-        n_segs_min, n_segs_max = 4, 8
+        est_total = max(15.0, min(65.0, 3.2 + max(1.0, d - hook_reuse) / 1.25 - 0.6))
+        n_segs_min, n_segs_max = 4, 10
     # Body voice starts after the ~3.2s hook voice + breath and must end ~0.2s before the video ends
     body_sec = max(3.0, est_total - 3.55)
     max_words = max(12, int(round(body_sec * TTS_WORDS_PER_SEC)))
@@ -709,7 +709,7 @@ def _build_prompt(
             )
     elif commentary_mode and commentary_style == "story":
         comm_rule = (
-            f'  "commentary": "<Lời thoại kể chuyện đời thường kiểu Bim Beauty nối tiếp NGAY SAU câu voice_text (khoảng ~{body_sec:.1f}s, TỐI ĐA {max_words} từ — viết gọn vừa đủ ngay từ đầu, không lan man). '
+            f'  "commentary": "<Lời thoại kể chuyện đời thường kiểu Bim Beauty nối tiếp NGAY SAU câu voice_text (ngân sách tối đa ~{body_sec:.1f}s / {max_words} từ; AI tự cân đối độ dài vừa đẹp theo lượng ý thật của sản phẩm — đồ đơn giản viết gọn ~18-25s, đồ nhiều công dụng/nhiều cảnh hay thì kể trọn vẹn tới ~{target_total:.0f}s, không kéo lê thê cũng không cắt cụt ý). '
             'Phong cách: như bạn bè đang tâm sự chia sẻ trải nghiệm dùng thật — tự nhiên, gần gũi, bám đúng hình ảnh đang chiếu, có thể xen nhẹ so sánh hồi trước vs lúc đổi sang em này rồi chốt mềm nhẹ nhàng (không hối mua, không nói giá). '
             'QUAN TRỌNG: Câu đầu PHẢI nối mạch mới luôn, TUYỆT ĐỐI KHÔNG lặp lại ý vừa nói ở voice_text; KHÔNG liệt kê thông số khô khan kiểu mô tả Shopee (thiết kế vuông vắn, trang bị cổng, thân vỏ...); '
             'không xưng các bạn/bạn nào (dùng các bác/mọi người/cả nhà/chị em, người kể xưng mình/em); không dấu {}, không dấu ||, không văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy)>",\n'
