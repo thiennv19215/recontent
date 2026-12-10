@@ -789,11 +789,9 @@ def _render_hook_video_impl(
             for idx_s, in_idx in enumerate(seg_input_indices):
                 vm_filters.append(f"[{in_idx}:v]setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
 
-            # 3 clean transitions: Hard Cut (0s), dissolve/fade (0.25s), zoomin (0.35s)
-            # Use PROBED actual segment durations so xfade offset NEVER overshoots EOF (prevents freeze frames!)
-            sub_pattern = ["hard_cut", "dissolve", "hard_cut", "fade", "hard_cut", "zoomin"]
-            if is_random_trans:
-                random.shuffle(sub_pattern)
+            # Bim Beauty clean body cutting: razor-sharp Hard Cut (0s) between body shots,
+            # keeping the signature zoomin transition only at the 3.2s Hook -> Body boundary.
+            sub_pattern = ["hard_cut"]
             cur_tag = "[vm0]"
             cum_dur = seg_actual_durs[0]
             for idx_s in range(1, len(segs)):
