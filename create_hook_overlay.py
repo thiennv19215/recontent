@@ -270,7 +270,7 @@ def make_card_overlay(
     fixed_card_h = int(cfg.get("card_height", 380))
     card_bottom = top_y + fixed_card_h
     prebuilt_card = bool(cfg.get("prebuilt_card", False))
-    inner_top = top_y + (34 if prebuilt_card else 62)   # below top-right accent bar unless card is prebuilt
+    inner_top = top_y + (54 if prebuilt_card else 68)   # below top badge/bar so text sits cleanly centered
     inner_bottom = card_bottom - 34
     avail_h = max(140, inner_bottom - inner_top)
 
@@ -322,7 +322,7 @@ def make_card_overlay(
         for _ in range(12):
             fnt = font(card_font_path, font_size)
             lines = wrap_tokens_balanced(draw, tokens, fnt, max_text_width)
-            line_height = int(font_size * 1.32)
+            line_height = int(font_size * 1.40)
             content_h = max(1, len(lines)) * line_height
             if content_h <= avail_h and len(lines) <= 4:
                 break
