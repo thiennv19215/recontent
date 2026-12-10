@@ -633,13 +633,18 @@ def _build_prompt(
             lines_ar.append("- Câu kết/CTA vừa dùng gần đây (phải đổi hẳn cách chốt): " + " | ".join(f'"{c}"' for c in brief["recent_ctas"]))
         anti_repeat_block = "\n".join(lines_ar) + "\n"
 
+    cta_brief_line = (
+        ""
+        if (commentary_mode and commentary_style == "story")
+        else f"- Kiểu kết/CTA [{brief['cta_pattern_id']}]: {brief['cta_pattern_desc']}\n"
+    )
     creative_block = (
         f"=== ĐỊNH HƯỚNG SÁNG TẠO RIÊNG CHO VIDEO NÀY (BẮT BUỘC THEO ĐÚNG SẮC THÁI) ===\n"
         f"- Công thức HOOK [{brief['angle_id']}]: {brief['angle_desc']}. ({brief['angle_example']})\n"
         f"- Cách mở câu & xưng hô [{brief['opener_id']}]: {brief['opener_desc']}\n"
         f"- Giọng người nói [{brief['persona_id']}]: {brief['persona_desc']}\n"
         f"- Kiểu thẻ 2 tầng [{brief['card_pattern_id']}]: {brief['card_pattern_desc']}\n"
-        f"- Kiểu kết/CTA [{brief['cta_pattern_id']}]: {brief['cta_pattern_desc']}\n"
+        f"{cta_brief_line}"
         "- LƯU Ý: Mọi câu 'phong cách kiểu' ở trên chỉ để minh họa GIỌNG ĐIỆU (thuộc sản phẩm khác). TUYỆT ĐỐI KHÔNG chép lại câu chữ ví dụ — phải viết câu mới bám đúng sản phẩm và cảnh trong video này.\n"
         f"{anti_repeat_block}"
         "==============================================================================\n"
