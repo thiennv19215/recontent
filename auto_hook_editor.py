@@ -382,6 +382,7 @@ def _render_hook_video_impl(
     frame_zoom: float = 1.0,
     cn_sub_y_pct: float = 1.0,
     has_top_watermark: bool = False,
+    reorder_scenes: bool = True,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
     is_random_trans = (transition == "random")
@@ -580,8 +581,11 @@ def _render_hook_video_impl(
         # - Videos that already cut frequently (shots <= 3.0s output) keep their natural cuts.
         # - Static/long shots (> 3.0s output) are subdivided every ~2.4-2.8s with gentle +8% punch-in
         #   so no shot stays static longer than 3s.
+        # - When >= 4 distinct real scenes exist and reorder_scenes=True (showcase/B-roll clip),
+        #   gently reorder atomic shot groups to break TikTok temporal fingerprint without breaking motion.
         adaptive_pieces: list[tuple[float, float, float]] = []  # (s0, s1, zoom)
         has_static_cuts = False
+        reordered_shots = False
         if not segments_spec:
             real_scenes = detect_scene_changes(src_video)
             real_in_main = [t for t in real_scenes if main_start + 0.6 <= t <= effective_end - 0.6]
@@ -592,6 +596,7 @@ def _render_hook_video_impl(
             max_static_out = 3.0
             target_sub_out = 2.65
             punch_zoom = min(1.22, round(base_zoom + 0.08, 3))
+            shot_groups: list[list[tuple[float, float, float]]] = []
             for idx_b in range(len(shot_bounds) - 1):
                 s0, s1 = shot_bounds[idx_b], shot_bounds[idx_b + 1]
                 if exclude_hook and s0 >= hook_start - 0.01 and s1 <= hook_end_src + 0.01:
@@ -602,11 +607,10 @@ def _render_hook_video_impl(
                 span_out = span_src / v_tempo
                 if span_out <= max_static_out:
                     # Source already has a fast cut here — keep natural framing without extra zoom
-                    adaptive_pieces.append((s0, s1, base_zoom))
+                    shot_groups.append([(s0, s1, base_zoom)])
                 else:
                     # Static/long shot (> 3.0s output) -> subdivide <= 2.8s with alternating +8% punch-in
                     has_static_cuts = True
-                    # Respect AI valid_cuts inside this static span first, then subdivide any remaining > 3.0s gap
                     inner_ai = [cp for cp in valid_cuts if s0 + 1.2 * v_tempo <= cp <= s1 - 1.0 * v_tempo]
                     sub_edges = [s0] + inner_ai + [s1]
                     final_subs: list[tuple[float, float]] = []
@@ -620,10 +624,39 @@ def _render_hook_video_impl(
                             step_src = (b - a) / n_parts
                             for k in range(n_parts):
                                 final_subs.append((a + k * step_src, a + (k + 1) * step_src))
+                    grp: list[tuple[float, float, float]] = []
                     for sub_idx, (a, b) in enumerate(final_subs):
                         if b - a >= 0.6:
                             z = punch_zoom if (sub_idx % 2 == 1) else base_zoom
-                            adaptive_pieces.append((round(a, 3), round(b, 3), z))
+                            grp.append((round(a, 3), round(b, 3), z))
+                    if grp:
+                        shot_groups.append(grp)
+
+            # Smart scene reordering: only when >= 4 distinct real shots exist & clip is not chronological
+            if reorder_scenes and len(shot_groups) >= 4:
+                # Gently swap adjacent pairs (G0<->G1, G2<->G3, ...) so temporal order changes
+                # cleanly without breaking any continuous shot's internal motion
+                reordered: list[list[tuple[float, float, float]]] = []
+                i_g = 0
+                while i_g < len(shot_groups):
+                    if i_g + 1 < len(shot_groups):
+                        reordered.append(shot_groups[i_g + 1])
+                        reordered.append(shot_groups[i_g])
+                        i_g += 2
+                    else:
+                        reordered.append(shot_groups[i_g])
+                        i_g += 1
+                shot_groups = reordered
+                reordered_shots = True
+
+            for grp in shot_groups:
+                adaptive_pieces.extend(grp)
+
+            if reordered_shots:
+                print(
+                    f"  [SMART REORDER] Đã đảo nhẹ thứ tự {len(shot_groups)} cảnh rời nhau để phá chuỗi gốc ({len(adaptive_pieces)} đoạn)",
+                    flush=True,
+                )
             if has_static_cuts:
                 print(
                     f"  [ADAPTIVE CUT] Cảnh gốc: {len(real_in_main)} mốc chuyển -> chia {len(adaptive_pieces)} đoạn (<=3s/cảnh, punch-in nhẹ +{int(round((punch_zoom - base_zoom) * 100))}%)",
@@ -635,7 +668,7 @@ def _render_hook_video_impl(
                     flush=True,
                 )
 
-        if segments_spec or remix_needed or valid_cuts or exclude_hook or has_static_cuts:
+        if segments_spec or remix_needed or valid_cuts or exclude_hook or has_static_cuts or reordered_shots:
             def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
@@ -889,6 +922,7 @@ def main() -> int:
     parser.add_argument("--mute-original", action="store_true", help="Tắt 100%% âm thanh gốc của video suốt cả clip")
     parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi (mặc định đã tắt)")
     parser.add_argument("--with-lofi", action="store_true", help="Bật nhạc nền Lo-fi (mặc định tắt để người dùng tự thêm nhạc sau)")
+    parser.add_argument("--no-reorder-scenes", action="store_true", help="Giữ nguyên thứ tự cảnh gốc (dùng khi video có trình tự bước làm / trước-sau)")
     parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
     args = parser.parse_args()
 
@@ -1016,6 +1050,7 @@ def main() -> int:
                 frame_zoom=args.frame_zoom,
                 cn_sub_y_pct=args.cn_sub_y_pct,
                 has_top_watermark=args.has_top_watermark,
+                reorder_scenes=not args.no_reorder_scenes,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)

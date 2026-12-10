@@ -1023,6 +1023,8 @@ def _render_from_plan_sync(
         cmd.extend(["--cn-sub-y-pct", str(plan["cn_sub_y_pct"])])
     if plan.get("has_top_watermark"):
         cmd.append("--has-top-watermark")
+    if plan.get("can_reorder") is False:
+        cmd.append("--no-reorder-scenes")
     if plan.get("segments"):
         cmd.extend(["--segments-json", json.dumps(plan["segments"], ensure_ascii=False)])
     if plan.get("cut_points"):

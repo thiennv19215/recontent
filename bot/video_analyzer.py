@@ -770,6 +770,7 @@ def _build_prompt(
         '  "frame_zoom": <số thực 1.0..1.20 — mặc định 1.0; chỉ tăng nhẹ 1.10..1.20 nếu sản phẩm nhỏ/xa hoặc nằm quá sát đáy cần nhích lên mạnh mà không hở viền>,\n'
         '  "cn_sub_y_pct": <số thực 0.70..1.0 — nếu video gốc có phụ đề/chữ Trung Quốc ở nửa dưới, ghi vị trí mép TRÊN của dòng chữ đó (thường 0.76..0.84) để hệ thống giữ nó khuất hoàn toàn sau thẻ trắng Y=1310; nếu KHÔNG có chữ ở nửa dưới thì ghi 1.0>,\n'
         '  "has_top_watermark": <true nếu có logo/chữ/watermark ở mép trên cùng 0..6% (vd Tiểu Hồng Thư/Douyin), ngược lại false>,\n'
+        '  "can_reorder": <true nếu video là các góc quay khoe sản phẩm/cận cảnh rời rạc có thể đảo nhẹ thứ tự cảnh mà không ngược mạch; false nếu là quy trình bắt buộc đúng trình tự trước-sau (vd mở hộp -> lắp ráp -> kết quả hoặc nấu ăn)>,\n'
         '  "main_start": <số thực >= 0.0, bỏ đoạn mở đầu tĩnh/thừa nếu có, không thì 0.0>,\n'
         f'  "main_end": <số thực <= {first_dur:.1f}, bỏ đoạn outro/logo cuối nếu có, không thì {first_dur:.1f}>,\n'
         '  "cut_points": [<3 đến 7 mốc giây tăng dần trong phần chính (nhịp cắt nhanh 1.4-2.0s/cảnh, tránh cắt ngang thao tác)>],\n'
@@ -1276,6 +1277,7 @@ def analyze_videos(
         "frame_zoom": frame_zoom,
         "cn_sub_y_pct": cn_sub_y_pct,
         "has_top_watermark": has_top_watermark,
+        "can_reorder": bool(data.get("can_reorder", True)),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,
