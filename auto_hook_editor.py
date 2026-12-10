@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import re
 import subprocess
@@ -120,6 +121,33 @@ def probe_media(file_path: Path) -> dict | None:
         "duration": duration,
         "has_audio": a_stream is not None,
     }
+
+
+def detect_scene_changes(video_path: Path, threshold: float = 0.22) -> list[float]:
+    """Detect real visual scene cuts in the source video using FFmpeg scene-change score."""
+    cmd = [
+        "ffmpeg", "-hide_banner", "-i", str(video_path),
+        "-vf", f"select='gt(scene,{threshold:.2f})',showinfo",
+        "-f", "null", "-",
+    ]
+    try:
+        res = subprocess.run(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            timeout=25,
+        )
+    except Exception:
+        return []
+    cuts: list[float] = []
+    for m in re.finditer(r"pts_time:(\d+(?:\.\d+)?)", res.stderr or ""):
+        t = float(m.group(1))
+        if t > 0.4 and (not cuts or t - cuts[-1] >= 0.6):
+            cuts.append(round(t, 2))
+    return cuts
 
 
 def collect_clips(input_path: Path) -> list[Path]:
@@ -548,7 +576,66 @@ def _render_hook_video_impl(
         seg_input_indices: list[int] = []
         segs: list[tuple[Path, float, float, float, bool, float, float]] = []
 
-        if segments_spec or remix_needed or valid_cuts or exclude_hook:
+        # Adaptive scene-aware cutting for single-video input:
+        # - Videos that already cut frequently (shots <= 3.0s output) keep their natural cuts.
+        # - Static/long shots (> 3.0s output) are subdivided every ~2.4-2.8s with gentle +8% punch-in
+        #   so no shot stays static longer than 3s.
+        adaptive_pieces: list[tuple[float, float, float]] = []  # (s0, s1, zoom)
+        has_static_cuts = False
+        if not segments_spec:
+            real_scenes = detect_scene_changes(src_video)
+            real_in_main = [t for t in real_scenes if main_start + 0.6 <= t <= effective_end - 0.6]
+            shot_bounds = [main_start] + real_in_main + [effective_end]
+            if exclude_hook:
+                shot_bounds += [hook_start, hook_end_src]
+            shot_bounds = sorted({round(b, 3) for b in shot_bounds if main_start <= b <= effective_end})
+            max_static_out = 3.0
+            target_sub_out = 2.65
+            punch_zoom = min(1.22, round(base_zoom + 0.08, 3))
+            for idx_b in range(len(shot_bounds) - 1):
+                s0, s1 = shot_bounds[idx_b], shot_bounds[idx_b + 1]
+                if exclude_hook and s0 >= hook_start - 0.01 and s1 <= hook_end_src + 0.01:
+                    continue
+                span_src = s1 - s0
+                if span_src < 0.6:
+                    continue
+                span_out = span_src / v_tempo
+                if span_out <= max_static_out:
+                    # Source already has a fast cut here — keep natural framing without extra zoom
+                    adaptive_pieces.append((s0, s1, base_zoom))
+                else:
+                    # Static/long shot (> 3.0s output) -> subdivide <= 2.8s with alternating +8% punch-in
+                    has_static_cuts = True
+                    # Respect AI valid_cuts inside this static span first, then subdivide any remaining > 3.0s gap
+                    inner_ai = [cp for cp in valid_cuts if s0 + 1.2 * v_tempo <= cp <= s1 - 1.0 * v_tempo]
+                    sub_edges = [s0] + inner_ai + [s1]
+                    final_subs: list[tuple[float, float]] = []
+                    for j in range(len(sub_edges) - 1):
+                        a, b = sub_edges[j], sub_edges[j + 1]
+                        sub_out = (b - a) / v_tempo
+                        if sub_out <= max_static_out:
+                            final_subs.append((a, b))
+                        else:
+                            n_parts = max(2, int(math.ceil(sub_out / target_sub_out)))
+                            step_src = (b - a) / n_parts
+                            for k in range(n_parts):
+                                final_subs.append((a + k * step_src, a + (k + 1) * step_src))
+                    for sub_idx, (a, b) in enumerate(final_subs):
+                        if b - a >= 0.6:
+                            z = punch_zoom if (sub_idx % 2 == 1) else base_zoom
+                            adaptive_pieces.append((round(a, 3), round(b, 3), z))
+            if has_static_cuts:
+                print(
+                    f"  [ADAPTIVE CUT] Cảnh gốc: {len(real_in_main)} mốc chuyển -> chia {len(adaptive_pieces)} đoạn (<=3s/cảnh, punch-in nhẹ +{int(round((punch_zoom - base_zoom) * 100))}%)",
+                    flush=True,
+                )
+            else:
+                print(
+                    f"  [ADAPTIVE CUT] Video gốc đã chuyển cảnh nhanh ({len(real_in_main)} mốc) -> giữ nhịp tự nhiên ({len(adaptive_pieces)} đoạn)",
+                    flush=True,
+                )
+
+        if segments_spec or remix_needed or valid_cuts or exclude_hook or has_static_cuts:
             def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
@@ -580,6 +667,9 @@ def _render_hook_video_impl(
                         seg_yp = float(sp.get("y_pct", base_y_pct))
                         seg_zm = float(sp.get("zoom", base_zoom))
                         segs.append((c_path, s0, s1 - s0, v_tempo, do_f, seg_yp, seg_zm))
+            elif adaptive_pieces:
+                for piece_idx, (s0, s1, seg_zm) in enumerate(adaptive_pieces):
+                    segs.append((src_video, s0, s1 - s0, v_tempo, flip_mode == "split_flip" and (piece_idx % 2 == 1), base_y_pct, seg_zm))
             else:
                 raw_bounds = [main_start] + valid_cuts + [effective_end]
                 if exclude_hook:
