@@ -194,7 +194,7 @@ def render_split_screen_video(
     # 2px dark divider between Left (539px) and Right (539px) -> 1080x1310, then pad to 1080x1920
     filters: list[str] = []
     def _add_panel_filter(in_idx: int, tempo: float, vf: str, needs_mirror: bool, span: float, out_tag: str) -> None:
-        base = f"[{in_idx}:v]setpts=(PTS-STARTPTS)/{tempo:.4f},{vf},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p"
+        base = f"[{in_idx}:v]setpts=(PTS-STARTPTS)/{tempo:.4f},fps=30,{vf},noise=alls=4:allf=t+u,setsar=1,format=yuv420p"
         if not needs_mirror:
             filters.append(f"{base}[{out_tag}];")
             return

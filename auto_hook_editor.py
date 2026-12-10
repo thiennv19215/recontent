@@ -279,7 +279,7 @@ def render_clean_reup_video(
         next_idx += 1
 
     orig_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
-    filters = [f"[0:v]{visual_grade},setpts=(PTS-STARTPTS)/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p[vout];"]
+    filters = [f"[0:v]setpts=(PTS-STARTPTS)/{v_tempo:.4f},fps=30,{visual_grade},noise=alls=4:allf=t+u,setsar=1,format=yuv420p[vout];"]
     if info["has_audio"]:
         rb_tempo = max(0.5, min(2.0, v_tempo))
         filters.append(f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,rubberband=pitch=1.045:tempo={rb_tempo:.4f},volume={orig_vol:.2f}[aorig];")
@@ -762,7 +762,7 @@ def _render_hook_video_impl(
                     "ffmpeg", "-y", "-threads", "2",
                     "-ss", f"{coarse_ss:.3f}", "-i", str(s_clip),
                     "-ss", f"{fine_ss:.3f}", "-t", f"{s_len:.3f}",
-                    "-vf", f"{grade},setpts=(PTS-STARTPTS)/{s_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p",
+                    "-vf", f"setpts=(PTS-STARTPTS)/{s_tempo:.4f},fps=30,{grade},noise=alls=4:allf=t+u,setsar=1,format=yuv420p",
                     "-avoid_negative_ts", "make_zero",
                     "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                     str(seg_file),
@@ -780,7 +780,7 @@ def _render_hook_video_impl(
         def _build_main_vm_filters(base_grade: str) -> list[str]:
             if not seg_input_indices:
                 return [
-                    f"[1:v]{base_grade},setpts=(PTS-STARTPTS)/{v_tempo:.4f},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vm];"
+                    f"[1:v]setpts=(PTS-STARTPTS)/{v_tempo:.4f},fps=30,{base_grade},noise=alls=4:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vm];"
                 ]
 
             vm_filters: list[str] = []
@@ -806,10 +806,10 @@ def _render_hook_video_impl(
             )
             return vm_filters
 
-        hook_trim_v = f"trim=start={hook_fine:.3f}:duration={actual_hook_dur:.3f},setpts=PTS-STARTPTS"
+        hook_trim_v = f"trim=start={hook_fine:.3f}:duration={actual_hook_dur:.3f},setpts=PTS-STARTPTS,fps=30"
         if overlay_mode == "full":
             filters = [
-                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vh_raw];",
             ] + _build_main_vm_filters(visual_grade_shifted_main)
             if use_xfade:
                 filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},settb=AVTB[v_concat];")
@@ -821,7 +821,7 @@ def _render_hook_video_impl(
             ])
         else:
             filters = [
-                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,fps=30,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vh_raw];",
                 f"[3:v]fps=30,format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1,settb=AVTB[ov_fade];",
                 "[vh_raw][ov_fade]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p,settb=AVTB[vh];",
             ] + _build_main_vm_filters(visual_grade_full)

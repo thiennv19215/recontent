@@ -584,9 +584,9 @@ def _probe_seconds(path: Path) -> float:
 
 
 def _estimate_render_timeout(src_path: Path, plan: dict) -> float:
-    """Render takes ~9-10x real time on VPS 3; scale the timeout with the source length."""
+    """Render scales with source length & FPS; leave generous headroom for 60fps multi-segment clips."""
     total = _probe_seconds(src_path) + sum(_probe_seconds(Path(p)) for p in (plan.get("extra_paths") or []))
-    return float(max(300, min(1800, int(15 * total + 120))))
+    return float(max(420, min(1800, int(20 * total + 180))))
 
 
 def _render_from_plan_sync(
