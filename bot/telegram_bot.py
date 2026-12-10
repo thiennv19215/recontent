@@ -594,6 +594,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
                     InlineKeyboardButton("➕ Thêm mẫu Hook", callback_data="vid:edit_hook_opener"),
                     InlineKeyboardButton("🗑 Xóa bớt mẫu", callback_data="vid:sub:del_hook"),
                 ],
+                [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (4 mẫu)", callback_data="vid:add_news_hooks")],
                 [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
             ]
         else:
@@ -605,6 +606,7 @@ def _build_video_settings_card(prefs: dict[str, str], submenu: str = "") -> tupl
             )
             keyboard = [
                 [InlineKeyboardButton("➕ Thêm mẫu Hook đầu tiên", callback_data="vid:edit_hook_opener")],
+                [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (4 mẫu)", callback_data="vid:add_news_hooks")],
                 [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
             ]
         return text, InlineKeyboardMarkup(keyboard)
@@ -1495,6 +1497,17 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 if _saved_hook_lines(prefs):
                     prefs["use_hook_bank"] = not bool(prefs.get("use_hook_bank", False))
                     _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="hook_opener")
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "add_news_hooks":
+                news_pack = "\n".join([
+                    "Chia buồn cho ai còn đang loay hoay cách cũ, giờ người ta chuyển hết sang [sp] này rồi.",
+                    "Vứt ngay đồ cũ lỉnh kỉnh đi, thử đúng một lần [sp] này là thấy nhàn hơn hẳn.",
+                    "Khó tin thật sự, nhìn nhỏ gọn vậy mà [sp] này xử lý gọn băng trong vài giây.",
+                    "Đổi gấp sang [sp] này đi mọi người, chứ dùng kiểu cũ vừa tốn công vừa bực mình.",
+                ])
+                _append_hook_lines(prefs, news_pack)
                 t, m = _build_video_settings_card(prefs, submenu="hook_opener")
                 await query.edit_message_text(t, reply_markup=m)
                 return
