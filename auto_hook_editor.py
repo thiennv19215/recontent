@@ -206,7 +206,7 @@ COLOR_PRESETS = {
     "dark_matte": (
         "eq=contrast=1.08:brightness=-0.03:saturation=0.92:gamma=0.94,"
         "colorbalance=rs=-0.02:gs=-0.02:bs=0.01:rm=-0.02:gm=-0.02:bm=0.01,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.12:t=fill"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.08:t=fill"
     ),
 }
 
