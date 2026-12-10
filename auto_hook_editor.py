@@ -477,7 +477,6 @@ def _render_hook_video_impl(
 
     # Fit the body voice inside the video with ZERO freeze-frames (never use tpad clone freeze)
     comm_tempo = 1.0
-    freeze_extra = 0.0
     if c_dur > 1.0:
         avail = max(1.0, total_out_dur - comm_delay - 0.2)
         if c_dur > avail:
@@ -499,7 +498,6 @@ def _render_hook_video_impl(
         if total_out_dur - comm_end > 1.2:
             total_out_dur = max(actual_hook_dur + 1.0, comm_end + 0.8)
             main_out_dur = max(1.0, total_out_dur - actual_hook_dur + trans_dur)
-    freeze_f = ""
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["natural_warm"])
@@ -791,24 +789,13 @@ def _render_hook_video_impl(
 
             # Bim Beauty clean body cutting: razor-sharp Hard Cut (0s) between body shots,
             # keeping the signature zoomin transition only at the 3.2s Hook -> Body boundary.
-            sub_pattern = ["hard_cut"]
-            cur_tag = "[vm0]"
-            cum_dur = seg_actual_durs[0]
-            for idx_s in range(1, len(segs)):
-                seg_dur = seg_actual_durs[idx_s]
-                st_name = sub_pattern[(idx_s - 1) % len(sub_pattern)]
-                if transition != "none" and st_name != "hard_cut" and cum_dur > 0.7 and seg_dur > 0.7:
-                    st_dur = 0.35 if st_name == "zoomin" else 0.25
-                    offset = max(0.05, cum_dur - st_dur - 0.03)
-                    vm_filters.append(
-                        f"{cur_tag}[vm{idx_s}]xfade=transition={st_name}:duration={st_dur:.2f}:offset={offset:.3f},settb=AVTB[vmx{idx_s}];"
-                    )
-                    cur_tag = f"[vmx{idx_s}]"
-                    cum_dur = offset + seg_dur
-                else:
-                    vm_filters.append(f"{cur_tag}[vm{idx_s}]concat=n=2:v=1:a=0,settb=AVTB[vmx{idx_s}];")
-                    cur_tag = f"[vmx{idx_s}]"
-                    cum_dur += seg_dur
+            cat_in = "".join(f"[vm{i}]" for i in range(len(segs)))
+            cum_dur = sum(seg_actual_durs)
+            if len(segs) == 1:
+                cur_tag = "[vm0]"
+            else:
+                vm_filters.append(f"{cat_in}concat=n={len(segs)}:v=1:a=0,settb=AVTB[vm_cat];")
+                cur_tag = "[vm_cat]"
 
             nonlocal total_out_dur
             eff_main_trim = min(main_out_dur, max(1.0, cum_dur - 0.04))
@@ -830,7 +817,7 @@ def _render_hook_video_impl(
                 filters.append("[vh_raw][vm]concat=n=2:v=1:a=0,settb=AVTB[v_concat];")
             filters.extend([
                 "[3:v]fps=30,format=rgba,settb=AVTB[ov_full];",
-                f"[v_concat][ov_full]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p{freeze_f}[vout];",
+                "[v_concat][ov_full]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p[vout];",
             ])
         else:
             filters = [
@@ -839,9 +826,9 @@ def _render_hook_video_impl(
                 "[vh_raw][ov_fade]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p,settb=AVTB[vh];",
             ] + _build_main_vm_filters(visual_grade_full)
             if use_xfade:
-                filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},format=yuv420p{freeze_f}[vout];")
+                filters.append(f"[vh][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},format=yuv420p[vout];")
             else:
-                filters.append(f"[vh][vm]concat=n=2:v=1:a=0,format=yuv420p{freeze_f}[vout];")
+                filters.append("[vh][vm]concat=n=2:v=1:a=0,format=yuv420p[vout];")
 
         orig_main_vol = 0.0 if mute_original else (commentary_orig_vol if comm_idx is not None else 1.0)
         if info["has_audio"]:
@@ -879,7 +866,7 @@ def _render_hook_video_impl(
             delay_ms = max(0, int(round(comm_delay * 1000)))
             print(
                 f"[*] Voice plan: hook_voice={hook_voice_out:.2f}s, body_start={comm_delay:.2f}s, "
-                f"body_raw={c_dur:.2f}s, body_tempo={comm_tempo:.3f}x, end_freeze={freeze_extra:.2f}s",
+                f"body_raw={c_dur:.2f}s, body_tempo={comm_tempo:.3f}x",
                 flush=True,
             )
             filters.append(

@@ -28,20 +28,6 @@ THEMES = {
         "text_color": (17, 17, 17, 255),
         "border_color": (15, 15, 15, 255),
     },
-    "red": {
-        "bg_template": DEFAULT_MAP_BG,
-        "accent_fill": (229, 37, 33, 255),
-        "highlight_text": (205, 24, 24, 255),
-        "text_color": (17, 17, 17, 255),
-        "border_color": (15, 15, 15, 255),
-    },
-    "black": {
-        "bg_template": DEFAULT_MAP_BG,
-        "accent_fill": (42, 42, 47, 255),
-        "highlight_text": (205, 24, 24, 255),
-        "text_color": (17, 17, 17, 255),
-        "border_color": (15, 15, 15, 255),
-    },
 }
 
 
@@ -330,29 +316,6 @@ def make_card_overlay(
                 break
             font_size = max(34, int(round(font_size * 0.92)))
         text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
-    elif text_align == "news_direct":
-        # Direct broadcast news style on background (no white card): yellow badge + left-aligned ALL-CAPS white/yellow Anton block
-        title_raw, sub_raw = split_card_tiers(text)
-        combined = f"{title_raw}, {sub_raw}" if (title_raw and sub_raw) else (title_raw or sub_raw)
-        raw_tokens = parse_highlight_tokens(combined)
-        has_hl = any(hl for _, hl in raw_tokens)
-        tokens = [
-            (w.upper(), hl if has_hl else (idx_t < 2))
-            for idx_t, (w, hl) in enumerate(raw_tokens)
-        ]
-        direct_max_w = (card_right - card_left) - 16
-        font_size = int(cfg.get("title_size", 58))
-        for _ in range(12):
-            fnt = font(title_font_path, font_size)
-            lines = wrap_tokens(draw, tokens, fnt, direct_max_w)
-            line_height = int(font_size * 1.25)
-            content_h = max(1, len(lines)) * line_height
-            if content_h <= (fixed_card_h - 60) and len(lines) <= 4:
-                break
-            if font_size <= 38:
-                break
-            font_size = max(38, int(round(font_size * 0.92)))
-        text_start_y = top_y + (76 if cfg.get("badge_text") else 10)
     else:
         tokens = parse_highlight_tokens(text)
         font_size = 48
@@ -437,26 +400,6 @@ def make_card_overlay(
                     align="center", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
                 )
                 cur_y += sub_lh
-    elif text_align == "news_direct":
-        # Left-aligned yellow badge + bold ALL-CAPS white/yellow text with subtle dark drop-shadow directly on green map
-        bx = card_left
-        badge_txt = str(cfg.get("badge_text", "")).strip()
-        if badge_txt:
-            bfnt = font(title_font_path, 38)
-            bw = int(draw.textlength(badge_txt, font=bfnt)) + 28
-            bh = 56
-            draw.rectangle((bx, top_y, bx + bw, top_y + bh), fill=cfg["badge_bg"])
-            draw.text((bx + 14, top_y + 4), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
-        for idx, line in enumerate(lines):
-            ly = text_start_y + idx * line_height
-            _draw_token_line(
-                draw, line, fnt, ly + 4, bx + 3, card_right + 3,
-                align="left", default_color=(5, 40, 20, 175), highlight_color=(5, 40, 20, 175),
-            )
-            _draw_token_line(
-                draw, line, fnt, ly, bx, card_right,
-                align="left", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
-            )
     else:
         align_mode = "center" if text_align == "single_block" else "left"
         for idx, line in enumerate(lines):
@@ -469,63 +412,17 @@ def make_card_overlay(
     image.save(output)
 
 
-def make_banner_overlay(output: Path, theme: str = "green", fade_height: int = 190) -> None:
-    """Legacy lower-third gradient banner overlay."""
-    width, height = 1080, 1920
-    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    pixels = image.load()
-
-    fade_start = 900
-    solid_start = fade_start + max(40, fade_height)
-    if theme == "black":
-        start_rgb, end_rgb = (42, 42, 47), (18, 18, 22)
-        title_stroke = (0, 0, 0, 255)
-        divider_color = (220, 224, 230, 235)
-    else:
-        start_rgb, end_rgb = (27, 119, 65), (17, 84, 43)
-        title_stroke = (8, 22, 14, 255)
-        divider_color = (214, 245, 223, 230)
-
-    for y in range(fade_start, height):
-        ratio = min(1.0, max(0.0, (y - fade_start) / (solid_start - fade_start)))
-        r = int(start_rgb[0] + (end_rgb[0] - start_rgb[0]) * ratio)
-        g = int(start_rgb[1] + (end_rgb[1] - start_rgb[1]) * ratio)
-        b = int(start_rgb[2] + (end_rgb[2] - start_rgb[2]) * ratio)
-        alpha = int(255 * ratio)
-        for x in range(width):
-            pixels[x, y] = (r, g, b, alpha)
-
-    draw = ImageDraw.Draw(image)
-    title = font(FONT_TITLE, 72)
-    desc = font(FONT_BOLD, 28)
-
-    draw.text((64, 1260), "HÍ HỬNG LÈ LƯỠI", font=title, fill=(255, 255, 255, 255), stroke_width=3, stroke_fill=title_stroke)
-    draw.text((64, 1350), "CÁI KẾT KHÓC THÉT", font=title, fill=(255, 238, 88, 255), stroke_width=3, stroke_fill=title_stroke)
-    draw.rounded_rectangle((64, 1455, 1016, 1459), radius=2, fill=divider_color)
-    draw.text((64, 1495), "Vừa trêu mẹ xong, cô bé nhận ra", font=desc, fill=(244, 250, 246, 255))
-    draw.text((64, 1540), "mình bị bỏ lại và khóc thét vì bất ngờ!", font=desc, fill=(244, 250, 246, 255))
-
-    output.parent.mkdir(parents=True, exist_ok=True)
-    image.save(output)
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-o", "--output", required=True)
     parser.add_argument("--template", default=DEFAULT_TEMPLATE, help="Tên thư mục mẫu trong assets/templates/ (mặc định: mau_1_xanh)")
-    parser.add_argument("--layout", choices=("card", "banner"), default="card")
-    parser.add_argument("--theme", choices=("green", "red", "black"), default="green")
+    parser.add_argument("--theme", default="green")
     parser.add_argument(
         "--text",
-        default="Công ty may Trung Quốc {bất ngờ đóng cửa trước Tết,} công nhân Việt Nam vẫn chưa nhận được lương",
-        help="Nội dung thẻ tin tức; đặt cụm từ nhấn mạnh trong cặp ngoặc {như thế này}.",
+        default="NHANG ĐẬU TÀN HOA {NỞ ĐỀU ĐẸP MẮT} || Châm lửa là tàn tự uốn thành bông hoa vàng rực",
+        help="Nội dung thẻ; đặt cụm từ nhấn mạnh trong cặp ngoặc {như thế này}.",
     )
     parser.add_argument("--bg", type=Path, default=None, help="Đường dẫn ảnh nền overlay tùy chọn")
-    parser.add_argument("--card-top", type=int, default=None, help="Vị trí Y mép trên của thẻ trắng")
-    parser.add_argument("--fade-height", type=int, default=190, help="Chiều cao vùng chuyển mờ (layout banner)")
+    parser.add_argument("--card-top", type=int, default=None, help="Vị trí Y mép trên của thẻ")
     args = parser.parse_args()
-
-    if args.layout == "card":
-        make_card_overlay(Path(args.output), args.text, args.theme, args.bg, args.card_top, args.template)
-    else:
-        make_banner_overlay(Path(args.output), args.theme, args.fade_height)
+    make_card_overlay(Path(args.output), args.text, args.theme, args.bg, args.card_top, args.template)
