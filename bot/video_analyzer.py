@@ -94,11 +94,15 @@ def _post_with_retry(url: str, *, headers: dict | None = None, payload: dict, ma
 def probe_duration(video_path: Path) -> float:
     res = subprocess.run(
         [
-            "ffprobe", "-v", "quiet", "-print_format", "json",
+            "ffprobe", "-v", "error", "-print_format", "json",
             "-show_format", str(video_path),
         ],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True,
     )
+    if res.returncode != 0:
+        err_tail = (res.stderr or "").strip().splitlines()[-1:] or ["không đọc được định dạng video"]
+        hint = " (thiếu moov atom / file MP4 bị hỏng hoặc tải chưa xong — hãy xuất lại file mới)" if "moov atom" in (res.stderr or "").lower() else ""
+        raise RuntimeError(f"Video không hợp lệ{hint}: {err_tail[0]}")
     data = json.loads(res.stdout)
     return float(data.get("format", {}).get("duration", 0.0))
 
