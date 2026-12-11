@@ -1820,12 +1820,15 @@ async def _run_ai_pipeline(
     except asyncio.TimeoutError:
         cancel_ev.set()
         _record_stat(False)
+        print(f"[ERROR] Timeout phân tích AI ({label})", flush=True)
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
     except Exception as exc:
         cancel_ev.set()
         _record_stat(False)
+        print(f"[ERROR] Lỗi xử lý {label}: {exc}", flush=True)
+        traceback.print_exc()
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text(f"❌ Lỗi xử lý {label}: {exc}")
@@ -2002,12 +2005,15 @@ async def _process_media_group_after_delay(group_id: str) -> None:
     except asyncio.TimeoutError:
         cancel_ev.set()
         _record_stat(False)
+        print(f"[ERROR] Timeout phân tích AI (Album {len(paths)} video)", flush=True)
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
     except Exception as exc:
         cancel_ev.set()
         _record_stat(False)
+        print(f"[ERROR] Lỗi xử lý Album {len(paths)} video: {exc}", flush=True)
+        traceback.print_exc()
         for p in paths:
             p.unlink(missing_ok=True)
         await dl_msg.edit_text(f"❌ Lỗi xử lý Album {len(paths)} video: {exc}")
@@ -2061,7 +2067,9 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         try:
             tg_file = await media.get_file()
             await tg_file.download_to_drive(custom_path=str(src_path))
-        except BadRequest as exc:
+        except Exception as exc:
+            print(f"[ERROR] Không tải được video trong album: {exc}", flush=True)
+            traceback.print_exc()
             await msg.reply_text(f"Không tải được video trong album: {exc}")
             return
         if gid not in MEDIA_GROUP_BUFFERS:
