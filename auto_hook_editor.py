@@ -211,10 +211,10 @@ COLOR_PRESETS = {
 }
 
 
-BODY_CUT_MIN_SHOT_SECONDS = 2.4
-MAX_BODY_CUTS = 6
+BODY_CUT_MIN_SHOT_SECONDS = 1.2
+MAX_BODY_CUTS = 14
 HOOK_TRANSITION_DURATION = 0.35
-BODY_TRANSITION_DURATION = 0.12
+BODY_TRANSITION_DURATION = 0.0
 
 
 def select_smooth_cut_points(
@@ -516,7 +516,7 @@ def _render_hook_video_impl(
     remix_needed = False
     v_tempo = 1.25 if commentary_mp3 else 1.20
     pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    min_main_15 = max(1.0, 15.0 - actual_hook_dur + trans_planned) if (commentary_mp3 or remix_mode) else 0.0
+    min_main_15 = max(1.0, 15.0 - actual_hook_dur + trans_planned) if (commentary_mp3 or remix) else 0.0
     needed_main = (
         (c_dur / max_comm_tempo + comm_delay + 0.2 - actual_hook_dur + trans_planned)
         if c_dur > 1.0
@@ -526,7 +526,7 @@ def _render_hook_video_impl(
     if target_main > pass1_dur:
         v_tempo = max(1.04, min(v_tempo, spec_src_dur / max(1.0, target_main + pass1_overlap)))
         pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    if target_main > pass1_dur + 0.25 and (commentary_mp3 or remix_mode):
+    if target_main > pass1_dur + 0.25 and (commentary_mp3 or remix):
         main_out_dur = target_main
         remix_needed = True
     else:
@@ -568,7 +568,7 @@ def _render_hook_video_impl(
     eff_hook_y = max(0.25, min(0.85, float(hook_y_pct if hook_y_pct is not None else base_y_pct)))
     base_zoom = max(1.0, min(1.20, float(frame_zoom)))
 
-    def _build_shifted_crop(y_pct: float, zoom: float) -> str:
+    def _build_shifted_crop(y_pct: float, zoom: float, t_offset: float = 0.0) -> str:
         """Smart Reframe: center subject around Y=600 (clean for both Kênh 1 Y=1160 & Kênh 2 Y=1320), cut top watermark, hide CN subs."""
         z = max(1.0, min(1.22, float(zoom)))
         yp = max(0.25, min(0.85, float(y_pct)))
@@ -596,9 +596,10 @@ def _render_hook_video_impl(
         max_cn = int(round(cn_y * scale_h - 1220.0)) if cn_y < 0.96 else max_border
         upper_y = max(min_y, min(max_border, max_cn))
         shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 600.0))))
+        t_expr = f"(t+{t_offset:.3f})" if t_offset > 0.0 else "t"
         return (
             f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={scale_w}:{scale_h},"
-            f"crop=1080:1500:x='{margin_x}+{amp_x}*sin(t*1.1)':y='{shift_y}+{amp_y}*cos(t*0.9)',pad=1080:1920:0:0,"
+            f"crop=1080:1500:x='{margin_x}+{amp_x}*sin({t_expr}*1.1)':y='{shift_y}+{amp_y}*cos({t_expr}*0.9)',pad=1080:1920:0:0,"
         )
 
     visual_grade_full = (
@@ -664,9 +665,9 @@ def _render_hook_video_impl(
             if exclude_hook:
                 shot_bounds += [hook_start, hook_end_src]
             shot_bounds = sorted({round(b, 3) for b in shot_bounds if main_start <= b <= effective_end})
-            max_static_out = 3.0
-            target_sub_out = 2.65
-            punch_zoom = min(1.22, round(base_zoom + 0.08, 3))
+            max_static_out = 4.5
+            target_sub_out = 3.2
+            punch_zoom = min(1.22, round(base_zoom + 0.05, 3))
             shot_groups: list[list[tuple[float, float, float]]] = []
             for idx_b in range(len(shot_bounds) - 1):
                 s0, s1 = shot_bounds[idx_b], shot_bounds[idx_b + 1]
@@ -740,16 +741,17 @@ def _render_hook_video_impl(
                 )
 
         if segments_spec or remix_needed or valid_cuts or exclude_hook or has_static_cuts or reordered_shots:
-            def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom) -> str:
+            def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom, t_offset: float = 0.0) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
                     return (
-                        f"{_build_shifted_crop(y_pct, zoom)}{flip_part}"
+                        f"{_build_shifted_crop(y_pct, zoom, t_offset=t_offset)}{flip_part}"
                         f"{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
                     )
+                t_expr = f"(t+{t_offset:.3f})" if t_offset > 0.0 else "t"
                 return (
                     "scale=1134:2016:force_original_aspect_ratio=increase:flags=lanczos,crop=1134:2016,"
-                    f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{flip_part}"
+                    f"crop=1080:1920:x='27+24*sin({t_expr}*0.8)':y='48+38*cos({t_expr}*0.6)',{flip_part}"
                     f"{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
                 )
 
@@ -810,10 +812,11 @@ def _render_hook_video_impl(
 
             is_shifted_main = (overlay_mode == "full")
             seg_actual_durs: list[float] = []
+            cum_out_t = 0.0
             for idx_s, (s_clip, s_start, s_len, s_tempo, do_flip, seg_yp, seg_zm) in enumerate(segs):
                 print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
-                grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm)
+                grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm, t_offset=cum_out_t)
                 # CRITICAL: trim in SOURCE timestamps BEFORE setpts scales time!
                 # (Output -t after setpts=PTS/tempo would read s_len*tempo of source video and repeat ~0.7s at every cut!)
                 coarse_ss = max(0.0, s_start - 1.5)
@@ -833,6 +836,7 @@ def _render_hook_video_impl(
                 s_probe = probe_media(seg_file)
                 actual_d = float(s_probe["duration"]) if (s_probe and s_probe.get("duration", 0) > 0.1) else (s_len / s_tempo)
                 seg_actual_durs.append(actual_d)
+                cum_out_t += actual_d
                 cmd.extend(["-i", str(seg_file)])
                 seg_input_indices.append(next_idx)
                 next_idx += 1
@@ -847,10 +851,14 @@ def _render_hook_video_impl(
             for idx_s, in_idx in enumerate(seg_input_indices):
                 vm_filters.append(f"[{in_idx}:v]setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[vm{idx_s}];")
 
-            # Soften body shot changes with a brief dissolve; keep the hook transition separate.
+            # Clean Hard Cut (0s) between body shots by default (body_fade=0.0); optional xfade if > 0.
             body_offsets, cum_dur, body_fade = build_body_xfade_timeline(seg_actual_durs)
             if len(segs) == 1:
                 cur_tag = "[vm0]"
+            elif body_fade <= 0.0:
+                cat_in = "".join(f"[vm{i}]" for i in range(len(segs)))
+                vm_filters.append(f"{cat_in}concat=n={len(segs)}:v=1:a=0,settb=AVTB[vm_cat];")
+                cur_tag = "[vm_cat]"
             else:
                 cur_tag = "[vm0]"
                 for idx_s, offset in enumerate(body_offsets, start=1):
