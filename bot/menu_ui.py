@@ -350,7 +350,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                     InlineKeyboardButton("🗑 Xóa bớt mẫu", callback_data="vid:sub:del_hook"),
                 ],
                 [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (4 mẫu)", callback_data="vid:add_news_hooks")],
-                [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+                [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
             ]
         else:
             text = (
@@ -362,7 +362,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             keyboard = [
                 [InlineKeyboardButton("➕ Thêm mẫu Hook đầu tiên", callback_data="vid:edit_hook_opener")],
                 [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (4 mẫu)", callback_data="vid:add_news_hooks")],
-                [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+                [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
             ]
         return text, InlineKeyboardMarkup(keyboard)
 
@@ -411,6 +411,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             "⚙️ CÀI ĐẶT NÂNG CAO\n\n"
             f"• Khung phủ: {OV_NAMES.get(ov, ov)} | Màu: {COL_NAMES.get(col, col)}\n"
             f"• Chuyển cảnh: {TRANS_NAMES.get(trans, trans)} | Góc quay: {FLIP_NAMES.get(flip, flip)}\n"
+            f"{hook_line}"
             f"• Nhạc nền: {lofi_line} | Hỏi mỗi video: {ask_line}"
         )
         keyboard = [
@@ -423,13 +424,14 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                 InlineKeyboardButton(f"🔄 Góc: {FLIP_NAMES.get(flip, flip)}", callback_data="vid:sub:flip"),
             ],
             [
+                InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener"),
                 InlineKeyboardButton(lofi_btn, callback_data="vid:adv_lofi"),
-                InlineKeyboardButton(ask_btn, callback_data="vid:adv_ask_sp"),
             ],
             [
+                InlineKeyboardButton(ask_btn, callback_data="vid:adv_ask_sp"),
                 InlineKeyboardButton("♻️ Đặt lại mặc định", callback_data="act:reset"),
-                InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings"),
             ],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
@@ -444,7 +446,6 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         f"• Kiểu dựng: {RM_NAMES.get(rm, rm)}\n"
         f"• Nội dung: {style_line}\n"
         f"• Mẫu khung: {tpl_full} | Giọng: {voice_line}\n"
-        f"{hook_line}"
         f"{sp_line}"
         f"• Nâng cao: Phủ {OV_NAMES.get(ov, ov)} · {COL_NAMES.get(col, col)} · {TRANS_NAMES.get(trans, trans)}"
     )
@@ -452,19 +453,16 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         [InlineKeyboardButton(f"🎯 Kiểu dựng: {RM_NAMES.get(rm, rm)}", callback_data="vid:sub:rm")],
         [
             InlineKeyboardButton(style_btn, callback_data="vid:sub:style"),
-            InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener"),
+            InlineKeyboardButton(f"🧩 Khung: {tpl_short}", callback_data="vid:sub:tpl"),
         ],
     ]
     if sp_info:
         keyboard.append([InlineKeyboardButton("🗑 Xóa thông tin SP đang lưu", callback_data="vid:clear_sp")])
     keyboard.extend([
         [
-            InlineKeyboardButton(f"🧩 Khung: {tpl_short}", callback_data="vid:sub:tpl"),
             InlineKeyboardButton(f"🎙️ Giọng: {voice_btn_val}", callback_data="vid:sub:voice"),
-        ],
-        [
             InlineKeyboardButton(preset_btn, callback_data="vid:sub:presets"),
-            InlineKeyboardButton("⚙️ Cài đặt nâng cao", callback_data="vid:sub:adv"),
         ],
+        [InlineKeyboardButton("⚙️ Cài đặt nâng cao", callback_data="vid:sub:adv")],
     ])
     return text, InlineKeyboardMarkup(keyboard)
