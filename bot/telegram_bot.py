@@ -765,10 +765,20 @@ def _cache_reroll_job(user_id: int, src_path: Path, plan: dict) -> str:
     return rid
 
 
+def _clean_color_only_slug(hint: str = "") -> str:
+    """Build a clean, unique output filename slug without 'reup'."""
+    import unicodedata
+    raw = unicodedata.normalize("NFKD", str(hint or "").strip()).encode("ascii", "ignore").decode("ascii")
+    words = re.findall(r"[a-z0-9]+", raw.lower())
+    if words:
+        return "_".join(words[:5])[:36]
+    return f"clip_{time.strftime('%H%M%S')}"
+
+
 def _build_tiktok_hashtags(plan: dict) -> str:
     tags = ["#giadungthongminh", "#meohaydoisong", "#reviewthat"]
     slug = str(plan.get("title_slug", "")).strip()
-    if slug and slug not in {"video_auto", "custom_hook_video", "reup_color_only", "voice_custom_video"}:
+    if slug and slug not in {"video_auto", "custom_hook_video", "voice_custom_video", "voice_clip_video"} and not slug.startswith("clip_"):
         clean_tag = re.sub(r"[^a-z0-9]", "", slug.lower())[:24]
         if len(clean_tag) >= 4:
             tags.insert(0, f"#{clean_tag}")
@@ -1268,10 +1278,10 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     "hook_start": 0.0,
                     "main_start": 0.0,
                     "main_end": 0.0,
-                    "hook_text": "(Chỉ đổi màu reup - không phủ)",
+                    "hook_text": "(Chỉ đổi màu - không phủ)",
                     "voice_text": "",
                     "commentary": "",
-                    "title_slug": "reup_color_only",
+                    "title_slug": _clean_color_only_slug(sess.get("hint", "")),
                 }
                 await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True, prefs_snapshot=job_prefs)
             elif action == "manual":
@@ -1722,7 +1732,7 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
             "commentary": "",
             "commentary_audio": str(audio_path),
             "skip_hook_voice": True,
-            "title_slug": "voice_reup_video",
+            "title_slug": "voice_clip_video",
         }
     elif manual_start is not None and custom_hook:
         plan = {
@@ -2187,8 +2197,8 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 job_prefs["overlay_mode"] = "off"
                 plan = {
                     "hook_start": 0.0, "main_start": 0.0, "main_end": 0.0,
-                    "hook_text": "(Chỉ đổi màu reup - không phủ)", "voice_text": "", "commentary": "",
-                    "title_slug": "reup_color_only",
+                    "hook_text": "(Chỉ đổi màu - không phủ)", "voice_text": "", "commentary": "",
+                    "title_slug": _clean_color_only_slug(hint),
                 }
                 await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False, prefs_snapshot=job_prefs)
             return
@@ -2254,10 +2264,10 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 "hook_start": 0.0,
                 "main_start": 0.0,
                 "main_end": 0.0,
-                "hook_text": "(Không chèn lớp phủ - chỉ đổi màu reup)",
+                "hook_text": "(Không chèn lớp phủ - chỉ đổi màu)",
                 "voice_text": "",
                 "commentary": "",
-                "title_slug": "reup_color_only",
+                "title_slug": _clean_color_only_slug(hint),
             }
         elif manual_start is not None and custom_hook:
             plan = {
