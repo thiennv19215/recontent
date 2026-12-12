@@ -48,6 +48,18 @@ TRANS_NAMES = {
     "none": "Cắt thẳng",
     "random": "🎲 Ngẫu nhiên",
 }
+SCRIPT_STYLE_NAMES = {
+    "story": "Kể chuyện (Bim Beauty)",
+    "review5": "Review sản phẩm",
+    "funny": "Bình luận hài hước",
+    "news": "Dạng tin tức",
+}
+SCRIPT_STYLE_SHORT = {
+    "story": "Kể chuyện",
+    "review5": "Review SP",
+    "funny": "Hài hước",
+    "news": "Tin tức",
+}
 
 
 def saved_hook_lines(prefs: dict) -> list[str]:
@@ -105,6 +117,31 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
 
     def _p(cond: bool, label: str) -> str:
         return f"✓ {label}" if cond else label
+
+    if submenu == "style":
+        cur_st = prefs.get("script_style", "story")
+        if cur_st not in SCRIPT_STYLE_NAMES:
+            cur_st = "story"
+        text = (
+            "🎭 CHỌN CHẾ ĐỘ NỘI DUNG / VĂN PHONG\n"
+            f"Đang dùng: {SCRIPT_STYLE_NAMES[cur_st]}\n\n"
+            "• 📖 Kể chuyện (Bim Beauty): Tâm sự đời thường, bán hàng khéo léo\n"
+            "• 📦 Review sản phẩm: Đi thẳng công dụng + chốt giỏ góc trái\n"
+            "• 😂 Bình luận hài hước: Cà khịa dí dỏm theo diễn biến clip (không bán hàng)\n"
+            "• 📰 Dạng tin tức: Tường thuật bản tin nhanh kiểu Thế Anh 28 (không bán hàng)"
+        )
+        keyboard = [
+            [
+                InlineKeyboardButton(_p(cur_st == "story", "📖 Kể chuyện (Bim)"), callback_data="vid:set_style:story"),
+                InlineKeyboardButton(_p(cur_st == "review5", "📦 Review sản phẩm"), callback_data="vid:set_style:review5"),
+            ],
+            [
+                InlineKeyboardButton(_p(cur_st == "funny", "😂 Bình luận hài hước"), callback_data="vid:set_style:funny"),
+                InlineKeyboardButton(_p(cur_st == "news", "📰 Dạng tin tức"), callback_data="vid:set_style:news"),
+            ],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "rm":
         text = "🎯 CHỌN KIỂU LÀM VIDEO"
@@ -360,10 +397,10 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     ask_btn = "❓ Hỏi SP: Bật" if ask_active else "❓ Hỏi SP: Tắt"
     ask_line = "Bật (hỏi kịch bản / SP)" if ask_active else "Tắt (AI tự viết)"
     script_style = prefs.get("script_style", "story")
-    if script_style not in {"story", "review5"}:
+    if script_style not in SCRIPT_STYLE_NAMES:
         script_style = "story"
-    style_line = "Kể chuyện (Bim Beauty)" if script_style == "story" else "Review trực diện"
-    style_btn = "📖 Văn phong: Kể chuyện" if script_style == "story" else "📦 Văn phong: Review"
+    style_line = SCRIPT_STYLE_NAMES[script_style]
+    style_btn = f"🎭 Chế độ: {SCRIPT_STYLE_SHORT[script_style]}"
     text = (
         "🎛️ CÀI ĐẶT BOT EDIT VIDEO\n\n"
         f"{preset_line}"
@@ -380,7 +417,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu làm: {RM_NAMES.get(rm, rm)}", callback_data="vid:sub:rm")],
         [
-            InlineKeyboardButton(style_btn, callback_data="vid:toggle_script_style"),
+            InlineKeyboardButton(style_btn, callback_data="vid:sub:style"),
             InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener"),
         ],
     ]

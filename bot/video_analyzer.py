@@ -549,6 +549,19 @@ def _build_system_instruction(hint: str = "", commentary_style: str = "story") -
             "Luôn trả về đúng 1 JSON hợp lệ, trung thực với sản phẩm và tuân thủ chính sách TikTok Shop "
             "(không nói giá, không khuyến mãi, không phóng đại tuyệt đối, không từ ngữ y tế thần thánh)."
         )
+    elif commentary_style == "funny":
+        base = (
+            "Bạn là người sáng tạo nội dung bình luận hài hước kiểu TikTok / Reels tiếng Việt (không bán hàng, không quảng cáo). "
+            "Bạn xem kỹ diễn biến trong video rồi bình luận dí dỏm, bắt đúng khoảnh khắc buồn cười hoặc bất ngờ như bạn bè ngồi xem chung và cà khịa vui vẻ. "
+            "Luôn trả về đúng 1 JSON hợp lệ, bám sát hình ảnh và âm thanh thật của video, không bịa chuyện."
+        )
+    elif commentary_style == "news":
+        base = (
+            "Bạn là biên tập viên bản tin nhanh TikTok kiểu Thế Anh 28 / Beatvn (không bán hàng, không quảng cáo). "
+            "Bạn tường thuật sự việc hoặc tình huống trong video bằng giọng bản tin gãy gọn, khách quan, cuốn hút, "
+            "nêu bật điểm đáng chú ý ngay câu mở đầu và tóm tắt diễn biến chính xác theo hình ảnh và âm thanh gốc. "
+            "Luôn trả về đúng 1 JSON hợp lệ."
+        )
     else:
         base = (
             "Bạn là chuyên gia biên tập video & viết kịch bản bán hàng TikTok Shop tiếng Việt. "
@@ -637,38 +650,64 @@ def _build_prompt(
             lines_ar.append("- Câu kết/CTA vừa dùng gần đây (phải đổi hẳn cách chốt): " + " | ".join(f'"{c}"' for c in brief["recent_ctas"]))
         anti_repeat_block = "\n".join(lines_ar) + "\n"
 
+    is_non_sales = commentary_mode and commentary_style in {"funny", "news"}
     cta_brief_line = (
         ""
-        if (commentary_mode and commentary_style == "story")
+        if (commentary_mode and commentary_style in {"story", "funny", "news"})
         else f"- Kiểu kết/CTA [{brief['cta_pattern_id']}]: {brief['cta_pattern_desc']}\n"
     )
-    creative_block = (
-        f"=== ĐỊNH HƯỚNG SÁNG TẠO RIÊNG CHO VIDEO NÀY (BẮT BUỘC THEO ĐÚNG SẮC THÁI) ===\n"
-        f"- Công thức HOOK [{brief['angle_id']}]: {brief['angle_desc']}. ({brief['angle_example']})\n"
-        f"- Cách mở câu & xưng hô [{brief['opener_id']}]: {brief['opener_desc']}\n"
-        f"- Giọng người nói [{brief['persona_id']}]: {brief['persona_desc']}\n"
-        f"- Kiểu thẻ 2 tầng [{brief['card_pattern_id']}]: {brief['card_pattern_desc']}\n"
-        f"{cta_brief_line}"
-        "- LƯU Ý: Mọi câu 'phong cách kiểu' ở trên chỉ để minh họa GIỌNG ĐIỆU (thuộc sản phẩm khác). TUYỆT ĐỐI KHÔNG chép lại câu chữ ví dụ — phải viết câu mới bám đúng sản phẩm và cảnh trong video này.\n"
-        f"{anti_repeat_block}"
-        "==============================================================================\n"
-    )
+    if is_non_sales:
+        mode_note = (
+            "CHẾ ĐỘ BÌNH LUẬN HÀI HƯỚC (KHÔNG BÁN HÀNG — TUYỆT ĐỐI KHÔNG kêu gọi mua hàng hay nhắc góc trái)"
+            if commentary_style == "funny"
+            else "CHẾ ĐỘ BẢN TIN THẾ ANH 28 / BEATVN (KHÔNG BÁN HÀNG — tường thuật khách quan, súc tích, không kêu gọi mua hàng)"
+        )
+        creative_block = (
+            f"=== ĐỊNH HƯỚNG NỘI DUNG VIDEO NÀY ===\n"
+            f"- {mode_note}\n"
+            f"- Cách mở câu & xưng hô [{brief['opener_id']}]: {brief['opener_desc']}\n"
+            f"{anti_repeat_block}"
+            "=====================================\n"
+        )
+    else:
+        creative_block = (
+            f"=== ĐỊNH HƯỚNG SÁNG TẠO RIÊNG CHO VIDEO NÀY (BẮT BUỘC THEO ĐÚNG SẮC THÁI) ===\n"
+            f"- Công thức HOOK [{brief['angle_id']}]: {brief['angle_desc']}. ({brief['angle_example']})\n"
+            f"- Cách mở câu & xưng hô [{brief['opener_id']}]: {brief['opener_desc']}\n"
+            f"- Giọng người nói [{brief['persona_id']}]: {brief['persona_desc']}\n"
+            f"- Kiểu thẻ 2 tầng [{brief['card_pattern_id']}]: {brief['card_pattern_desc']}\n"
+            f"{cta_brief_line}"
+            "- LƯU Ý: Mọi câu 'phong cách kiểu' ở trên chỉ để minh họa GIỌNG ĐIỆU (thuộc sản phẩm khác). TUYỆT ĐỐI KHÔNG chép lại câu chữ ví dụ — phải viết câu mới bám đúng sản phẩm và cảnh trong video này.\n"
+            f"{anti_repeat_block}"
+            "==============================================================================\n"
+        )
 
     product_in_card_req = (
         "BẮT BUỘC GHI RÕ TÊN NGẮN GỌN CỦA SẢN PHẨM NGƯỜI DÙNG CUNG CẤP ngay trong Tầng 1 (rút gọn tự nhiên 2-5 từ nếu tên sàn dài, KHÔNG viết tiêu đề chung chung thiếu tên sản phẩm). "
         if hint.strip()
         else ""
     )
-    hook_rule = (
-        f'  "hook_text": "{custom_hook}",\n'
-        if custom_hook
-        else (
+    if custom_hook:
+        hook_rule = f'  "hook_text": "{custom_hook}",\n'
+    elif commentary_mode and commentary_style == "funny":
+        hook_rule = (
+            '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
+            'Tầng 1: 5-9 từ IN HOA BẮT TREND HÀI HƯỚC chỉ thẳng khoảnh khắc buồn cười/bất ngờ nhất clip, đặt {...} quanh 2-4 từ đinh tô màu nhấn || '
+            'Tầng 2: 10-18 từ bình luận dí dỏm khơi tò mò (KHÔNG bán hàng, KHÔNG nhắc giỏ hàng, KHÔNG từ cấm)>",\n'
+        )
+    elif commentary_mode and commentary_style == "news":
+        hook_rule = (
+            '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
+            'Tầng 1: 5-9 từ IN HOA DẠNG TIÊU ĐỀ BẢN TIN NÓNG kiểu Thế Anh 28 / Beatvn nêu thẳng sự việc, đặt {...} quanh 2-4 từ khóa đinh tô màu nhấn || '
+            'Tầng 2: 12-18 từ tóm tắt súc tích tình huống chính trong clip (khách quan, KHÔNG bán hàng, KHÔNG nhắc giỏ hàng)>",\n'
+        )
+    else:
+        hook_rule = (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
             f'Tầng 1: 5-9 từ IN HOA SẮC NÉT, ĐÁNH THẲNG ĐIỂM ĐINH HOẶC NỖI ĐAU ĐỂ CHẶN LƯỚT (cấm viết nhạt/chung chung kiểu TIỆN LỢI, DỄ DÙNG), {product_in_card_req}đặt {{...}} quanh 2-4 từ đinh đắt giá nhất để tô màu nhấn || '
             'Tầng 2: 12-20 từ văn nói sắc gọn làm rõ vì sao món này giải quyết gọn nỗi phiền hoặc khác hẳn đồ cũ (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
-    )
 
     plan_d = _plan_durations(dur_list, layout_mode=layout_mode)
     target_total = plan_d["target_total"]
@@ -691,6 +730,16 @@ def _build_prompt(
             '  "voice_text": "<1 câu HOOK mở đầu thật sắc và tự nhiên để chặn lướt (9-15 từ, đọc trong ~2.5-3s đầu), '
             f'theo đúng góc [{brief["angle_id"]}] và cách xưng hô [{brief["opener_id"]}]. '
             'Viết như người thật nói chuyện đời thường (không mở hiền lành chung chung, không lặp mãi các bác ơi, không dấu {}, không dấu ||, không chào hỏi)>",\n'
+        )
+    elif commentary_mode and commentary_style == "funny":
+        voice_rule = (
+            '  "voice_text": "<1 câu HOOK bình luận hài hước 9-15 từ (đọc ~2.5-3s đầu), bắt thẳng tình huống buồn cười hoặc bất ngờ trên hình như bạn bè ngồi xem chung rồi cà khịa vui. '
+            '100% tiếng Việt thuần Việt, không dấu {}, không dấu ||, không bán hàng>",\n'
+        )
+    elif commentary_mode and commentary_style == "news":
+        voice_rule = (
+            '  "voice_text": "<1 câu mở BẢN TIN NHANH 9-15 từ (đọc ~2.5-3s đầu) kiểu Thế Anh 28 / Beatvn, nêu thẳng sự việc nổi bật nhất ngay đầu clip. '
+            'Giọng phát thanh tin nhanh dứt khoát, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||, không bán hàng>",\n'
         )
     else:
         voice_rule = (
@@ -728,6 +777,18 @@ def _build_prompt(
             'Câu dài ngắn đan xen tự nhiên như văn nói thật, câu ngắn 4-6 từ xen câu kể 10-15 từ, KHÔNG viết như bài quảng cáo hay mô tả sàn TMĐT. '
             'TUYỆT ĐỐI KHÔNG lặp lại hoặc nói lại ý của voice_text, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
             'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, lung linh đón xuân, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
+        )
+    elif commentary_mode and commentary_style == "funny":
+        comm_rule = (
+            f'  "commentary": "<Lời bình luận hài hước nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ). '
+            'Bám sát từng cảnh đang chiếu, bình luận dí dỏm, châm biếm nhẹ nhàng hoặc bắt biểu cảm/tình huống trớ trêu cực duyên, câu ngắn dài đan xen tự nhiên. '
+            'TUYỆT ĐỐI KHÔNG lặp lại ý hook, KHÔNG bán hàng, KHÔNG nhắc mua đồ hay góc trái, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
+        )
+    elif commentary_mode and commentary_style == "news":
+        comm_rule = (
+            f'  "commentary": "<Lời tường thuật bản tin nhanh nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ) theo phong cách Thế Anh 28 / Beatvn. '
+            'Tường thuật gãy gọn, khách quan, đúng trình tự diễn biến trên hình và âm thanh gốc, chốt lại bằng 1 nhận định gọn gàng hoặc câu hỏi mở cho người xem bàn luận. '
+            'TUYỆT ĐỐI KHÔNG lặp lại ý hook, KHÔNG bán hàng, KHÔNG nhắc mua đồ hay góc trái, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     elif commentary_mode:
         comm_rule = (

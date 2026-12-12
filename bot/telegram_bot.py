@@ -1177,9 +1177,18 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
+            if action.startswith("set_style:"):
+                val = action.split(":", 1)[1]
+                if val in {"story", "review5", "funny", "news"}:
+                    prefs["script_style"] = val
+                    _save_prefs()
+                t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
             if action == "toggle_script_style":
+                order = ("story", "review5", "funny", "news")
                 cur_st = prefs.get("script_style", "story")
-                prefs["script_style"] = "review5" if cur_st == "story" else "story"
+                prefs["script_style"] = order[(order.index(cur_st) + 1) % len(order)] if cur_st in order else "story"
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
@@ -1425,7 +1434,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             else:
                 await query.edit_message_text("🤖 AI đang xem video và viết lời bình để bạn duyệt...")
                 st = prefs.get("script_style", "story")
-                c_style = st if prefs["commentary_mode"] in {"story", "review5"} else "funny"
+                c_style = st if prefs["commentary_mode"] in {"story", "review5", "funny", "news"} else "funny"
                 plan = await asyncio.to_thread(
                     analyze_video, src_path, "", sess.get("custom_hook", ""), True, c_style
                 )
@@ -1780,7 +1789,7 @@ async def _run_ai_pipeline(
     run_mode = job_prefs.get("run_mode", "ai_review")
     is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "split_2"}
     st = job_prefs.get("script_style", "story")
-    if st not in {"story", "review5"}:
+    if st not in {"story", "review5", "funny", "news"}:
         st = "story"
     c_style = "rewrite" if run_mode == "ai_rewrite" else (st if is_comm else "funny")
     job_prefs["commentary_mode"] = c_style if is_comm else "hook"
@@ -1977,7 +1986,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
 
     job_prefs = dict(prefs)
     st = job_prefs.get("script_style", "story")
-    if st not in {"story", "review5"}:
+    if st not in {"story", "review5", "funny", "news"}:
         st = "story"
     c_style = "rewrite" if run_mode == "ai_rewrite" else (st if job_prefs["commentary_mode"] in {"story", "review5", "full"} or run_mode == "ai_review" else "funny")
     is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (job_prefs["commentary_mode"] in {"full", "story", "review5"})
