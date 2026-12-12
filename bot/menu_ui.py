@@ -178,7 +178,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                 InlineKeyboardButton(_p(col == "natural_warm", "Sáng tự nhiên (Mặc định)"), callback_data="vid:set_col:natural_warm"),
                 InlineKeyboardButton(_p(col == "dark_matte", "Đen mờ"), callback_data="vid:set_col:dark_matte"),
             ],
-            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
@@ -190,7 +190,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                 InlineKeyboardButton(_p(ov == "hook_3s", "Tin tức (3.2s)"), callback_data="vid:set_ov:hook_3s"),
             ],
             [InlineKeyboardButton(_p(ov == "off", "Không phủ (Video sạch)"), callback_data="vid:set_ov:off")],
-            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
@@ -212,7 +212,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                 InlineKeyboardButton(_p(flip == "split_flip", "Lật luân phiên"), callback_data="vid:set_flip:split_flip"),
                 InlineKeyboardButton(_p(flip == "random", "🎲 Ngẫu nhiên"), callback_data="vid:set_flip:random"),
             ],
-            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
@@ -233,7 +233,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                 InlineKeyboardButton(_p(trans == "none", "Cắt thẳng"), callback_data="vid:set_trans:none"),
             ],
             [InlineKeyboardButton(_p(trans == "random", "🎲 Ngẫu nhiên (Mỗi video 1 kiểu)"), callback_data="vid:set_trans:random")],
-            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 
@@ -405,6 +405,34 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     ask_active = is_ask_sp_enabled(prefs)
     ask_btn = "❓ Hỏi SP: Bật" if ask_active else "❓ Hỏi SP: Tắt"
     ask_line = "Bật (hỏi kịch bản / SP)" if ask_active else "Tắt (AI tự viết)"
+
+    if submenu == "adv":
+        text = (
+            "⚙️ CÀI ĐẶT NÂNG CAO\n\n"
+            f"• Khung phủ: {OV_NAMES.get(ov, ov)} | Màu: {COL_NAMES.get(col, col)}\n"
+            f"• Chuyển cảnh: {TRANS_NAMES.get(trans, trans)} | Góc quay: {FLIP_NAMES.get(flip, flip)}\n"
+            f"• Nhạc nền: {lofi_line} | Hỏi mỗi video: {ask_line}"
+        )
+        keyboard = [
+            [
+                InlineKeyboardButton(f"🖼 Phủ: {OV_NAMES.get(ov, ov)}", callback_data="vid:sub:ov"),
+                InlineKeyboardButton(f"🎨 Màu: {COL_NAMES.get(col, col)}", callback_data="vid:sub:col"),
+            ],
+            [
+                InlineKeyboardButton(f"✨ Chuyển: {TRANS_NAMES.get(trans, trans)}", callback_data="vid:sub:trans"),
+                InlineKeyboardButton(f"🔄 Góc: {FLIP_NAMES.get(flip, flip)}", callback_data="vid:sub:flip"),
+            ],
+            [
+                InlineKeyboardButton(lofi_btn, callback_data="vid:adv_lofi"),
+                InlineKeyboardButton(ask_btn, callback_data="vid:adv_ask_sp"),
+            ],
+            [
+                InlineKeyboardButton("♻️ Đặt lại mặc định", callback_data="act:reset"),
+                InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings"),
+            ],
+        ]
+        return text, InlineKeyboardMarkup(keyboard)
+
     script_style = prefs.get("script_style", "story")
     if script_style not in SCRIPT_STYLE_NAMES:
         script_style = "story"
@@ -415,13 +443,10 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         f"{preset_line}"
         f"• Kiểu dựng: {RM_NAMES.get(rm, rm)}\n"
         f"• Nội dung: {style_line}\n"
-        f"• Mẫu khung: {tpl_full}\n"
-        f"• Giọng đọc: {voice_line} | Nhạc: {lofi_line}\n"
+        f"• Mẫu khung: {tpl_full} | Giọng: {voice_line}\n"
         f"{hook_line}"
         f"{sp_line}"
-        f"• Khung phủ: {OV_NAMES.get(ov, ov)} | Màu: {COL_NAMES.get(col, col)}\n"
-        f"• Góc quay: {FLIP_NAMES.get(flip, flip)} | Chuyển: {TRANS_NAMES.get(trans, trans)}\n"
-        f"• Hỏi mỗi video: {ask_line}"
+        f"• Nâng cao: Phủ {OV_NAMES.get(ov, ov)} · {COL_NAMES.get(col, col)} · {TRANS_NAMES.get(trans, trans)}"
     )
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu dựng: {RM_NAMES.get(rm, rm)}", callback_data="vid:sub:rm")],
@@ -435,23 +460,11 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     keyboard.extend([
         [
             InlineKeyboardButton(f"🧩 Khung: {tpl_short}", callback_data="vid:sub:tpl"),
-            InlineKeyboardButton(f"🎨 Màu: {COL_NAMES.get(col, col)}", callback_data="vid:sub:col"),
-        ],
-        [
-            InlineKeyboardButton(f"🖼 Phủ: {OV_NAMES.get(ov, ov)}", callback_data="vid:sub:ov"),
-            InlineKeyboardButton(f"✨ Chuyển: {TRANS_NAMES.get(trans, trans)}", callback_data="vid:sub:trans"),
-        ],
-        [
-            InlineKeyboardButton(f"🔄 Góc: {FLIP_NAMES.get(flip, flip)}", callback_data="vid:sub:flip"),
-            InlineKeyboardButton(lofi_btn, callback_data="vid:toggle_lofi"),
-        ],
-        [
             InlineKeyboardButton(f"🎙️ Giọng: {voice_btn_val}", callback_data="vid:sub:voice"),
-            InlineKeyboardButton(preset_btn, callback_data="vid:sub:presets"),
         ],
         [
-            InlineKeyboardButton(ask_btn, callback_data="vid:toggle_ask_sp"),
-            InlineKeyboardButton("♻️ Đặt lại", callback_data="act:reset"),
+            InlineKeyboardButton(preset_btn, callback_data="vid:sub:presets"),
+            InlineKeyboardButton("⚙️ Cài đặt nâng cao", callback_data="vid:sub:adv"),
         ],
     ])
     return text, InlineKeyboardMarkup(keyboard)

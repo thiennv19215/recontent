@@ -1067,25 +1067,25 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if action.startswith("set_col:"):
                 prefs["color_preset"] = action.split(":", 1)[1]
                 _save_prefs()
-                t, m = _build_video_settings_card(prefs)
+                t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_ov:"):
                 prefs["overlay_mode"] = action.split(":", 1)[1]
                 _save_prefs()
-                t, m = _build_video_settings_card(prefs)
+                t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_flip:"):
                 prefs["flip_mode"] = action.split(":", 1)[1]
                 _save_prefs()
-                t, m = _build_video_settings_card(prefs)
+                t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_trans:"):
                 prefs["transition"] = action.split(":", 1)[1]
                 _save_prefs()
-                t, m = _build_video_settings_card(prefs)
+                t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action.startswith("set_tpl:"):
@@ -1169,6 +1169,21 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     prefs["voice"] = v_val
                     _save_prefs()
                 t, m = _build_video_settings_card(prefs)
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "adv_lofi":
+                prefs["with_lofi"] = not bool(prefs.get("with_lofi", False))
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="adv")
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "adv_ask_sp":
+                cur_ask = _is_ask_sp_enabled(prefs)
+                prefs["ask_sp"] = not cur_ask
+                if prefs.get("run_mode") == "ai_review_sp":
+                    prefs["run_mode"] = "ai_review"
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action == "toggle_lofi":
