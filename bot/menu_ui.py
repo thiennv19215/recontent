@@ -26,12 +26,12 @@ CHANNEL_PRESET_KEYS = (
 )
 
 RM_NAMES = {
-    "ai_review": "AI Review tự động",
+    "ai_review": "AI Tự động (Full)",
     "split_2": "2 video song song",
     "ai_rewrite": "Viết lại thoại gốc",
     "hook_auto": "Chỉ Hook 3s đầu",
     "manual": "Tự nhập / Gửi audio",
-    "color_only": "Chỉ đổi màu reup",
+    "color_only": "Chỉ đổi màu (Sạch)",
 }
 COL_NAMES = {"natural_warm": "Sáng tự nhiên", "dark_matte": "Đen mờ"}
 OV_NAMES = {"full": "Full video", "hook_3s": "3.2s đầu", "off": "Không phủ"}
@@ -144,10 +144,19 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         return text, InlineKeyboardMarkup(keyboard)
 
     if submenu == "rm":
-        text = "🎯 CHỌN KIỂU LÀM VIDEO"
+        text = (
+            "🎯 CHỌN KIỂU DỰNG VIDEO\n"
+            f"Đang dùng: {RM_NAMES.get(rm, rm)}\n\n"
+            "• 🤖 AI Tự động (Full): AI tự viết thẻ + thoại theo Chế độ đã chọn (Kể chuyện / Review / Hài hước / Tin tức)\n"
+            "• 🪞 2 video song song: Ghép 2 clip chạy song song + thoại AI\n"
+            "• 📝 Viết lại thoại gốc: Bóc thoại gốc rồi paraphrase ~20–30% cho tự nhiên\n"
+            "• ⚡ Chỉ Hook 3s đầu: Chỉ đọc câu mở 3.2s đầu + gắn thẻ\n"
+            "• 🎤 Tự nhập / Gửi audio: Tự gõ tiêu đề, kịch bản hoặc gửi file thu âm riêng\n"
+            "• 🎨 Chỉ đổi màu (Sạch): Chỉ lọc màu & xóa metadata, không chèn chữ/giọng"
+        )
         keyboard = [
             [
-                InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Review tự động"), callback_data="vid:set_rm:ai_review"),
+                InlineKeyboardButton(_p(rm == "ai_review", "🤖 AI Tự động (Full)"), callback_data="vid:set_rm:ai_review"),
                 InlineKeyboardButton(_p(rm == "split_2", "🪞 2 video song song"), callback_data="vid:set_rm:split_2"),
             ],
             [
@@ -156,7 +165,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             ],
             [
                 InlineKeyboardButton(_p(rm == "manual", "🎤 Tự nhập / Gửi audio"), callback_data="vid:set_rm:manual"),
-                InlineKeyboardButton(_p(rm == "color_only", "🎨 Chỉ đổi màu reup"), callback_data="vid:set_rm:color_only"),
+                InlineKeyboardButton(_p(rm == "color_only", "🎨 Chỉ đổi màu (Sạch)"), callback_data="vid:set_rm:color_only"),
             ],
             [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
         ]
@@ -404,8 +413,8 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     text = (
         "🎛️ CÀI ĐẶT BOT EDIT VIDEO\n\n"
         f"{preset_line}"
-        f"• Kiểu làm: {RM_NAMES.get(rm, rm)}\n"
-        f"• Văn phong: {style_line}\n"
+        f"• Kiểu dựng: {RM_NAMES.get(rm, rm)}\n"
+        f"• Nội dung: {style_line}\n"
         f"• Mẫu khung: {tpl_full}\n"
         f"• Giọng đọc: {voice_line} | Nhạc: {lofi_line}\n"
         f"{hook_line}"
@@ -415,7 +424,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         f"• Hỏi mỗi video: {ask_line}"
     )
     keyboard = [
-        [InlineKeyboardButton(f"🎯 Kiểu làm: {RM_NAMES.get(rm, rm)}", callback_data="vid:sub:rm")],
+        [InlineKeyboardButton(f"🎯 Kiểu dựng: {RM_NAMES.get(rm, rm)}", callback_data="vid:sub:rm")],
         [
             InlineKeyboardButton(style_btn, callback_data="vid:sub:style"),
             InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener"),
