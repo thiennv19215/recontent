@@ -349,7 +349,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                     InlineKeyboardButton("➕ Thêm mẫu Hook", callback_data="vid:edit_hook_opener"),
                     InlineKeyboardButton("🗑 Xóa bớt mẫu", callback_data="vid:sub:del_hook"),
                 ],
-                [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (4 mẫu)", callback_data="vid:add_news_hooks")],
+                [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (10 mẫu)", callback_data="vid:add_news_hooks")],
                 [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
             ]
         else:
@@ -361,7 +361,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             )
             keyboard = [
                 [InlineKeyboardButton("➕ Thêm mẫu Hook đầu tiên", callback_data="vid:edit_hook_opener")],
-                [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (4 mẫu)", callback_data="vid:add_news_hooks")],
+                [InlineKeyboardButton("⚡ Nạp bộ Hook Giật Tít Bản Tin (10 mẫu)", callback_data="vid:add_news_hooks")],
                 [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
             ]
         return text, InlineKeyboardMarkup(keyboard)

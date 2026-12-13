@@ -1128,6 +1128,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     "Vứt ngay đồ cũ lỉnh kỉnh đi, thử đúng một lần [sp] này là thấy nhàn hơn hẳn.",
                     "Khó tin thật sự, nhìn nhỏ gọn vậy mà [sp] này xử lý gọn băng trong vài giây.",
                     "Đổi gấp sang [sp] này đi mọi người, chứ dùng kiểu cũ vừa tốn công vừa bực mình.",
+                    "Hóa ra lâu nay mình toàn làm sai cách, dùng thử [sp] này mới thấy khác biệt hẳn.",
+                    "Đừng dại dùng kiểu cũ nữa, xem [sp] này xử lý ngay trên tay chỉ mất vài giây nè.",
+                    "Đang rần rần mấy hôm nay cũng có lý do cả, thử tận tay [sp] này mới hiểu vì sao.",
+                    "Tưởng mấy món nhỏ nhỏ này bình thường, ai dè [sp] làm được việc thật sự.",
+                    "Ít ai ngờ chỉ đổi sang [sp] này thôi mà sinh hoạt hằng ngày nhẹ đi bao nhiêu.",
+                    "Thẳng thắn đánh giá thực tế thì [sp] này ăn đứt mấy kiểu cũ lỉnh kỉnh trước đây.",
                 ])
                 _append_hook_lines(prefs, news_pack)
                 t, m = _build_video_settings_card(prefs, submenu="hook_opener")

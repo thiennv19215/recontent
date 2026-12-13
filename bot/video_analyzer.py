@@ -232,6 +232,16 @@ _STORY_ANGLES: list[tuple[str, str, str]] = [
         "Kể tự nhiên như vừa tình cờ biết thêm một mẹo/món đồ giúp sinh hoạt gọn hẳn đi, giọng gần gũi như đang nói chuyện ngoài đời.",
         "Không văn mẫu quảng cáo hay câu hô hào sáo rỗng.",
     ),
+    (
+        "theanh28_breaking",
+        "Giật tít kiểu bản tin nóng Thế Anh 28 / Beatvn: câu ngắn gắt, chặn lướt bằng sự thật bất ngờ hoặc cảnh báo thói quen cũ ai cũng dính (KHÔNG giá, KHÔNG từ cấm).",
+        "Phong cách kiểu: 'Vứt ngay cách cũ đi, hóa ra lâu nay mình toàn làm mất công vô ích.' hoặc 'Đang rần rần mấy hôm nay vì cái chi tiết nhỏ xíu này đây.'",
+    ),
+    (
+        "danh_gia_thuc_te",
+        "Giọng 'Đánh giá thực tế' nói thẳng không nể nang: chỉ thẳng lỗi hay gặp ở đồ cũ rồi quay xe sang trải nghiệm thật trên tay (KHÔNG nói giá rẻ/đắt hay khuyến mãi).",
+        "Phong cách kiểu: 'Nhìn ngoài tưởng bình thường, ai dè cầm test thử mới thấy đồ cũ ở nhà thua xa.'",
+    ),
 ]
 
 _PERSONAS: list[tuple[str, str]] = [
@@ -257,6 +267,10 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
     (
         "tribe_need",
         "Tầng 1: 5-9 từ IN HOA gọi đúng nỗi phiền của tệp khách, đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-20 từ nêu cách sản phẩm giải quyết gọn. Tham khảo (sản phẩm khác): 'HAY RỬA NỒI CHẢO {NGÁN NHẤT DÍNH MỠ} || Bấm nhẹ là bọt tự ra, chà sạch nhanh mà tay không phải chạm nước rửa chén'",
+    ),
+    (
+        "theanh28_headline",
+        "Tầng 1: 5-9 từ IN HOA giật tít gắt kiểu Thế Anh 28 / Đánh Giá Thực Tế (lệnh chặt thói quen cũ hoặc lật sự thật bất ngờ), đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-18 từ chốt thẳng lý do thực tế không nói giá. Tham khảo (sản phẩm khác): 'VỨT NGAY CÁCH CŨ {MẤT CÔNG NÀY ĐI} || Thử đổi sang loại có khung định vị sẵn, đặt nhẹ lên là tự thẳng tắp'",
     ),
 ]
 
