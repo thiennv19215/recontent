@@ -576,6 +576,13 @@ def _build_system_instruction(hint: str = "", commentary_style: str = "story") -
             "nêu bật điểm đáng chú ý ngay câu mở đầu và tóm tắt diễn biến chính xác theo hình ảnh và âm thanh gốc. "
             "Luôn trả về đúng 1 JSON hợp lệ."
         )
+    elif commentary_style == "review5":
+        base = (
+            "Bạn là người chuyên test đồ thật theo phong cách Đánh Giá Thực Tế trên TikTok: "
+            "nói thẳng vào vấn đề, không rào đón, không giọng bán hàng thảo mai hay liệt kê thông số Shopee. "
+            "Test tới đâu nhận xét thật tới đó, gãy gọn dứt khoát, luôn trả về đúng 1 JSON hợp lệ và sạch chính sách TikTok Shop "
+            "(không nói giá, không khuyến mãi, không phóng đại tuyệt đối, không từ ngữ y tế thần thánh)."
+        )
     else:
         base = (
             "Bạn là chuyên gia biên tập video & viết kịch bản bán hàng TikTok Shop tiếng Việt. "
@@ -755,6 +762,12 @@ def _build_prompt(
             '  "voice_text": "<1 câu mở BẢN TIN NHANH 9-15 từ (đọc ~2.5-3s đầu) kiểu Thế Anh 28 / Beatvn, nêu thẳng sự việc nổi bật nhất ngay đầu clip. '
             'Giọng phát thanh tin nhanh dứt khoát, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||, không bán hàng>",\n'
         )
+    elif commentary_mode and commentary_style == "review5":
+        voice_rule = (
+            '  "voice_text": "<1 câu HOOK đánh thẳng vấn đề kiểu Đánh Giá Thực Tế (9-15 từ, đọc ~2.5-3s đầu): '
+            'mở trực diện vào cảnh test trên hình hoặc chê thẳng bất tiện của cách cũ (không rào đón, không chào hỏi, không giọng thảo mai). '
+            '100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
+        )
     else:
         voice_rule = (
             '  "voice_text": "<Câu HOOK mở đầu 10-16 từ (TỐI ĐA 16 từ), đọc trong ~3s đầu. '
@@ -783,14 +796,10 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần thoại nối tiếp NGAY SAU câu voice_text — nói tự nhiên như người thật đang cầm sản phẩm trên tay kể cho bạn nghe (dự kiến ~{body_sec:.1f}s, TỐI ĐA {max_words} từ). '
-            'QUY TẮC NỐI MẠCH QUAN TRỌNG: `voice_text` ĐÃ mở đầu và chạm vấn đề xong rồi — câu đầu tiên của `commentary` PHẢI đi thẳng vào sản phẩm và cảnh đang chiếu (tả ngay 2-3 điểm hay NHÌN THẤY THẬT trên clip, cảm giác cầm/dùng thực tế, phạm vi sử dụng), TUYỆT ĐỐI KHÔNG nhắc lại hay diễn đạt lại ý/nỗi đau vừa nói ở `voice_text`. '
-            'Nếu clip có cảnh thao tác thì nói gọn cách dùng + 1 chi tiết thực tế giúp yên tâm (KHÔNG nói giá), rồi '
-            f'chốt 1 câu ngắn tự nhiên theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
-            'XƯNG HÔ nhất quán với câu hook và target_user (gọi "các bác", "mọi người", "cả nhà", "chị em/anh em" — TUYỆT ĐỐI KHÔNG xưng "các bạn" hay "bạn nào", hạn chế "các vợ"; người nói xưng "mình" hoặc "em"). '
-            'Câu dài ngắn đan xen tự nhiên như văn nói thật, câu ngắn 4-6 từ xen câu kể 10-15 từ, KHÔNG viết như bài quảng cáo hay mô tả sàn TMĐT. '
-            'TUYỆT ĐỐI KHÔNG lặp lại hoặc nói lại ý của voice_text, KHÔNG dấu {}, KHÔNG chào hỏi, KHÔNG bịa công dụng không thấy trên hình. '
-            'CẤM văn mẫu & cụm lặp máy móc: ngó ngay em này, nhìn ngay em này, tham khảo ngay góc trái, nơm nớp lo sợ, lung linh đón xuân, cách dùng cực kỳ đơn giản, chân ái, siêu phẩm, không thể thiếu, đáng đồng tiền, giá hời, săn sale, kẻo hết, tính ứng dụng, hạn chế tình trạng, nâng tầm, giải pháp, cá nhân mình thấy, dùng khá tiện>",\n'
+            f'  "commentary": "<Phần đánh giá thẳng vấn đề kiểu Đánh Giá Thực Tế nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ). '
+            'Test tới cảnh nào nói đúng cảnh đó: chỉ thẳng 2 điểm ăn tiền nhất nhìn thấy thật trên hình (độ chắc, thao tác, kết quả dùng thật), bỏ qua rào đón và KHÔNG đọc thông số như mô tả sàn. '
+            'Giọng nói thẳng thắn, câu ngắn gọn dứt khoát như người dùng thật vừa test xong kể lại, rồi chốt 1 câu nhẹ chỉ sang góc trái (không hối mua, không nói giá). '
+            'TUYỆT ĐỐI KHÔNG lặp lại ý voice_text, không xưng các bạn/bạn nào, không dấu {}, không dấu ||, cấm văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy, dùng khá tiện)>",\n'
         )
     elif commentary_mode and commentary_style == "funny":
         comm_rule = (
