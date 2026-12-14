@@ -780,15 +780,15 @@ def analyze_videos(
         vt_words = vt_clean.split()
         vt_core = {w for w in vt_words if len(w) > 1 and w not in _STOP}
         sents_c = [s.strip() for s in re.split(r"(?<=[.!?…])\s+|\n+", commentary_str) if s.strip()]
-        if len(vt_words) >= 4 and len(sents_c) >= 2:
+        if vt_words and sents_c:
             fs_clean = re.sub(r"[^\w\s]", "", sents_c[0].lower()).strip()
             fs_words = fs_clean.split()
             fs_core = {w for w in fs_words if len(w) > 1 and w not in _STOP}
             overlap = (len(vt_core & fs_core) / max(1, min(len(vt_core), len(fs_core)))) if (vt_core and fs_core) else 0.0
             is_dup = (
                 fs_clean == vt_clean
-                or (len(fs_words) >= 4 and fs_words[:4] == vt_words[:4])
-                or (len(vt_core & fs_core) >= 4 and overlap >= 0.55)
+                or (len(sents_c) > 1 and len(vt_core & fs_core) >= 4 and overlap >= 0.75
+                    and len(fs_core - vt_core) <= 1)
             )
             if is_dup:
                 print(f"[SCRIPT][DEDUP] Bỏ câu đầu phần thân trùng ý Hook ({overlap:.0%}): {sents_c[0]}", flush=True)

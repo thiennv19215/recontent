@@ -260,7 +260,6 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "pending_hook": "",
         "product_info": "",
         "saved_hook_opener": "",
-        "saved_hook_idx": 0,
         "use_hook_bank": False,
         "channel_presets": {},
         "active_preset": "",
@@ -538,7 +537,7 @@ async def cmd_savehook(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     if raw.lower() in {"clear", "xoa", "xóa"}:
         prefs["saved_hook_opener"] = ""
-        prefs["saved_hook_idx"] = 0
+        prefs.get("recent_bank_hooks", {}).pop(_history_scope(user_id, prefs), None)
         prefs["use_hook_bank"] = False
         _save_prefs()
         await update.message.reply_text("🗑 Đã xóa toàn bộ Kho Mẫu Hook.")
@@ -1151,7 +1150,6 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 if 0 <= idx_h < len(lines_h):
                     lines_h.pop(idx_h)
                     prefs["saved_hook_opener"] = "\n".join(lines_h)
-                    prefs["saved_hook_idx"] = 0
                     if not lines_h:
                         prefs["use_hook_bank"] = False
                     _save_prefs()
@@ -1166,7 +1164,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if action == "clear_hook_opener":
                 HOOK_OPENER_WAITING.discard(user.id)
                 prefs["saved_hook_opener"] = ""
-                prefs["saved_hook_idx"] = 0
+                prefs.get("recent_bank_hooks", {}).pop(_history_scope(user.id, prefs), None)
                 prefs["use_hook_bank"] = False
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs, submenu="hook_opener")
@@ -1245,7 +1243,6 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     for k in CHANNEL_PRESET_KEYS:
                         if k in snap:
                             prefs[k] = snap[k]
-                    prefs["saved_hook_idx"] = 0
                     prefs["active_preset"] = pname
                     _save_prefs()
                 t, m = _build_video_settings_card(prefs)
@@ -1279,12 +1276,15 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 return
 
             src_path = Path(sess["video_path"])
+            paths = [src_path, *(Path(p) for p in sess.get("extra_paths", []))]
+            draft_args = dict(user_id=user.id, source=paths, hint=sess.get("hint", ""),
+                              custom_hook=sess.get("custom_hook", ""), manual_start=sess.get("manual_start"))
             if action == "hook_auto":
                 MANUAL_SESSIONS.pop(user.id, None)
                 if prefs["overlay_mode"] == "off":
                     prefs["overlay_mode"] = "hook_3s"
                 await query.edit_message_text("Đang phân tích & dựng Hook 3s tự động...")
-                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), "")
+                plan = await _analyze_draft(**draft_args)
                 await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True)
             elif action == "ai_review":
                 MANUAL_SESSIONS.pop(user.id, None)
@@ -1292,7 +1292,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     prefs["overlay_mode"] = "hook_3s"
                 prefs["commentary_mode"] = "review5"
                 await query.edit_message_text("AI đang xem video & viết kịch bản Review 5 nhịp để bạn duyệt...")
-                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), "", "review5")
+                plan = await _analyze_draft(**draft_args, style="review5")
                 await _send_review_prompt(query.message, user.id, src_path, plan)
             elif action == "ai_rewrite":
                 MANUAL_SESSIONS.pop(user.id, None)
@@ -1300,12 +1300,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     prefs["overlay_mode"] = "hook_3s"
                 prefs["commentary_mode"] = "rewrite"
                 await query.edit_message_text("AI đang nghe thoại gốc & viết lại nhẹ giữ nguyên cấu trúc để bạn duyệt...")
-                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), "", "rewrite")
+                plan = await _analyze_draft(**draft_args, style="rewrite")
                 await _send_review_prompt(query.message, user.id, src_path, plan)
             elif action == "color_only":
                 MANUAL_SESSIONS.pop(user.id, None)
                 await query.edit_message_text("Đang xử lý đổi màu reup (không phủ)...")
-                paths = [src_path, *(Path(p) for p in sess.get("extra_paths", []))]
                 await _render_color_only(query.message, user.id, paths, sess.get("hint", ""), cleanup_src=True)
             elif action == "manual":
                 sess["step"] = "wait_title"
@@ -1688,6 +1687,12 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
     elif sess["step"] == "wait_commentary":
         MANUAL_SESSIONS.pop(user.id, None)
         src_path = Path(sess["video_path"])
+        script = _extract_exact_script(txt)
+        if script:
+            paths = [src_path, *(Path(p) for p in sess.get("extra_paths", []))]
+            await _run_ai_pipeline(update.message, user.id, paths, sess.get("hint", ""), "",
+                                   sess.get("manual_start"), script=script)
+            return
         plan = await _manual_plan(user.id, src_path, sess)
         plan["commentary"] = txt
         await _enqueue_render_plan(update.message, user.id, src_path, plan, cleanup_src=True)
@@ -1740,13 +1745,14 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
             "skip_hook_voice": True,
             "title_slug": "voice_clip_video",
         }
-    elif manual_start is not None and custom_hook and not extra_paths and not resolve_hook(custom_hook).template:
+    elif manual_start is not None and custom_hook and not extra_paths and not resolve_hook(custom_hook).template and "[" not in custom_hook:
+        card = resolve_hook(custom_hook).card or custom_hook
         plan = {
             "hook_start": manual_start,
             "main_start": 0.0,
             "main_end": 0.0,
-            "hook_text": custom_hook,
-            "voice_text": re.sub(r"[{}]", "", custom_hook.split("||", 1)[0]).strip(),
+            "hook_text": card,
+            "voice_text": "",
             "commentary": "",
             "commentary_audio": str(audio_path),
             "skip_hook_voice": True,
@@ -2015,9 +2021,15 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     hint, custom_hook, manual_start = _parse_caption_or_hook(
         msg.caption or "", prefs.get("pending_hook", ""), is_forwarded=is_forwarded
     )
-    if prefs.get("pending_hook") and prefs.get("run_mode") != "color_only":
-        prefs["pending_hook"] = ""
-        _save_prefs()
+    pending = prefs.get("pending_hook", "")
+
+    def consume_pending() -> None:
+        # A failed download or an unrelated caption must not use up /hook.
+        if pending and custom_hook and prefs.get("pending_hook") == pending:
+            _, direct, _ = _parse_caption_or_hook(msg.caption or "", "", is_forwarded=is_forwarded)
+            if not direct:
+                prefs["pending_hook"] = ""
+                _save_prefs()
     # Caption directive typed by the user for THIS video (sp:/thoại:) -> no need to ask again
     cap_hint = hint.strip()
     saved_sp = str(prefs.get("product_info", "")).strip()
@@ -2040,6 +2052,8 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             traceback.print_exc()
             await msg.reply_text(f"Không tải được video trong album: {exc}")
             return
+        if run_mode != "color_only":
+            consume_pending()
         if gid not in MEDIA_GROUP_BUFFERS:
             MEDIA_GROUP_BUFFERS[gid] = {
                 "paths": [src_path],
@@ -2056,7 +2070,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             buf = MEDIA_GROUP_BUFFERS[gid]
             if _extract_exact_script(hint) or (cap_hint and not buf.get("cap_hint")):
                 buf.update(cap_hint=cap_hint, hint=hint)
-            if custom_hook and not buf.get("custom_hook"):
+            if custom_hook and (not buf.get("custom_hook") or msg.caption):
                 buf.update(custom_hook=custom_hook, manual_start=manual_start)
             MEDIA_GROUP_BUFFERS[gid]["task"].cancel()
             MEDIA_GROUP_BUFFERS[gid]["task"] = _spawn_bg_task(_process_media_group_after_delay(gid))
@@ -2107,6 +2121,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 await dl_msg.delete()
             except Exception:
                 pass
+            consume_pending()
             if run_mode == "split_2":
                 prev = SPLIT2_WAITING.pop(user.id, None)
                 if prev and Path(prev["path"]).exists() and (time.time() - prev.get("ts", 0)) < 1800:
@@ -2175,6 +2190,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         except BadRequest as exc:
             await dl_msg.edit_text(f"Không tải được video: {exc}")
             return
+        consume_pending()
         MANUAL_SESSIONS[user.id] = {
             "video_path": str(src_path),
             "step": "wait_commentary",

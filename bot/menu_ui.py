@@ -333,14 +333,17 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     hook_bank_on = bool(prefs.get("use_hook_bank", False)) and bool(saved_hooks)
     if submenu == "hook_opener":
         if saved_hooks:
-            listed = "\n".join(f"{i + 1}. {ln}" for i, ln in enumerate(saved_hooks[:15]))
-            more = f"\n… (+{len(saved_hooks) - 15} mẫu khác)" if len(saved_hooks) > 15 else ""
-            st_line = "✅ Đang BẬT — mỗi video tự xoay 1 mẫu & AI tự điền đúng tên sản phẩm" if hook_bank_on else "⏸ Đang TẮT — AI tự viết đa dạng (kho mẫu vẫn giữ nguyên)"
+            listed = "\n".join(
+                f"{i + 1}. {line[:100]}{'…' if len(line) > 100 else ''}"
+                for i, line in enumerate(saved_hooks)
+            )
+            st_line = "✅ Đang bật. AI chọn mẫu hợp cảnh và tránh mẫu vừa dùng." if hook_bank_on else "⏸ Đang tắt. Các mẫu đã lưu vẫn được giữ."
             text = (
                 f"🎣 KHO MẪU HOOK MỞ ĐẦU ({len(saved_hooks)} mẫu)\n"
                 f"Trạng thái: {st_line}\n\n"
-                f"{listed}{more}\n\n"
-                "💡 Bạn có thể viết có `[sp]` hoặc viết câu mẫu tự nhiên — AI sẽ giữ đúng khung câu và tự điền tên sản phẩm của từng video!"
+                f"{listed}\n\n"
+                "Dùng [sp] để điền tên sản phẩm. Kho mẫu áp dụng cho kể chuyện và review.\n"
+                "Gửi hook: kèm câu muốn đọc hoặc /hook cho video tiếp theo. Gửi tieude: để chỉ đặt chữ trên thẻ. Kịch bản đầy đủ luôn được ưu tiên."
             )
             toggle_lbl = "⏸ Tạm tắt (về AI tự viết)" if hook_bank_on else "▶️ Bật dùng Kho Mẫu"
             keyboard = [
@@ -357,7 +360,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
                 "🎣 KHO MẪU HOOK MỞ ĐẦU (Đang trống)\n\n"
                 "Hiện AI đang tự viết câu mở đầu đa dạng.\n\n"
                 "💡 Tùy chọn thêm: bạn có thể nạp dần các mẫu Hook hay vào đây (vd: `Nhìn nhỏ vậy thôi chứ [sp] này làm được việc phết`), "
-                "bot sẽ xoay vòng từng mẫu và AI tự điền đúng sản phẩm của mỗi video!"
+                "AI chọn mẫu hợp cảnh và điền tên sản phẩm. Gửi hook: để dùng câu riêng, hoặc tieude: để chỉ đặt chữ trên thẻ."
             )
             keyboard = [
                 [InlineKeyboardButton("➕ Thêm mẫu Hook đầu tiên", callback_data="vid:edit_hook_opener")],
@@ -370,7 +373,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         text = "🗑 CHỌN MẪU HOOK MUỐN XÓA:"
         keyboard = [
             [InlineKeyboardButton(f"❌ {i + 1}. {ln[:38]}{'…' if len(ln) > 38 else ''}", callback_data=f"vid:del_hook:{i}")]
-            for i, ln in enumerate(saved_hooks[:15])
+            for i, ln in enumerate(saved_hooks)
         ]
         if saved_hooks:
             keyboard.append([InlineKeyboardButton("🗑 Xóa toàn bộ kho mẫu", callback_data="vid:clear_hook_opener")])
