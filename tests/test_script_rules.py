@@ -40,7 +40,7 @@ class ScriptRulesTests(unittest.TestCase):
         plan = _plan_durations([10], commentary_style="review5")
         self.assertAlmostEqual(plan["target_total"], 9.4)
         self.assertLessEqual(plan["max_words"], 24)
-        self.assertEqual(_plan_durations([60], commentary_style="review5")["max_words"], 65)
+        self.assertEqual(_plan_durations([60], commentary_style="review5")["max_words"], 85)
 
     def test_split_uses_parallel_footage(self):
         self.assertLess(_plan_durations([10], "split_2")["target_total"], 6)

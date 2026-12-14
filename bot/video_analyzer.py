@@ -324,7 +324,8 @@ def _build_prompt(
         "hook_text": custom_hook.strip() or (
             "Tầng 1 IN HOA cực gọn 3–6 từ, đặt {...} quanh 2–3 từ khóa khớp câu mở"
             + (", có tên ngắn sản phẩm 2–4 từ" if sales and hint.strip() else "")
-            + " || Tầng 2 thật ngắn 6–11 từ chốt đúng điểm đắt (tổng cả thẻ chỉ 9–16 từ)"
+            + " || Tầng 2 thật ngắn 6–11 từ chốt đúng điểm đắt"
+            + (" (nên cài nhẹ dạng bằng bát phở hoặc bằng bữa sáng, không nói giá số)" if sales else "")
         ),
         "voice_text": "" if hook.script else (hook.voice or hook.template or "Một câu mở ngắn gọn 8–12 từ để đọc"),
         "title_slug": "ten_khong_dau_gach_duoi",

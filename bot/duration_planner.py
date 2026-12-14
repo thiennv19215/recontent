@@ -34,7 +34,7 @@ def _plan_durations(durations: list[float], layout_mode: str = "single",
     else:
         available = max(0.0, sum(durations) - HOOK_SECONDS)
         est_total = HOOK_SECONDS + body_target(available, HOOK_SECONDS, TRANSITION_SECONDS) - TRANSITION_SECONDS
-    est_total = min(25.0 if commentary_style == "review5" else 50.0, est_total)
+    est_total = min(30.0 if commentary_style == "review5" else 65.0, est_total)
     return _budget_for_total(est_total, commentary_style)
 
 
@@ -42,9 +42,7 @@ def _budget_for_total(est_total: float, commentary_style: str) -> dict:
     body_sec = max(0.0, est_total - HOOK_SECONDS - 0.35)
     max_words = int(body_sec * TTS_WORDS_PER_SEC)
     if commentary_style == "review5":
-        max_words = min(65, max_words)
-    else:
-        max_words = min(110, max_words)
+        max_words = min(85, max_words)
     min_words = min(max_words, int(body_sec * 2.8))
     n_segs_min = max(1, min(14, int(body_sec / 2.8)))
     n_segs_max = min(32, max(n_segs_min + 1, int(body_sec / 1.5)))
