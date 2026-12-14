@@ -501,7 +501,7 @@ def _plan_durations(
     body_sec = max(3.0, est_total - 3.55)
     max_words = max(12, int(round(body_sec * TTS_WORDS_PER_SEC)))
     if commentary_style == "review5":
-        max_words = min(105, max_words)
+        max_words = min(85, max_words)
     min_words = max(8, min(max_words, int(round(body_sec * 2.8))))
     return {
         "target_total": est_total,
@@ -739,7 +739,7 @@ def _build_prompt(
     else:
         hook_rule = (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
-            f'Tầng 1: 5-9 từ IN HOA SẮC NÉT, ĐÁNH THẲNG ĐIỂM ĐINH HOẶC NỖI ĐAU ĐỂ CHẶN LƯỚT (cấm viết nhạt/chung chung kiểu TIỆN LỢI, DỄ DÙNG), {product_in_card_req}đặt {{...}} quanh 2-4 từ đinh đắt giá nhất để tô màu nhấn || '
+            f'Tầng 1: 5-9 từ IN HOA SẮC NÉT, ĐÁNH THẲNG ĐIỂM ĐINH HOẶC NỖI ĐAU ĐỂ CHẶN LƯỚT (cấm viết nhạt/chung chung kiểu TIỆN LỢI, DỄ DÙNG), {product_in_card_req}đặt {{...}} quanh 2-4 từ đinh ở cuối hoặc giữa Tầng 1 RỒI MỚI ĐẾN dấu || (tuyệt đối KHÔNG đặt || trước {{...}}) || '
             'Tầng 2: 12-20 từ văn nói sắc gọn làm rõ vì sao món này giải quyết gọn nỗi phiền hoặc khác hẳn đồ cũ (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
@@ -810,11 +810,12 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần thân review kiểu Đánh Giá Thực Tế nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ, nhịp ~22-34s tổng clip). '
+            f'  "commentary": "<Phần thân review kiểu Đánh Giá Thực Tế nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, GỌN 65-{max_words} từ, nhịp ~22-30s tổng clip). '
             'Giữ giọng bản tin khách quan ngôi thứ 3 (KHÔNG xưng mình/em/anh em/các bác): '
-            'tả thực 2-3 câu mạch lạc về chất liệu, thiết kế, độ tiện dụng và công năng đang cầm/test trên hình (tránh liệt kê máy móc). '
+            'nói bằng văn nói tự nhiên về chất liệu, thiết kế, độ tiện dụng và công năng đang cầm/test trên hình (100% tiếng Việt thuần Việt, KHÔNG chèn từ tiếng Anh như Type-C/Lightning/LED/USB). '
             f'Chốt DUY NHẤT 1 câu ngắn theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]} (không gộp 2 lời kêu gọi vào cùng 1 câu). '
-            'TUYỆT ĐỐI KHÔNG lặp lại ý voice_text, KHÔNG nói giá/ship/khuyến mãi, không dấu {}, không dấu ||, cấm văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy)>",\n'
+            'CẤM TUYỆT ĐỐI văn viết/dịch thuật máy móc (Thiết bị..., Điểm đáng chú ý là..., Thêm vào đó..., cho phép..., nạp năng lượng, một cách thuận tiện, sở hữu thiết kế..., chân ái, siêu phẩm, không thể thiếu), '
+            'KHÔNG lặp lại ý voice_text, KHÔNG nói giá/ship/khuyến mãi, không dấu {}, không dấu ||>",\n'
         )
     elif commentary_mode and commentary_style == "funny":
         comm_rule = (
