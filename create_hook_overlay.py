@@ -234,7 +234,7 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
         if sub and len(title.split()) <= 5 and len((title + " " + sub).split()) <= 12:
             title = f"{title} {sub}".strip()
         sub = ""
-        heading = parse_highlight_tokens(title.upper())
+        heading = parse_highlight_tokens(title)
         detail = []
     elif single:
         title, sub = sub or title, ""
