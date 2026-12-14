@@ -8,20 +8,32 @@ from pathlib import Path
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 
+def _gemini_keys_list() -> list[tuple[str, str]]:
+    """Return ordered deduplicated (role, key) list of configured Gemini keys."""
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    primary = os.getenv("GEMINI_API_KEY", "").strip()
+    if primary:
+        seen.add(primary)
+        out.append(("Chính", primary))
+    for k in os.getenv("GEMINI_API_KEYS", "").split(","):
+        ks = k.strip()
+        if ks and ks not in seen:
+            seen.add(ks)
+            out.append((f"Xoay vòng #{len(out) + 1}", ks))
+    backup = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
+    if backup and backup not in seen:
+        seen.add(backup)
+        out.append(("Dự phòng", backup))
+    return out
+
+
 def _gemini_keys_summary() -> str:
     """Return masked count & last-4 suffixes of all configured Gemini keys."""
-    raw = [os.getenv("GEMINI_API_KEY", "").strip()]
-    raw.extend(k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip())
-    backup = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
-    if backup:
-        raw.append(backup)
-    keys: list[str] = []
-    for k in raw:
-        if k and k not in keys:
-            keys.append(k)
+    keys = _gemini_keys_list()
     if not keys:
         return "Chưa cấu hình"
-    tails = ", ".join(f"...{k[-4:]}" if len(k) >= 4 else k for k in keys)
+    tails = ", ".join(f"...{k[-4:]}" if len(k) >= 4 else k for _, k in keys)
     return f"{len(keys)} key ({tails})"
 
 VOICE_LABELS: dict[str, str] = {
@@ -427,7 +439,38 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     ask_btn = "❓ Hỏi SP: Bật" if ask_active else "❓ Hỏi SP: Tắt"
     ask_line = "Bật (hỏi kịch bản / SP)" if ask_active else "Tắt (AI tự viết)"
 
+    if submenu == "keys":
+        keys = _gemini_keys_list()
+        extra_keys = [k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip()]
+        primary = os.getenv("GEMINI_API_KEY", "").strip()
+        if keys:
+            lines = [
+                f"{i + 1}. ...{k[-4:] if len(k) >= 4 else k} ({role})"
+                for i, (role, k) in enumerate(keys)
+            ]
+            body = "\n".join(lines)
+        else:
+            body = "Chưa có key nào."
+        text = (
+            "🔑 QUẢN LÝ KEY GEMINI (XOAY VÒNG)\n\n"
+            f"{body}\n\n"
+            "• Tự xoay vòng các key AIza... theo lượt và tự chuyển key khác khi lỗi/rate-limit."
+        )
+        keyboard = [[InlineKeyboardButton("➕ Thêm key mới", callback_data="vid:add_key")]]
+        for idx, ek in enumerate(extra_keys):
+            if ek != primary:
+                keyboard.append([
+                    InlineKeyboardButton(
+                        f"❌ Xóa key ...{ek[-4:] if len(ek) >= 4 else ek}",
+                        callback_data=f"vid:del_key:{idx}",
+                    )
+                ])
+        keyboard.append([InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")])
+        return text, InlineKeyboardMarkup(keyboard)
+
     if submenu == "adv":
+        keys_list = _gemini_keys_list()
+        key_btn = f"🔑 Key: {len(keys_list)} (...{keys_list[0][1][-4:]})" if keys_list else "🔑 Key Gemini"
         text = (
             "⚙️ CÀI ĐẶT NÂNG CAO\n\n"
             f"• Khung phủ: {OV_NAMES.get(ov, ov)} | Màu: {COL_NAMES.get(col, col)}\n"
@@ -451,9 +494,12 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             ],
             [
                 InlineKeyboardButton(ask_btn, callback_data="vid:adv_ask_sp"),
-                InlineKeyboardButton("♻️ Đặt lại mặc định", callback_data="act:reset"),
+                InlineKeyboardButton(key_btn, callback_data="vid:sub:keys"),
             ],
-            [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings")],
+            [
+                InlineKeyboardButton("♻️ Đặt lại mặc định", callback_data="act:reset"),
+                InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings"),
+            ],
         ]
         return text, InlineKeyboardMarkup(keyboard)
 

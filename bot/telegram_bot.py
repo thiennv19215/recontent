@@ -132,6 +132,24 @@ REVIEW_SESSIONS: dict[int, dict] = {}
 SPLIT2_WAITING: dict[int, dict] = {}
 # Users currently typing a saved opening hook sentence (or multi-line list) from /menu
 HOOK_OPENER_WAITING: set[int] = set()
+KEY_ADD_WAITING: set[int] = set()
+
+
+def _save_gemini_api_keys(keys: list[str]) -> None:
+    """Persist GEMINI_API_KEYS to os.environ and ROOT/.env."""
+    cleaned: list[str] = []
+    for k in keys:
+        ks = k.strip()
+        if ks and ks not in cleaned:
+            cleaned.append(ks)
+    val = ",".join(cleaned)
+    os.environ["GEMINI_API_KEYS"] = val
+    env_path = ROOT / ".env"
+    if env_path.exists():
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+        out_lines = [ln for ln in lines if not ln.startswith("GEMINI_API_KEYS=")]
+        out_lines.append(f"GEMINI_API_KEYS={val}")
+        env_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
 # Users currently typing a name for a new saved channel preset from /menu
 PRESET_NAME_WAITING: set[int] = set()
 # Recent finished jobs cached up to 20m (max 3 per user) so the user can click "🔄 Dựng lại kịch bản khác"
@@ -1193,6 +1211,25 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
                 return
+            if action == "add_key":
+                KEY_ADD_WAITING.add(user.id)
+                await query.message.reply_text(
+                    "🔑 Hãy dán API key Gemini mới (bắt đầu bằng `AIza...`) vào đây để thêm vào danh sách xoay vòng.\n"
+                    "(Gõ `hủy` để bỏ qua.)"
+                )
+                return
+            if action.startswith("del_key:"):
+                try:
+                    idx = int(action.split(":", 1)[1])
+                except ValueError:
+                    idx = -1
+                extra_keys = [k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip()]
+                if 0 <= idx < len(extra_keys):
+                    extra_keys.pop(idx)
+                    _save_gemini_api_keys(extra_keys)
+                t, m = _build_video_settings_card(prefs, submenu="keys")
+                await query.edit_message_text(t, reply_markup=m)
+                return
             if action == "toggle_lofi":
                 prefs["with_lofi"] = not bool(prefs.get("with_lofi", False))
                 _save_prefs()
@@ -1533,6 +1570,38 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text(
             f"✅ Đã lưu Preset kênh: 📁 {pname}\n"
             "Lần sau chỉ cần bấm vào tên kênh trong 🗂 Preset kênh là đổi toàn bộ cấu hình trong 1 chạm!",
+            reply_markup=mk,
+        )
+        return
+
+    # 0c. Adding a Gemini API key from /menu -> Key Gemini
+    if user.id in KEY_ADD_WAITING:
+        KEY_ADD_WAITING.discard(user.id)
+        if txt.lower() in {"hủy", "huy", "cancel", "off", "0"}:
+            await update.message.reply_text("⏸ Đã hủy thêm key.")
+            return
+        new_key = txt.strip()
+        if not (new_key.startswith("AIza") or new_key.startswith("AQ.")) or len(new_key) < 20:
+            await update.message.reply_text("⚠️ Key không hợp lệ (phải bắt đầu bằng `AIza...`). Hãy bấm lại ➕ Thêm key mới để thử lại.")
+            return
+        existing = {
+            k.strip()
+            for k in [
+                os.getenv("GEMINI_API_KEY", ""),
+                *os.getenv("GEMINI_API_KEYS", "").split(","),
+                os.getenv("GEMINI_BACKUP_API_KEY", ""),
+            ]
+            if k.strip()
+        }
+        if new_key in existing:
+            await update.message.reply_text(f"⚠️ Key `...{new_key[-4:]}` đã có sẵn trong hệ thống rồi (không thêm trùng).")
+            return
+        extra_keys = [k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip()]
+        extra_keys.append(new_key)
+        _save_gemini_api_keys(extra_keys)
+        mk = InlineKeyboardMarkup([[InlineKeyboardButton("🔑 Xem danh sách Key", callback_data="vid:sub:keys")]])
+        await update.message.reply_text(
+            f"✅ Đã thêm key `...{new_key[-4:]}` vào danh sách xoay vòng!",
             reply_markup=mk,
         )
         return
