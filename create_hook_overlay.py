@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -36,111 +37,75 @@ def font(path: Path, size: int) -> ImageFont.FreeTypeFont:
 
 
 def parse_highlight_tokens(text: str) -> list[tuple[str, bool]]:
-    """Split text into (word, is_highlighted) tokens. Words inside {...} are highlighted."""
-    tokens: list[tuple[str, bool]] = []
-    parts = re.split(r"(\{[^}]*\})", text.strip())
-    for part in parts:
-        if not part:
-            continue
-        is_hl = part.startswith("{") and part.endswith("}")
-        clean = part[1:-1] if is_hl else part
-        for word in clean.split():
-            tokens.append((word, is_hl))
+    """Keep punctuation attached even when it follows a closing highlight brace."""
+    tokens = []
+    for match in re.finditer(r"\{([^{}]+)\}|[^{}\s]+", text):
+        highlighted = match[1] is not None
+        for word in (match[1] or match[0]).split():
+            if tokens and re.fullmatch(r"[,.;:?!%…»”)\]]+", word):
+                prev, color = tokens[-1]
+                tokens[-1] = (prev + word, color)
+            else:
+                tokens.append((word, highlighted))
     return tokens
 
 
-def wrap_tokens(
-    draw: ImageDraw.ImageDraw,
-    tokens: list[tuple[str, bool]],
-    fnt: ImageFont.FreeTypeFont,
-    max_width: int,
-) -> list[list[tuple[str, bool]]]:
-    """Wrap (word, is_highlighted) tokens into lines fitting max_width."""
-    lines: list[list[tuple[str, bool]]] = []
-    current: list[tuple[str, bool]] = []
-
-    for word, is_hl in tokens:
-        candidate = current + [(word, is_hl)]
-        candidate_str = " ".join(w for w, _ in candidate)
-        box = draw.textbbox((0, 0), candidate_str, font=fnt)
-        if box[2] - box[0] <= max_width or not current:
-            current = candidate
-        else:
-            lines.append(current)
-            current = [(word, is_hl)]
-
-    if current:
-        lines.append(current)
-    return lines
+def _break_cost(left: tuple[str, bool], right: tuple[str, bool]) -> float:
+    """Penalties are fractions of the squared available line width."""
+    a, b = left[0].lower(), right[0].lower()
+    if left[1] and right[1]:
+        return 1.5
+    if (a, b) in {("giữ", "nhiệt"), ("nắp", "bật"), ("một", "tay"), ("ngón", "cái"),
+                  ("củ", "sạc"), ("dự", "phòng"), ("điện", "thoại"), ("thông", "minh")}:
+        return 0.9
+    if a[-1].isdigit() and b.rstrip(".,?!") in {"w", "ml", "mah", "cm", "mm", "kg", "l", "gb"}:
+        return 1.5
+    if a in {"và", "với", "của", "mà", "chỉ", "để", "cho", "khi", "không", "bằng", "một"}:
+        return 0.35
+    if left[1] != right[1] or a.endswith((",", ":", "!", "?")):
+        return -0.055
+    return 0.0
 
 
-def wrap_tokens_balanced(
-    draw: ImageDraw.ImageDraw,
-    tokens: list[tuple[str, bool]],
-    fnt: ImageFont.FreeTypeFont,
-    max_width: int,
-) -> list[list[tuple[str, bool]]]:
-    """Wrap tokens into the minimum number of lines while balancing line widths evenly."""
-    greedy = wrap_tokens(draw, tokens, fnt, max_width)
-    k = len(greedy)
+def wrap_tokens_balanced(draw, tokens, fnt, max_width):
+    """Use the same word advances as drawing. Prefer intact phrases and even lines."""
+    if not tokens:
+        return []
+    spaces = draw.textlength(" ", font=fnt)
+    ends = [0.0]
+    for word, _ in tokens:
+        ends.append(ends[-1] + draw.textlength(word, font=fnt) + spaces)
+
+    def width(i, j):
+        return ends[j] - ends[i] - spaces
+
     n = len(tokens)
-    if k <= 1 or n <= 2:
-        return greedy
-
-    # Precompute pixel width of every candidate span tokens[i:j]
-    def span_width(i: int, j: int) -> float:
-        return draw.textlength(" ".join(w for w, _ in tokens[i:j]), font=fnt)
-
-    widths: dict[tuple[int, int], float] = {}
-    for i in range(n):
-        for j in range(i + 1, n + 1):
-            w = span_width(i, j)
-            if w <= max_width or j == i + 1:
-                widths[(i, j)] = w
-            else:
-                break
-
-    total_w = span_width(0, n)
-    target_w = total_w / k
-
-    # DP over (line_idx, start_token_idx) minimizing sum of squared deviations from target_w
-    INF = float("inf")
-    dp = [[INF] * (n + 1) for _ in range(k + 1)]
-    nxt = [[-1] * (n + 1) for _ in range(k + 1)]
-    dp[k][n] = 0.0
-
-    for line_idx in range(k - 1, -1, -1):
-        for i in range(n):
-            best_cost = INF
-            best_j = -1
-            for j in range(i + 1, n + 1):
-                w = widths.get((i, j))
-                if w is None:
+    # Minimum line count, including an oversized word to be handled by font fitting.
+    k, start = 1, 0
+    for i in range(1, n):
+        if width(start, i + 1) > max_width:
+            k += 1
+            start = i
+    if k == 1:
+        return [tokens]
+    target = width(0, n) / k
+    states = {0: (0.0, [])}
+    for row in range(k):
+        following = {}
+        for i, (score, lines) in states.items():
+            for j in range(i + 1, n - (k - row - 1) + 1):
+                w = width(i, j)
+                if w > max_width and j > i + 1:
                     break
-                if dp[line_idx + 1][j] == INF:
-                    continue
-                diff = w - target_w
-                # Slightly penalize a very short last line (widow/orphan)
-                penalty = diff * diff + (target_w * 0.35) ** 2 if (line_idx == k - 1 and w < target_w * 0.65) else diff * diff
-                cost = penalty + dp[line_idx + 1][j]
-                if cost < best_cost:
-                    best_cost = cost
-                    best_j = j
-            dp[line_idx][i] = best_cost
-            nxt[line_idx][i] = best_j
-
-    if dp[0][0] == INF:
-        return greedy
-
-    balanced: list[list[tuple[str, bool]]] = []
-    pos = 0
-    for line_idx in range(k):
-        j = nxt[line_idx][pos]
-        if j == -1:
-            return greedy
-        balanced.append(tokens[pos:j])
-        pos = j
-    return balanced
+                cost = score + ((w - target) / max_width) ** 2
+                if j < n:
+                    cost += _break_cost(tokens[j - 1], tokens[j])
+                if j == i + 1 and w < target * 0.7:
+                    cost += 0.55
+                if j not in following or cost < following[j][0]:
+                    following[j] = cost, lines + [tokens[i:j]]
+        states = following
+    return states[n][1]
 
 
 def resolve_template_config(template: str | None, theme: str) -> dict:
@@ -167,6 +132,8 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "title_font_file": str(data.get("title_font_file", "")).strip(),
                 "title_size": int(data.get("title_size", 50)),
                 "sub_size": int(data.get("sub_size", 34)),
+                "title_max": int(data.get("title_max", data.get("title_size", 50))),
+                "sub_max": int(data.get("sub_max", data.get("sub_size", 34))),
                 "badge_text": str(data.get("badge_text", "")).strip(),
                 "badge_bg": tuple(data.get("badge_bg", [253, 224, 71, 255])),
                 "badge_text_color": tuple(data.get("badge_text_color", [15, 15, 15, 255])),
@@ -200,28 +167,134 @@ def split_card_tiers(text: str) -> tuple[str, str]:
     return raw, ""
 
 
-def _draw_token_line(
-    draw: ImageDraw.ImageDraw,
-    line: list[tuple[str, bool]],
-    fnt: ImageFont.FreeTypeFont,
-    y: int,
-    x_left: int,
-    x_right: int,
-    align: str,
-    default_color: tuple[int, int, int, int],
-    highlight_color: tuple[int, int, int, int],
-) -> None:
-    space_w = draw.textlength(" ", font=fnt)
-    word_widths = [draw.textlength(w, font=fnt) for w, _ in line]
-    line_w = sum(word_widths) + space_w * max(0, len(line) - 1)
-    if align == "center":
-        x = x_left + max(0.0, ((x_right - x_left) - line_w) / 2.0)
-    else:
-        x = float(x_left)
-    for (word, is_hl), ww in zip(line, word_widths):
-        color = highlight_color if is_hl else default_color
-        draw.text((x, y), word, font=fnt, fill=color)
-        x += ww + space_w
+@dataclass
+class _Row:
+    fnt: ImageFont.FreeTypeFont
+    # Offsets include spaces, so accented letters and punctuation share a baseline.
+    words: list[tuple[float, str, bool]]
+    bounds: tuple[int, int, int, int]
+    gap: int
+    title: bool
+
+    @property
+    def height(self):
+        return self.bounds[3] - self.bounds[1]
+
+
+def _measure_rows(draw, tokens, fnt, width, title=False):
+    rows = []
+    space = draw.textlength(" ", font=fnt)
+    for line in wrap_tokens_balanced(draw, tokens, fnt, width - 4):
+        x = 0.0
+        words, boxes = [], []
+        for word, highlight in line:
+            words.append((x, word, highlight))
+            boxes.append(draw.textbbox((round(x), 0), word, font=fnt))
+            x += draw.textlength(word, font=fnt) + space
+        bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                  max(b[2] for b in boxes), max(b[3] for b in boxes))
+        if bounds[2] - bounds[0] > width:
+            return []
+        gap = round(fnt.size * (0.14 if title else 0.22)) if rows else 0
+        rows.append(_Row(fnt, words, bounds, gap, title))
+    return rows
+
+
+def _height(rows):
+    return sum(row.height + row.gap for row in rows)
+
+
+def _uniform_rows(draw, text, cfg, path, width, height):
+    # Older Telegram drafts may carry two tiers and accent braces. Keep the words only.
+    words = [(word, False) for word, _ in parse_highlight_tokens(text.replace("||", " ").upper())]
+    if not words or len(words) > 120:
+        raise ValueError("Thẻ cần một câu ngắn để hiển thị.")
+    for size in range(cfg["title_size"], 25, -2):
+        rows = _measure_rows(draw, words, font(path, size), width)
+        if not rows or len(rows) > 4:
+            continue
+        # Equal baseline pitch even when a line contains stacked Vietnamese accents.
+        pitch = round(size * 1.60)
+        for prev, row in zip(rows, rows[1:]):
+            row.gap = pitch + row.bounds[1] - prev.bounds[3]
+        if _height(rows) <= height and all(row.gap >= 0 for row in rows):
+            return rows
+    raise ValueError("Thẻ quá dài. Hãy rút gọn thành một câu khoảng 12–18 từ.")
+
+
+def _fit_card(draw, text, cfg, title_path, body_path, width, height):
+    if cfg["text_align"] == "uniform_block":
+        return _uniform_rows(draw, text, cfg, body_path, width, height)
+    title, sub = split_card_tiers(text)
+    two_tier = cfg["text_align"] == "center_2tier"
+    single = cfg["text_align"] == "single_block"
+    if single:
+        title, sub = sub or title, ""
+    elif not two_tier:
+        title, sub = text, ""
+    heading = parse_highlight_tokens(title.upper() if two_tier else title)
+    detail = parse_highlight_tokens(sub)
+    if not heading and not detail:
+        raise ValueError("Thẻ hook chưa có nội dung.")
+    if len(heading) + len(detail) > 120:
+        raise ValueError("Nội dung thẻ quá dài. Hãy rút gọn tiêu đề và mô tả.")
+    # The cream template already has artwork at both bottom corners.
+    if single:
+        width = min(width, 612)
+    peak = cfg.get("title_max", cfg["title_size"])
+    detail_peak = cfg.get("sub_max", cfg["sub_size"])
+    best, best_score = None, float("-inf")
+    sub_options = [([], 0)]
+    if detail:
+        sub_options = []
+        for size in range(detail_peak, 21, -2):
+            rows = _measure_rows(draw, detail, font(body_path, size), width)
+            if rows and len(rows) <= 4:
+                sub_options.append((rows, size))
+
+    if not detail and two_tier:
+        peak += 8
+    for size in range(peak, 27, -2):
+        if size + (1.25 * detail_peak if detail else 0) <= best_score:
+            break
+        main = _measure_rows(draw, heading, font(title_path, size), width, title=True)
+        if heading and not main:
+            continue
+        if len(main) > (3 if detail else 5):
+            continue
+        for sub_rows, sub_size in sub_options:
+            if main and sub_rows and size < 1.32 * sub_size:
+                continue
+            gap = min(28, max(22, round(size * 0.34))) if main and sub_rows else 0
+            if _height(main) + gap + _height(sub_rows) > height:
+                continue
+            # Grow short copy, but avoid adding a line just for a tiny size gain.
+            score = size + 1.25 * sub_size - 8 * max(0, len(main) - 1)
+            score -= 6 * max(0, len(sub_rows) - 1)
+            score -= 24 * max(0, len(main) - (2 if detail else 4))
+            score -= 16 * max(0, len(sub_rows) - 2)
+            if score > best_score:
+                best_score = score
+                best = (main, sub_rows, gap)
+    if best is None:
+        raise ValueError("Chữ vượt khung thẻ. Hãy rút ngắn nội dung hoặc tách từ quá dài.")
+    main, sub_rows, gap = best
+    if sub_rows:
+        sub_rows[0].gap = gap
+    return main + sub_rows
+
+
+def _paint_card_text(draw, rows, cfg, left, right, top, bottom):
+    y = top + (bottom - top - _height(rows)) // 2
+    centered = cfg["text_align"] in {"center_2tier", "single_block", "uniform_block"}
+    for row in rows:
+        y += row.gap
+        x0, y0, x1, _ = row.bounds
+        x = (left + right - x0 - x1) // 2 if centered else left - x0
+        for offset, word, accent in row.words:
+            color = cfg["highlight_text"] if accent else cfg["text_color"]
+            draw.text((x + round(offset), y - y0), word, font=row.fnt, fill=color)
+        y += row.height
 
 
 def make_card_overlay(
@@ -232,7 +305,7 @@ def make_card_overlay(
     card_top: int | None = None,
     template: str | None = DEFAULT_TEMPLATE,
 ) -> None:
-    """Create 1080x1920 overlay with map gradient background and 3D-shadow white news card."""
+    """Create a 1080x1920 overlay using the selected channel's layout."""
     width, height = 1080, 1920
     cfg = resolve_template_config(template, theme)
     template_path = bg_path if bg_path is not None else cfg["bg_template"]
@@ -256,9 +329,9 @@ def make_card_overlay(
     fixed_card_h = int(cfg.get("card_height", 380))
     card_bottom = top_y + fixed_card_h
     prebuilt_card = bool(cfg.get("prebuilt_card", False))
-    inner_top = top_y + (54 if prebuilt_card else 68)   # below top badge/bar so text sits cleanly centered
-    inner_bottom = card_bottom - 34
-    avail_h = max(140, inner_bottom - inner_top)
+    inner_top = top_y + (48 if prebuilt_card else 76)
+    inner_bottom = card_bottom - (34 if prebuilt_card else 38)
+    avail_h = inner_bottom - inner_top
 
     font_file_cfg = str(cfg.get("font_file", "")).strip()
     card_font_path = (ROOT / "assets" / "fonts" / font_file_cfg) if font_file_cfg else FONT_BOLD
@@ -269,65 +342,7 @@ def make_card_overlay(
     if not title_font_path.exists():
         title_font_path = card_font_path
 
-    if text_align == "center_2tier":
-        title_raw, sub_raw = split_card_tiers(text)
-        title_tokens = [(w.upper(), hl) for w, hl in parse_highlight_tokens(title_raw)]
-        has_title_hl = any(hl for _, hl in title_tokens)
-        # If title has explicit {...}, highlight those words; otherwise render the whole uppercase title in accent green
-        title_default_color = cfg["text_color"] if has_title_hl else cfg["highlight_text"]
-        sub_tokens = parse_highlight_tokens(sub_raw) if sub_raw else []
-
-        # Auto-fit typography inside the fixed card height while keeping balanced line wraps
-        title_size = int(cfg.get("title_size", 50))
-        sub_size = int(cfg.get("sub_size", 34))
-        tier_gap = 20 if sub_tokens else 0
-        for _ in range(12):
-            title_fnt = font(title_font_path, title_size)
-            title_lines = wrap_tokens_balanced(draw, title_tokens, title_fnt, max_text_width)
-            title_lh = int(title_size * 1.36)
-            sub_fnt = font(card_font_path, sub_size)
-            sub_lines = wrap_tokens_balanced(draw, sub_tokens, sub_fnt, max_text_width) if sub_tokens else []
-            sub_lh = int(sub_size * 1.36)
-            content_h = len(title_lines) * title_lh + (tier_gap if sub_lines else 0) + len(sub_lines) * sub_lh
-            # Also shrink slightly if title spills to 3+ lines while still large
-            if content_h <= avail_h and not (len(title_lines) >= 3 and title_size > 44):
-                break
-            if title_size <= 32 and sub_size <= 22:
-                break
-            title_size = max(32, int(round(title_size * 0.92)))
-            sub_size = max(22, int(round(sub_size * 0.92)))
-            tier_gap = max(12, int(round(tier_gap * 0.92))) if sub_tokens else 0
-
-        text_block_top = inner_top + max(0, (avail_h - content_h) // 2)
-    elif text_align == "single_block":
-        # Unified big chunky display block (like @Shin Review): uses natural Tier 2 sentence (or Tier 1 if no Tier 2)
-        title_raw, sub_raw = split_card_tiers(text)
-        block_raw = sub_raw.strip() if sub_raw.strip() else title_raw.strip()
-        tokens = parse_highlight_tokens(block_raw)
-        font_size = int(cfg.get("title_size", 56))
-        for _ in range(12):
-            fnt = font(card_font_path, font_size)
-            lines = wrap_tokens_balanced(draw, tokens, fnt, max_text_width)
-            line_height = int(font_size * 1.40)
-            content_h = max(1, len(lines)) * line_height
-            if content_h <= avail_h and len(lines) <= 4:
-                break
-            if font_size <= 34:
-                break
-            font_size = max(34, int(round(font_size * 0.92)))
-        text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
-    else:
-        tokens = parse_highlight_tokens(text)
-        font_size = 48
-        for _ in range(10):
-            fnt = font(card_font_path, font_size)
-            lines = wrap_tokens(draw, tokens, fnt, max_text_width)
-            line_height = int(font_size * 1.36)
-            content_h = max(1, len(lines)) * line_height
-            if content_h <= avail_h or font_size <= 28:
-                break
-            font_size = max(28, int(round(font_size * 0.92)))
-        text_start_y = inner_top + max(0, (avail_h - content_h) // 2)
+    rows = _fit_card(draw, text, cfg, title_font_path, card_font_path, max_text_width, avail_h)
 
     if not prebuilt_card and text_align != "news_direct":
         # 1. Offset 3D accent shadow card behind the main white card
@@ -381,32 +396,7 @@ def make_card_overlay(
             ty = by + (bh - th_b) // 2 - bb[1]
             draw.text((tx, ty), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
 
-    # 4. Draw text inside the card
-    x_text_left = card_left + pad_x
-    x_text_right = card_right - pad_x
-    if text_align == "center_2tier":
-        cur_y = text_block_top
-        for line in title_lines:
-            _draw_token_line(
-                draw, line, title_fnt, cur_y, x_text_left, x_text_right,
-                align="center", default_color=title_default_color, highlight_color=cfg["highlight_text"],
-            )
-            cur_y += title_lh
-        if sub_lines:
-            cur_y += tier_gap
-            for line in sub_lines:
-                _draw_token_line(
-                    draw, line, sub_fnt, cur_y, x_text_left, x_text_right,
-                    align="center", default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
-                )
-                cur_y += sub_lh
-    else:
-        align_mode = "center" if text_align == "single_block" else "left"
-        for idx, line in enumerate(lines):
-            _draw_token_line(
-                draw, line, fnt, text_start_y + idx * line_height, x_text_left, x_text_right,
-                align=align_mode, default_color=cfg["text_color"], highlight_color=cfg["highlight_text"],
-            )
+    _paint_card_text(draw, rows, cfg, card_left + pad_x, card_right - pad_x, inner_top, inner_bottom)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output)

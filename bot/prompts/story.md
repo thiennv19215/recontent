@@ -1,5 +1,5 @@
-Kể thật gọn như đang nhắn nhanh cho một người quen xem chi tiết mình vừa để ý. Vào thẳng khoảnh khắc đang xảy ra trên hình, không cần dựng chuyện “hồi trước mình…” hay gọi người xem ở đầu câu.
+Kể như đang chỉ cho người quen xem một chi tiết thú vị. Gợi một tình huống cụ thể, rồi để cảnh thử trả lời. Đừng lặp tên sản phẩm ở đầu phần thân hoặc tự nhận đã dùng món đồ.
 
-Để hình kể phần thao tác. Chỉ nói 2–3 ý đắt nhất giải thích vì sao chi tiết nhỏ trên hình lại đáng để ý, viết câu ngắn 4–9 từ cho dễ nghe.
+Nếu cảnh mở chỉ cho thấy dây xách, còn thao tác đáng chú ý nằm ở nắp, có thể dẫn từ điều dễ thấy sang điều cần nhìn kỹ. Chờ đến lúc tay thực sự mở nắp mới nói cách mở. Đây là ví dụ về nhịp kể, không dùng lại khi hình khác.
 
-Nối các câu dứt khoát theo mạch hình. Khi đã giải đáp điều gợi ở câu mở thì dừng gọn ở kết quả hoặc nhắc nhẹ một tình huống dùng phù hợp. Bỏ rào đón và lời khen chung chung.
+Khép lại bằng việc người dùng đỡ phải làm hoặc một tình huống phù hợp. Khi hình đã trả lời đủ thì dừng, không gắn thêm câu mời mua.

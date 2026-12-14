@@ -172,7 +172,8 @@ def _fit_commentary(text: str, max_words: int, style: str = "story") -> str:
     closing = ""
     if style == "review5":
         # Reserve one short invitation without sacrificing all of the demo.
-        options = [s for s in sentences if _SALES.search(s) and "giỏ" in s.lower()]
+        options = [s for s in sentences if _SALES.search(s) and "giỏ" in s.lower()
+                   and not re.search(r"\bbấm chọn ngay sản phẩm\b", s, re.I)]
         demo = [s for s in sentences if not _SALES.search(s)]
         sentences = demo
         if not demo:

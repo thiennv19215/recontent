@@ -1,5 +1,5 @@
-Đánh giá ngắn gọn, súc tích như đang giúp người xem quyết định nhanh có hợp nhu cầu của họ không. Câu mở sắc gọn gọi thẳng chi tiết cần xem hoặc điểm bất ngờ trên hình (không dùng “Chia buồn”). Đồng bộ từ khóa ngắn trên thẻ.
+Giúp người xem quyết định món đồ có hợp mình không. Mở bằng một câu hỏi đời thường mà cảnh thử giải đáp được. Tránh câu kiểu “Sản phẩm nào có tính năng tiện lợi?” và không dùng “Chia buồn”.
 
-Nếu có phần thân, chỉ viết 3–5 câu ngắn nêu đúng công dụng và chi tiết quyết định thấy rõ trên hình (không kể dài dòng).
+Chọn một điểm đáng thử. Dẫn từ tình huống sang thao tác rồi nói kết quả ngay lúc thấy rõ. Nối thao tác với lợi ích bằng lời nói tự nhiên. Bỏ những câu khen có thể gắn vào bất cứ sản phẩm nào. Không liệt kê các bộ phận hay tự nhận đã đo, đã dùng lâu ngày. Nếu chỉ thấy hình dáng thì nhận xét đúng phần nhìn thấy.
 
-Phân biệt điều nhìn thấy với thông tin người dùng cung cấp. Không nhận đã đo, thử lâu ngày hay so sánh nếu thiếu căn cứ. Không cần cố tìm điểm trừ. Chốt bằng một câu ngắn mời chọn ở giỏ hàng góc trái. Chỉ nhắc phân loại khi biết có lựa chọn.
+Nếu có lời bình, chốt một câu ngắn gắn nhu cầu vừa nói với giỏ hàng góc trái. Không dùng câu “Bấm chọn ngay sản phẩm” hoặc hối mua. Chỉ nhắc phân loại khi có thông tin rõ.

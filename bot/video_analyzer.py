@@ -233,6 +233,7 @@ def _build_prompt(
     custom_voice_hook: str = "",
     layout_mode: str = "single",
     hook: HookInput | None = None,
+    card_template: str = "mau_1_xanh",
 ) -> str:
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
@@ -322,14 +323,23 @@ def _build_prompt(
         "main_end": f"Số giây kết thúc ở nguồn #0, tối đa {dur_list[0]:.2f}",
         "cut_points": ["Các số giây tăng dần trong nguồn #0, cách nhau ít nhất 1.4s, tránh cắt ngang thao tác"],
         "hook_text": custom_hook.strip() or (
-            "Tầng 1 IN HOA cực gọn 3–6 từ, đặt {...} quanh 2–3 từ khóa khớp câu mở"
-            + (", có tên ngắn sản phẩm 2–4 từ" if sales and hint.strip() else "")
-            + " || Tầng 2 thật ngắn 6–11 từ chốt đúng điểm đắt"
-            + (" (nên cài nhẹ dạng bằng bát phở hoặc bằng bữa sáng, không nói giá số)" if sales else "")
+            "Chỉ tiêu đề IN HOA, khoảng 5–9 từ. Nhấn đúng một cụm 2–4 từ trong {...}. "
+            + ("Nêu tên ngắn sản phẩm và điểm đáng xem." if sales else "Nêu tình huống chính.")
         ),
         "voice_text": "" if hook.script else (hook.voice or hook.template or "Một câu mở ngắn gọn 8–12 từ để đọc"),
         "title_slug": "ten_khong_dau_gach_duoi",
     }
+    if not hook.card and card_template == "mau_1_xanh":
+        fields["hook_text"] = (
+            "Một câu tự nhiên khoảng 12–18 từ cho một khối chữ đều nhau, không phân tầng. "
+            "Không dùng ngoặc nhấn, ký hiệu phân cách hay xuống dòng. "
+            + ("Gắn tên ngắn sản phẩm với tình huống hoặc kết quả thấy rõ." if sales else "Nêu đúng tình huống trên hình.")
+        )
+    elif not hook.card:
+        fields["hook_subtitle"] = (
+            "Một câu bổ nghĩa riêng, khoảng 7–14 từ, chỉ viết hoa đầu câu và tên riêng. "
+            "Thêm chi tiết hoặc lợi ích có căn cứ. Không nhắc lại tiêu đề, không dùng {...} hay ví von giá."
+        )
     if hook.bank:
         fields["hook_choice"] = f"Số nguyên 0..{len(hook.bank)} theo mẫu đã chọn"
     if hook.start is not None:
@@ -347,8 +357,8 @@ def _build_prompt(
             )
     if commentary_mode:
         fields["commentary"] = (
-            f"Phần thân súc tích gồm cả câu kết, khoảng {plan['min_words']}–{plan['max_words']} từ "
-            f"vừa {plan['body_sec']:.1f}s (câu ngắn 4–9 từ, không dài dòng), không tính câu mở"
+            f"Phần thân và câu kết tối đa {plan['max_words']} từ trong {plan['body_sec']:.1f}s, "
+            "không tính câu mở. Kể liền mạch theo hình, thay đổi độ dài câu theo nhịp nói."
         )
     elif not hook.script:
         lines.append("Chỉ viết lời mở, bỏ phần thân và câu kết.")
@@ -390,6 +400,39 @@ def _key_generate(key: str, model: str, payload: dict) -> str:
     raise RuntimeError(f"Gemini {model} (key dự phòng) không phản hồi")
 
 
+def _format_generated_card(raw: str, subtitle: object, product: object = "") -> str:
+    """Compose the two display tiers, accepting the older combined response too."""
+    title, _, legacy = raw.partition("||")
+    detail = subtitle.strip() if isinstance(subtitle, str) else ""
+    detail = re.sub(r"[{}]", "", (detail or legacy).replace("||", " ")).strip()
+    detail, _ = _clean_ai_cliches(detail)
+    detail, _ = _sanitize_tiktok_policy(detail)
+    detail = _clean_card(detail)
+    title = title.strip().upper()
+    plain = re.sub(r"[{}]", "", title)
+    # Keep the last marked phrase (often the feature) if the model marked both
+    # the product name and the action. Never color the whole sentence.
+    highlights = list(re.finditer(r"\{([^{}]+)\}", title))
+    title = plain
+    for mark in reversed(highlights):
+        phrase = mark[1].strip()
+        if phrase and phrase != plain and len(phrase.split()) <= 4:
+            title = plain.replace(phrase, "{" + phrase + "}", 1)
+            break
+    else:
+        name = product.strip().upper() if isinstance(product, str) else ""
+        if name and name != plain and name in plain and len(name.split()) <= 4:
+            title = plain.replace(name, "{" + name + "}", 1)
+
+    def tidy(value: str) -> str:
+        return re.sub(r"\s+([,.;:?!…])", r"\1", " ".join(value.split()))
+
+    title = tidy(_trim_words(title, 11))
+    if not detail or tidy(detail).upper().rstrip(".?!") == tidy(plain).rstrip(".?!"):
+        return title
+    return f"{title} || {tidy(_trim_words(detail, 20))}"
+
+
 def _apply_opening(data: dict, hook: HookInput) -> None:
     """Use the same opening for shortening, deduplication, preview and TTS."""
     analysis = data.get("product_analysis")
@@ -401,6 +444,8 @@ def _apply_opening(data: dict, hook: HookInput) -> None:
     else:
         data["voice_text"] = expand_product(str(data.get("voice_text") or ""), product)
     data["hook_text"] = expand_product(hook.card or str(data.get("hook_text") or ""), product)
+    if not hook.card and isinstance(data.get("hook_subtitle"), str):
+        data["hook_subtitle"] = expand_product(data["hook_subtitle"], product)
 
 
 def _shorten_commentary(data: dict, budget_w: int, gen_fn, style: str) -> None:
@@ -411,7 +456,7 @@ def _shorten_commentary(data: dict, budget_w: int, gen_fn, style: str) -> None:
     print(f"[SHORTEN] Commentary {len(raw_comm.split())} từ > ngân sách {budget_w}, nhờ Gemini rút gọn...", flush=True)
     closing = ("Giữ một câu chốt giỏ hàng ngắn." if style == "review5"
                else "Giữ ý kết gốc, không thêm lời mời mua.")
-    priority = ("Giữ chi tiết trả lời câu mở và ý nghĩa thực tế của nó. Bỏ lời khen chung trước. "
+    priority = ("Giữ chi tiết trả lời câu mở và ý nghĩa thực tế của nó. Gộp ý liên quan, bỏ lời khen chung. "
                 if style in {"story", "review5"} else "Ưu tiên thao tác chính và kết quả. ")
     shorten_prompt = (
         f"Câu hook đã đọc trước: \"{data.get('voice_text', '')}\"\n"
@@ -463,6 +508,7 @@ def analyze_videos(
     layout_mode: str = "single",
     history_scope: str = "default",
     hook: HookInput | None = None,
+    card_template: str = "mau_1_xanh",
 ) -> dict:
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
@@ -576,7 +622,7 @@ def analyze_videos(
                     dur, hint=hint, custom_hook=custom_hook,
                     commentary_mode=commentary_mode, commentary_style=commentary_style,
                     is_contact_sheet=False, durations=durations, brief=brief,
-                    hook=hook, layout_mode=layout_mode,
+                    hook=hook, layout_mode=layout_mode, card_template=card_template,
                 )
                 parts.append({"text": prompt})
                 sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
@@ -640,7 +686,7 @@ def analyze_videos(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
-            hook=hook, layout_mode=layout_mode,
+            hook=hook, layout_mode=layout_mode, card_template=card_template,
         )
         sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
         temp_val = 0.78 if hint.strip() else 0.95
@@ -850,13 +896,13 @@ def analyze_videos(
         hook_text = _clean_card(hook_text)
         if not hook_text:
             raise ValueError("Thẻ trống sau khi lọc giá.")
-        if "||" in hook_text:
-            h_parts = [x.strip() for x in hook_text.split("||") if x.strip()]
-            h_t = h_parts[0]
-            h_s = ", ".join(h_parts[1:]) if len(h_parts) > 1 else ""
-            hook_text = f"{_trim_words(h_t, 10)} || {_trim_words(h_s, 22)}" if h_s else _trim_words(h_t, 11)
+        if card_template == "mau_1_xanh":
+            plain = re.sub(r"[{}]", "", hook_text.replace("||", " "))
+            hook_text = re.sub(r"\s+([,.;:?!…])", r"\1", " ".join(plain.split()))
         else:
-            hook_text = _trim_words(hook_text, 11)
+            product_info = data.get("product_analysis")
+            product_name = product_info.get("product", "") if isinstance(product_info, dict) else ""
+            hook_text = _format_generated_card(hook_text, data.get("hook_subtitle"), product_name)
     if not (hook.voice or hook.template or hook.script):
         voice_text, _ = _clean_ai_cliches(voice_text)
         voice_text, _ = _sanitize_tiktok_policy(voice_text)

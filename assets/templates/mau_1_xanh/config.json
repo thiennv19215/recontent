@@ -34,9 +34,10 @@
   "card_left": 68,
   "card_right": 1012,
   "card_bottom_max": 1620,
-  "text_align": "center_2tier",
+  "text_align": "uniform_block",
+  "font_file": "BeVietnamPro-Bold.ttf",
   "title_font_file": "Anton-Regular.ttf",
-  "title_size": 58,
+  "title_size": 54,
   "sub_size": 34,
   "badge_text": "THIEN REVIEW",
   "badge_bg": [

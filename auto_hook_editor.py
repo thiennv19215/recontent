@@ -384,16 +384,21 @@ def render_clean_reup_video(
     return ok and output_mp4.exists()
 
 
-def _trim_voice_silence(src: Path) -> Path | None:
+def _trim_voice_silence(src: Path, *, shorten_pauses: bool = False) -> Path | None:
     """Strip leading/trailing silence from a TTS/voice file so hook and body join without a gap."""
     fd, tmp_name = tempfile.mkstemp(suffix=".mp3", prefix="voice_trim_")
     import os as _os
     _os.close(fd)
     dst = Path(tmp_name)
     trim = "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB"
+    filters = f"{trim},areverse,{trim},areverse"
+    if shorten_pauses:
+        # Leave natural breaths alone, shorten long gaps at TTS chunk joins.
+        filters += (",silenceremove=stop_periods=-1:stop_duration=0.20:"
+                    "stop_silence=0.16:stop_threshold=-40dB")
     ok, _ = run_cmd([
         "ffmpeg", "-y", "-i", str(src),
-        "-af", f"{trim},areverse,{trim},areverse",
+        "-af", filters,
         "-c:a", "libmp3lame", "-b:a", "192k", str(dst),
     ])
     info = probe_media(dst) if ok and dst.exists() else None
@@ -412,7 +417,9 @@ def render_hook_video(**kwargs) -> bool:
                 continue
             p = kwargs.get(key)
             if p and Path(p).exists():
-                trimmed = _trim_voice_silence(Path(p))
+                trimmed = _trim_voice_silence(
+                    Path(p), shorten_pauses=key == "commentary_mp3" and not kwargs.get("skip_hook_voice")
+                )
                 if trimmed:
                     kwargs[key] = trimmed
                     tmp_files.append(trimmed)

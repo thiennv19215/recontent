@@ -304,6 +304,7 @@ async def _analyze_draft(
     plan = await asyncio.to_thread(
         analyze_videos, paths, hint=hint, commentary_mode=bool(style),
         commentary_style=style or "story", history_scope=scope, hook=hook,
+        card_template=prefs.get("template", "mau_1_xanh"),
     )
     plan.update(_hint=hint, _custom_hook=custom_hook, _manual_start=manual_start,
                 _bank_scope=scope, extra_paths=[str(p) for p in paths[1:]])
@@ -1352,8 +1353,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     ]
                 ])
                 await query.edit_message_text(
-                    "Bước 1: Nhắn tiêu đề Hook (đặt cụm nhấn màu xanh trong {...}, vd: Bé gái {ném búa} xuống ao).\n\n"
-                    "Hoặc gõ nhanh: `10.8 | Tiêu đề {...}`",
+                    "Bước 1: Nhắn một câu cho thẻ hook. Bot sẽ tự chia dòng.\n\n"
+                    "Để chọn cả mốc bắt đầu, gõ 10.8 | Nội dung thẻ",
                     reply_markup=markup,
                 )
         elif data.startswith("reroll:"):
@@ -1886,6 +1887,7 @@ async def _run_ai_pipeline(
                     analyze_videos, paths, hint=hint, commentary_mode=is_comm and not exact_script,
                     commentary_style=c_style, cancel_event=cancel_ev, layout_mode=l_mode,
                     history_scope=scope, hook=hook,
+                    card_template=job_prefs.get("template", "mau_1_xanh"),
                 ),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )
@@ -2033,7 +2035,7 @@ async def _process_media_group_after_delay(group_id: str) -> None:
                 InlineKeyboardButton("Hủy", callback_data="man:cancel"),
             ]])
             await msg.reply_text(
-                f"📥 Đã nhận Album {len(paths)} video!\nBước 1: Nhắn tiêu đề Hook (đặt cụm nhấn trong {{...}}) hoặc bấm để AI tự viết.",
+                f"📥 Đã nhận Album {len(paths)} video!\nBước 1: Nhắn một câu cho thẻ hook hoặc bấm để AI tự viết.",
                 reply_markup=markup,
             )
         return
@@ -2171,8 +2173,8 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 InlineKeyboardButton("Hủy", callback_data="man:cancel"),
             ]])
             await dl_msg.edit_text(
-                "Bước 1: Nhắn tiêu đề Hook (đặt cụm nhấn màu xanh trong {...}, vd: Bé gái {ném búa} xuống ao).\n\n"
-                "Hoặc gõ nhanh: 10.8 | Tiêu đề {...}",
+                "Bước 1: Nhắn một câu cho thẻ hook. Bot sẽ tự chia dòng.\n\n"
+                "Để chọn cả mốc bắt đầu, gõ 10.8 | Nội dung thẻ",
                 reply_markup=markup,
             )
             return
