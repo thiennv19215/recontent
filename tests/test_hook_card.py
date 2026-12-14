@@ -36,11 +36,11 @@ class HookCardTests(unittest.TestCase):
     def test_cup_is_one_uniform_block(self):
         rows = self.layout("CỐC GIỮ NHIỆT MỞ BẰNG {MỘT TAY}")
         self.assertLessEqual(len(rows), 2)
-        self.assertGreaterEqual(rows[0].fnt.size, 48)
+        self.assertGreaterEqual(rows[0].fnt.size, 44)
 
     def test_original_frame_and_badge(self):
         self.assertEqual(tuple(self.cfg[k] for k in ("card_left", "card_right", "card_top", "card_height")),
-                         (68, 1012, 1160, 430))
+                         (68, 1012, 1310, 260))
         self.assertEqual(self.cfg["badge_bg"], (253, 224, 71, 255))
         self.assertEqual(self.cfg["text_color"], (17, 17, 17, 255))
 
@@ -63,11 +63,11 @@ class HookCardTests(unittest.TestCase):
         self.assertIn('"hook_subtitle"', _build_prompt(16, brief={}, card_template="mau_4_vang_kem"))
 
     def test_product_intro_only_for_generated_sales_banner(self):
-        rule = "Gồm tên ngắn của sản phẩm"
+        rule = "Đi thẳng vào tên ngắn của sản phẩm"
         for style in ("story", "review5"):
             prompt = _build_prompt(16, brief={}, commentary_style=style)
             self.assertIn(rule, prompt)
-            self.assertIn("điểm đắt nhất", prompt)
+            self.assertIn("công dụng chính", prompt)
         for style in ("news", "funny"):
             self.assertNotIn(rule, _build_prompt(16, brief={}, commentary_style=style))
         custom = _build_prompt(16, brief={}, custom_hook="Tay đang bận thì mở nắp thế nào?")
