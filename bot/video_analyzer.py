@@ -247,6 +247,11 @@ _STORY_ANGLES: list[tuple[str, str, str]] = [
         "Mở đầu kiểu khám phá thương hiệu kênh: đánh thẳng vào điểm bất ngờ hoặc sự thật vừa test trên tay (KHÔNG khen lố, KHÔNG nói giá/ship).",
         "Phong cách kiểu: 'Khám phá ngay món đồ nhỏ xíu nhưng giải quyết gọn đúng chỗ ai cũng bực này.'",
     ),
+    (
+        "trend_buzz",
+        "Bắt trend / đánh thẳng nỗi bực bằng độ hot thực tế khiến người xem tò mò tại sao ai cũng tìm (KHÔNG nói giá, KHÔNG từ cấm).",
+        "Phong cách kiểu: 'Đang rần rần mấy hôm nay nhưng cắm thử mới biết lý do.' hoặc 'Thảo nào ai cũng lùng bằng được cái món nhỏ xíu này.'",
+    ),
 ]
 
 _PERSONAS: list[tuple[str, str]] = [
@@ -787,7 +792,7 @@ def _build_prompt(
             f'bám sát hướng [{brief["angle_id"]}] và PHẢI đổi kiểu mở đầu linh hoạt so với các video trước (xoay vòng giữa: '
             'thương hiệu Khám phá ngay / Cùng khám phá / Khám phá thử..., cảnh báo chặn thói quen cũ Vứt ngay / Đừng dại..., '
             'lật sự thật Hóa ra lâu nay / Tưởng bình thường ai dè..., test thật gây tò mò Test thẳng trên tay / Nhìn kỹ khúc này..., '
-            'hoặc bắt trend Đang rần rần mấy hôm nay...). '
+            'hoặc bắt trend giữ chân Đang rần rần mấy hôm nay... / Thảo nào ai cũng lùng... / Nhìn cái cảnh này hiểu ngay sao dân tình tìm!). '
             'KHÔNG dùng Chính thức/Chia buồn, KHÔNG khen lố quảng cáo, KHÔNG nói giá/ship, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     else:
