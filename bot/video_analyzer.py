@@ -308,7 +308,7 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
     ),
     (
         "theanh28_headline",
-        "Tầng 1: 5-9 từ IN HOA giật tít gắt kiểu Thế Anh 28 / Đánh Giá Thực Tế (lệnh chặt thói quen cũ hoặc lật sự thật bất ngờ), đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-18 từ chốt thẳng lý do thực tế không nói giá. Tham khảo (sản phẩm khác): 'VỨT NGAY CÁCH CŨ {MẤT CÔNG NÀY ĐI} || Thử đổi sang loại có khung định vị sẵn, đặt nhẹ lên là tự thẳng tắp'",
+        "Tầng 1: 5-9 từ IN HOA giật tít gắt kiểu Thế Anh 28 / Đánh Giá Thực Tế (lệnh chặt thói quen cũ hoặc lật sự thật bất ngờ), đặt {...} quanh 2-4 từ đinh || Tầng 2: 12-18 từ chốt thẳng lý do thực tế, có thể cài nhẹ ví von chi phí kiểu 'chỉ bằng bát phở / bằng bữa sáng' để kích tò mò bấm giỏ hàng (KHÔNG nói giá số). Tham khảo (sản phẩm khác): 'VỨT NGAY CÁCH CŨ {MẤT CÔNG NÀY ĐI} || Đặt nhẹ khung định vị lên là tự thẳng tắp, tính ra nhẹ ví chỉ bằng bữa sáng'",
     ),
 ]
 
@@ -784,7 +784,7 @@ def _build_prompt(
         hook_rule = (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
             f'Tầng 1: 5-9 từ IN HOA SẮC NÉT, ĐÁNH THẲNG ĐIỂM ĐINH HOẶC NỖI ĐAU ĐỂ CHẶN LƯỚT (cấm viết nhạt/chung chung kiểu TIỆN LỢI, DỄ DÙNG), {product_in_card_req}{hook_card_sync}đặt {{...}} quanh 2-4 từ đinh ở cuối hoặc giữa Tầng 1 RỒI MỚI ĐẾN dấu || (tuyệt đối KHÔNG đặt || trước {{...}}) || '
-            'Tầng 2: 12-20 từ văn nói sắc gọn làm rõ vì sao món này giải quyết gọn nỗi phiền hoặc khác hẳn đồ cũ (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
+            'Tầng 2: 12-20 từ văn nói sắc gọn làm rõ vì sao món này giải quyết gọn nỗi phiền hoặc khác hẳn đồ cũ — KHÔNG nói giá số hay từ rẻ/đắt, nhưng nên khéo léo cài 1 cụm ví von nhẹ về chi phí kiểu "chỉ bằng bát phở", "tốn đúng bữa sáng", "nhẹ ví hơn cốc cà phê" (xoay vòng tự nhiên, không lặp nguyên ý Tầng 1, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
 
