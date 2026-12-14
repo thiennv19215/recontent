@@ -254,6 +254,34 @@ _STORY_ANGLES: list[tuple[str, str, str]] = [
     ),
 ]
 
+_REVIEW5_ANGLES: list[tuple[str, str, str]] = [
+    (
+        "trend_buzz",
+        "Bắt trend / đánh thẳng độ hot khiến người xem tò mò tại sao ai cũng tìm (9-15 từ, KHÔNG nói giá, KHÔNG từ cấm).",
+        "Kiểu: 'Đang rần rần mấy hôm nay nhưng cắm thử mới biết lý do.' hoặc 'Thảo nào ai cũng lùng bằng được cái món nhỏ xíu này.'",
+    ),
+    (
+        "kham_pha_brand",
+        "Mở đầu kiểu khám phá thương hiệu kênh: đánh thẳng vào điểm bất ngờ khi test thật trên tay (9-15 từ, KHÔNG khen lố, KHÔNG nói giá/ship).",
+        "Kiểu: 'Khám phá ngay món đồ nhỏ xíu nhưng giải quyết gọn đúng chỗ ai cũng bực này.'",
+    ),
+    (
+        "theanh28_breaking",
+        "Giật tít chặn lướt gắt kiểu Thế Anh 28: cảnh báo thói quen cũ ai cũng dính (9-15 từ, KHÔNG dùng Chính thức/Chia buồn, KHÔNG giá).",
+        "Kiểu: 'Vứt ngay cách cũ đi, hóa ra lâu nay mình toàn làm mất công vô ích.' hoặc 'Đừng dại mà mua bừa trước khi nhìn kỹ chi tiết này.'",
+    ),
+    (
+        "danh_gia_thuc_te",
+        "Lật sự thật / phản trực giác kiểu Đánh giá thực tế: nhìn ngoài tưởng thường nhưng test thật lại khác hẳn (9-15 từ, KHÔNG giá).",
+        "Kiểu: 'Tưởng bình thường ai dè cầm test thử mới thấy đồ cũ ở nhà thua xa.' hoặc 'Hóa ra lâu nay mình toàn chọn sai loại vì nhìn mỗi vỏ ngoài.'",
+    ),
+    (
+        "test_shock",
+        "Test thẳng gây tò mò ngay giây đầu: chỉ thẳng chi tiết hoặc kết quả thử thực tế khiến người xem phải ở lại xem kết quả (9-15 từ).",
+        "Kiểu: 'Cắm thử mấy phút mới thấy vì sao nhiều người chịu đổi sang loại này.' hoặc 'Nhìn kỹ khúc này trước khi xuống tiền mua củ sạc mới.'",
+    ),
+]
+
 _PERSONAS: list[tuple[str, str]] = [
     ("warm_seller", "Chị bán hàng thân thiện, hào hứng, nói nhanh, câu cảm thán ngắn ('nè', 'luôn á', 'thiệt sự')."),
     ("bestie_tips", "Như bạn thân mách mẹo nhà cửa, giọng tâm tình, hay nói 'mình' và chia sẻ trải nghiệm thật."),
@@ -405,7 +433,7 @@ def _save_script_history(items: list[dict]) -> None:
         pass
 
 
-def _pick_creative_brief(history: list[dict]) -> dict:
+def _pick_creative_brief(history: list[dict], commentary_style: str = "story") -> dict:
     """Pick angle/persona/card/cta excluding recently used options so consecutive scripts stay fresh."""
     def _pick_non_recent(pool: list[tuple], key: str, exclude_n: int):
         recent = [h.get(key) for h in history[-exclude_n:] if h.get(key)]
@@ -416,7 +444,8 @@ def _pick_creative_brief(history: list[dict]) -> dict:
             candidates = [item for item in pool if item[0] != last_one] or pool
         return random.choice(candidates)
 
-    angle = _pick_non_recent(_STORY_ANGLES, "angle_id", 3)
+    angle_pool = _REVIEW5_ANGLES if commentary_style == "review5" else _STORY_ANGLES
+    angle = _pick_non_recent(angle_pool, "angle_id", 3)
     persona = _pick_non_recent(_PERSONAS, "persona_id", 3)
     card_pat = _pick_non_recent(_CARD_PATTERNS, "card_pattern_id", 2)
     cta_pat = _pick_non_recent(_CTA_PATTERNS, "cta_pattern_id", 3)
@@ -1002,7 +1031,7 @@ def analyze_videos(
 
     _wait_rate_limit(min_interval, cancel_event=cancel_event)
     history = _load_script_history()
-    brief = _pick_creative_brief(history)
+    brief = _pick_creative_brief(history, commentary_style=commentary_style)
     print(
         f"[BRIEF] angle={brief['angle_id']} opener={brief['opener_id']} persona={brief['persona_id']} card={brief['card_pattern_id']} cta={brief['cta_pattern_id']}",
         flush=True,
