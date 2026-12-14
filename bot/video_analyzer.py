@@ -633,7 +633,7 @@ def _build_system_instruction(hint: str = "", commentary_style: str = "story") -
         base = (
             "Bạn là người review trải nghiệm thật theo phong cách khách quan, điềm tĩnh như Theanh28 / Reviewer uy tín: "
             "TUYỆT ĐỐI KHÔNG viết kiểu quảng cáo rẻ tiền khen 1 chiều từ đầu tới cuối. "
-            "Luôn đi theo mạch chân thực: hoài nghi ban đầu hoặc sự cố đời thường → cầm lên test thật trên hình → nêu rõ ưu điểm thấy được kèm 1 giới hạn/điểm trừ nhẹ hợp lý để tạo độ tin cậy → chốt dứt khoát bấm giỏ hàng góc trái mua ngay. "
+            "Luôn đi theo mạch chân thực: đi thẳng vào trải nghiệm cầm lên test thật trên hình → nêu rõ 1-2 ưu điểm thực tế thấy rõ trên clip (KHÔNG cần chèn điểm trừ, chỉ cần nói tự nhiên không khen lố) → chốt dứt khoát bấm giỏ hàng góc trái mua ngay. "
             "Luôn trả về đúng 1 JSON hợp lệ và sạch chính sách TikTok Shop (không giá tiền, không khuyến mãi, không hỗ trợ ship, không từ tuyệt đối)."
         )
     else:
@@ -861,7 +861,7 @@ def _build_prompt(
         comm_rule = (
             f'  "commentary": "<Phần test thật & nhận xét khách quan nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, GỌN 65-{max_words} từ, nhịp ~22-30s tổng clip). '
             'QUY TẮC VÀNG ĐỂ HẾT MÁY MÓC: BẮT BUỘC viết câu SIÊU NGẮN 3-9 TỪ (1 câu = 1 ý duy nhất, CẤM TUYỆT ĐỐI câu ghép dài trên 12 từ kiểu ..., nhưng..., nên...). Dùng dấu chấm (.) (!) (?) ngắt nhịp liên tục để TTS nghỉ hơi tự nhiên như người thật đang quay clip. '
-            'Mạch nội dung: nói thẳng hoài nghi ban đầu khi cầm trên tay → chỉ 1-2 điểm làm được thật thấy trên hình → chèn 1 giới hạn/điểm trừ nhẹ hợp lý. '
+            'Mạch nội dung: cầm lên test thật ngay trên hình → chỉ rõ 1-2 điểm làm được thật thấy rõ trên clip (KHÔNG cần nói điểm trừ, giữ giọng thật thà không khen lố). '
             f'Chốt DUY NHẤT 1 câu ngắn theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
             '100% tiếng Việt thuần Việt (KHÔNG Type-C/Lightning/LED/USB), CẤM văn viết máy móc (Thiết bị, Thêm vào đó, nạp năng lượng, một cách thuận tiện, đáng tiền nhất, chân ái, siêu phẩm), '
             'KHÔNG lặp lại ý voice_text, KHÔNG nói giá tiền cụ thể hay từ rẻ/đắt/ship/khuyến mãi (có thể ví von nhẹ "chưa bằng bữa sáng" nếu hợp món nhỏ), không dấu {}, không dấu ||>",\n'
