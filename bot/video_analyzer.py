@@ -778,9 +778,9 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         voice_rule = (
-            '  "voice_text": "<1 câu HOOK chặn lướt 9-15 từ (đọc ~2.5-3.2s đầu) KHÔNG lộ mùi quảng cáo: '
-            'mở bằng một sự hoài nghi, lầm tưởng cũ hoặc sự cố đời thường khiến người xem đồng cảm (vd Cứ nghĩ..., Lúc đầu nhìn tưởng..., Đừng vội tin nếu chưa test...). '
-            'KHÔNG khen lố sản phẩm ngay câu đầu, KHÔNG chào hỏi, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
+            '  "voice_text": "<1 câu HOOK thương hiệu kênh kiểu KHÁM PHÁ (9-15 từ, đọc ~2.5-3.2s đầu) để nhận diện thương hiệu riêng: '
+            'luôn mở đầu bằng cụm thương hiệu Khám phá ngay..., Cùng khám phá..., hoặc Khám phá thử... gắn thẳng vào điểm bất ngờ/đáng tiền của sản phẩm đang cầm trên tay (KHÔNG dùng Chính thức/Chia buồn, KHÔNG khen lố quá đà, KHÔNG nói giá/ship). '
+            '100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     else:
         voice_rule = (
