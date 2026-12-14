@@ -494,6 +494,7 @@ def analyze_videos(
     text = ""
     budget_w = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["max_words"]
     backup_key = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
+    extra_keys = [k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip()]
     use_full_video = bool(gemini_key) and not gemini_key.startswith("AQ.") and not (vision_base and vision_key)
     if use_full_video:
         primary_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
@@ -506,8 +507,19 @@ def analyze_videos(
             m.strip() for m in os.getenv("GEMINI_BACKUP_MODELS", "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-flash-latest").split(",")
             if m.strip()
         ]
-        key_plan = [("chính", gemini_key, primary_chain)]
-        if backup_key and backup_key != gemini_key:
+        raw_pool: list[tuple[str, str, list[str]]] = []
+        seen_keys: set[str] = set()
+        for idx_raw, k_val in enumerate([gemini_key, *extra_keys]):
+            if k_val and not k_val.startswith("AQ.") and k_val not in seen_keys:
+                seen_keys.add(k_val)
+                label = "chính" if idx_raw == 0 else f"xoay vòng #{len(raw_pool) + 1}"
+                raw_pool.append((label, k_val, primary_chain))
+        if len(raw_pool) > 1:
+            rr_idx = int(time.time()) % len(raw_pool)
+            key_plan = raw_pool[rr_idx:] + raw_pool[:rr_idx]
+        else:
+            key_plan = raw_pool
+        if backup_key and backup_key not in seen_keys:
             key_plan.append(("dự phòng", backup_key, backup_chain))
 
         def _make_generate(api_key: str, chain: list[str], deadline: float):
