@@ -308,8 +308,8 @@ def _paint_corner_watermark(draw: ImageDraw.ImageDraw, badge_txt: str, font_path
     text_str = f"♪  {label.upper()}"
     bb = draw.textbbox((0, 0), text_str, font=fnt)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    right_x = 1016
-    top_y = 128
+    right_x = 990
+    top_y = 215
     tx = right_x - tw - bb[0]
     ty = top_y - bb[1]
     # Soft drop shadow for readability on bright video backgrounds
