@@ -331,9 +331,13 @@ def _build_prompt(
     }
     if not hook.card and card_template == "mau_1_xanh":
         fields["hook_text"] = (
-            "Một câu tự nhiên khoảng 12–18 từ cho một khối chữ đều nhau, không phân tầng. "
-            "Không dùng ngoặc nhấn, ký hiệu phân cách hay xuống dòng. "
-            + ("Gắn tên ngắn sản phẩm với tình huống hoặc kết quả thấy rõ." if sales else "Nêu đúng tình huống trên hình.")
+            "Một câu tiêu đề IN HOA cực ngắn gọn 6–10 từ (chỉ nằm gọn đúng 1–2 dòng trên thẻ, "
+            "đặt {...} quanh 2–4 từ khóa đinh để tô màu nhấn, không dùng ||). "
+            + (
+                "Gồm tên ngắn của sản phẩm trong product_analysis.product (ưu tiên tên người dùng cung cấp) "
+                "và 1 công dụng/điểm đắt nhất thấy rõ trên hình (có thể cài nhẹ dạng bằng bát phở hoặc bằng bữa sáng, không nói giá số)."
+                if sales else "Nêu đúng tình huống nổi bật trên hình."
+            )
         )
     elif not hook.card:
         fields["hook_subtitle"] = (

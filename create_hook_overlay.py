@@ -226,14 +226,27 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
     if cfg["text_align"] == "uniform_block":
         return _uniform_rows(draw, text, cfg, body_path, width, height)
     title, sub = split_card_tiers(text)
+    compact = cfg["text_align"] == "compact_2line"
     two_tier = cfg["text_align"] == "center_2tier"
     single = cfg["text_align"] == "single_block"
-    if single:
+    if compact:
+        # Keep Kênh 1 concise: 1-2 lines max, single headline with optional {highlight}
+        if sub and len(title.split()) <= 5 and len((title + " " + sub).split()) <= 12:
+            title = f"{title} {sub}".strip()
+        sub = ""
+        heading = parse_highlight_tokens(title.upper())
+        detail = []
+    elif single:
         title, sub = sub or title, ""
+        heading = parse_highlight_tokens(title)
+        detail = []
     elif not two_tier:
         title, sub = text, ""
-    heading = parse_highlight_tokens(title.upper() if two_tier else title)
-    detail = parse_highlight_tokens(sub)
+        heading = parse_highlight_tokens(title)
+        detail = []
+    else:
+        heading = parse_highlight_tokens(title.upper())
+        detail = parse_highlight_tokens(sub)
     if not heading and not detail:
         raise ValueError("Thẻ hook chưa có nội dung.")
     if len(heading) + len(detail) > 120:
@@ -260,7 +273,7 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
         main = _measure_rows(draw, heading, font(title_path, size), width, title=True)
         if heading and not main:
             continue
-        if len(main) > (3 if detail else 5):
+        if len(main) > (3 if (compact or detail) else 5):
             continue
         for sub_rows, sub_size in sub_options:
             if main and sub_rows and size < 1.32 * sub_size:
@@ -270,6 +283,8 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
                 continue
             # Grow short copy, but avoid adding a line just for a tiny size gain.
             score = size + 1.25 * sub_size - 8 * max(0, len(main) - 1)
+            if compact:
+                score -= 40 * max(0, len(main) - 2)
             score -= 6 * max(0, len(sub_rows) - 1)
             score -= 24 * max(0, len(main) - (2 if detail else 4))
             score -= 16 * max(0, len(sub_rows) - 2)
@@ -286,7 +301,7 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
 
 def _paint_card_text(draw, rows, cfg, left, right, top, bottom):
     y = top + (bottom - top - _height(rows)) // 2
-    centered = cfg["text_align"] in {"center_2tier", "single_block", "uniform_block"}
+    centered = cfg["text_align"] in {"center_2tier", "single_block", "uniform_block", "compact_2line"}
     for row in rows:
         y += row.gap
         x0, y0, x1, _ = row.bounds
