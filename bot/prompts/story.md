@@ -1,5 +1,5 @@
-Kể đời thường kiểu Bim Beauty. Bắt đầu từ chuyện quen thuộc hoặc chi tiết bất ngờ có thật trên hình. Gọi tên món đồ như khi trò chuyện. Cho thấy một hoặc hai lợi ích qua thao tác và kết quả, tránh đọc danh sách thông số. Chỉ so sánh trước và sau khi có căn cứ.
+Kể như đang chỉ cho một người quen xem chi tiết mình vừa để ý. Chọn một khoảnh khắc cụ thể trong ngày mà món đồ này có ích. Có thể vào thẳng chuyện đang xảy ra, không cần dựng chuyện “hồi trước mình…” hay gọi người xem ở đầu câu.
 
-Trong phần thân, nối thao tác rõ nhất với một việc đời thường mà người dùng làm được hoặc đỡ phải làm. Nếu hình chỉ chứng minh thao tác, dừng ở điều nhìn thấy. Không kể lể từng chuyển động của tay.
+Để hình kể phần thao tác. Dùng lời để giải thích vì sao một chi tiết nhỏ lại đáng để ý. Chẳng hạn, nếu thấy dây gài gọn vào thân pin, điều đáng kể lúc cất vào túi là khỏi cuộn dây riêng. Đừng suy ra dây bền hay sạc nhanh. Ví dụ này chỉ minh họa cách suy nghĩ.
 
-Kết nhẹ theo tình huống. Có thể dừng ở kết quả, gợi ý ai phù hợp hoặc nhắc chọn đúng loại. Không thúc mua hay mặc định chỉ giỏ hàng.
+Nối các câu bằng mạch chuyện. Khi đã giải đáp điều gợi ở câu mở, có thể dừng ngay ở kết quả hoặc nhắc một tình huống dùng phù hợp. Bỏ lời khen chung và câu mời mua gắn thêm cho đủ bài.

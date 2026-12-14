@@ -256,20 +256,10 @@ def _build_prompt(
     if hint.strip():
         lines.append("Dữ liệu người dùng " + json.dumps(hint.strip(), ensure_ascii=False))
 
-    # Only pass suggestions that fit this mode. A saved opener takes priority.
-    suggestions = []
-    if sales and commentary_style != "rewrite":
-        if not fixed:
-            suggestions.extend(["angle_desc", "opener_desc"])
-        if commentary_style == "story":
-            suggestions.append("persona_desc")
-        if not custom_hook.strip():
-            suggestions.append("card_pattern_desc")
-        if commentary_mode and commentary_style in {"story", "review5"}:
-            suggestions.append("cta_pattern_desc")
-    tips = [brief[k] for k in suggestions if brief.get(k)]
-    if tips:
-        lines.append("Gợi ý nếu hợp cảnh và đúng phong cách đã chọn. " + " ".join(tips))
+    # Let the footage drive the angle. Avoid stacking unrelated stylistic cues.
+    original_copy = commentary_style in {"story", "review5"} and not hook.script
+    if original_copy and not fixed and brief.get("angle_desc"):
+        lines.append("Góc mở tùy chọn nếu hình chứng minh được. " + brief["angle_desc"])
     if hook.start is not None:
         lines.append(f"Đoạn mở cố định ở nguồn #0 từ giây {hook.start:.2f}. Chọn cảnh và lời theo mốc này, tránh dùng lại đoạn mở.")
     if hook.script:
@@ -299,6 +289,21 @@ def _build_prompt(
         "proof_moments": ["Nguồn, mốc giây và thao tác chứng minh"],
         "trust_detail": "Chi tiết kiểm chứng được",
     }
+    if original_copy and commentary_mode:
+        analysis.update(
+            target_user="Người gặp tình huống cụ thể nào khi dùng món này?",
+            pain_point="Một câu hỏi thực tế người xem muốn được giải đáp",
+            proof_moments=["Nguồn, mốc giây và dấu hiệu nhìn thấy giúp trả lời câu hỏi"],
+            selling_points=["Một nhận xét giải thích chi tiết đó có ích gì khi dùng hoặc chọn sản phẩm"],
+            trust_detail="Điều có thể kết luận từ hình, phân biệt với thông tin do người dùng cung cấp",
+        )
+        lines.append(
+            "Dùng product_analysis để chọn một ý xuyên suốt. Trả lời câu mở bằng chi tiết đúng lúc nó xuất hiện. "
+            "Nếu chỉ thấy ngoại hình, chọn câu hỏi về chi tiết nhìn thấy và để trống mục thiếu căn cứ. "
+            "Đừng đọc các nhãn phân tích hay liệt kê từng động tác."
+        )
+        if is_contact_sheet:
+            lines.append("Không suy diễn thời gian, âm thanh hoặc diễn biến giữa hai ảnh.")
     if not sales and not hook.template:
         analysis = {key: [] if isinstance(value, list) else "" for key, value in analysis.items()}
         lines.append("Giữ trống các giá trị trong product_analysis.")
@@ -405,11 +410,13 @@ def _shorten_commentary(data: dict, budget_w: int, gen_fn, style: str) -> None:
     print(f"[SHORTEN] Commentary {len(raw_comm.split())} từ > ngân sách {budget_w}, nhờ Gemini rút gọn...", flush=True)
     closing = ("Giữ một câu chốt giỏ hàng ngắn." if style == "review5"
                else "Giữ ý kết gốc, không thêm lời mời mua.")
+    priority = ("Giữ chi tiết trả lời câu mở và ý nghĩa thực tế của nó. Bỏ lời khen chung trước. "
+                if style in {"story", "review5"} else "Ưu tiên thao tác chính và kết quả. ")
     shorten_prompt = (
         f"Câu hook đã đọc trước: \"{data.get('voice_text', '')}\"\n"
         f"Lời thoại phần thân hiện tại ({len(raw_comm.split())} từ):\n\"{raw_comm}\"\n\n"
         f"Rút phần thân còn tối đa {budget_w} từ, giữ phong cách {style}. "
-        "Ưu tiên thao tác chính và kết quả. Bỏ câu dẫn thừa. "
+        f"{priority}Bỏ câu dẫn thừa. "
         f"{closing} Không lặp lại câu hook, không thêm từ cấm, không nói giá. "
         'Trả về DUY NHẤT JSON: {"commentary": "..."}'
     )
