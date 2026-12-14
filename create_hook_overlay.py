@@ -137,6 +137,9 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "badge_text": str(data.get("badge_text", "")).strip(),
                 "badge_bg": tuple(data.get("badge_bg", [253, 224, 71, 255])),
                 "badge_text_color": tuple(data.get("badge_text_color", [15, 15, 15, 255])),
+                "card_bg": tuple(data.get("card_bg", [255, 255, 255, 255])),
+                "chibi_left": (tpl_dir / data["chibi_left"]) if data.get("chibi_left") else None,
+                "chibi_right": (tpl_dir / data["chibi_right"]) if data.get("chibi_right") else None,
             }
     cfg = dict(THEMES[theme])
     cfg["card_top"] = 1310
@@ -151,6 +154,9 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
     cfg["badge_text"] = ""
     cfg["badge_bg"] = (253, 224, 71, 255)
     cfg["badge_text_color"] = (15, 15, 15, 255)
+    cfg["card_bg"] = (255, 255, 255, 255)
+    cfg["chibi_left"] = None
+    cfg["chibi_right"] = None
     return cfg
 
 
@@ -403,7 +409,7 @@ def make_card_overlay(
         draw.rounded_rectangle(
             (card_left, top_y, card_right, card_bottom),
             radius=radius,
-            fill=(255, 255, 255, 255),
+            fill=cfg.get("card_bg", (255, 255, 255, 255)),
             outline=cfg["border_color"],
             width=4,
         )
@@ -442,7 +448,15 @@ def make_card_overlay(
             draw.text((tx, ty), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
 
     _paint_card_text(draw, rows, cfg, card_left + pad_x, card_right - pad_x, inner_top, inner_bottom)
-    _paint_corner_watermark(draw, str(cfg.get("badge_text", "")).strip(), card_font_path)
+    _paint_corner_watermark(draw, str(cfg.get("badge_text", "")).strip(), FONT_BOLD)
+
+    for key in ("chibi_left", "chibi_right"):
+        c_path = cfg.get(key)
+        if c_path and Path(c_path).exists():
+            chibi = Image.open(c_path).convert("RGBA")
+            px_x = 0 if key == "chibi_left" else (width - chibi.width)
+            px_y = max(0, height - chibi.height)
+            image.alpha_composite(chibi, (px_x, px_y))
 
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output)
