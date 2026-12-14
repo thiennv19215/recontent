@@ -347,8 +347,8 @@ def _build_prompt(
             )
     if commentary_mode:
         fields["commentary"] = (
-            f"Phần thân súc tích gồm cả câu kết, tối đa {plan['max_words']} từ "
-            f"trong {plan['body_sec']:.1f}s (câu ngắn 4–9 từ, không dài dòng), không tính câu mở"
+            f"Phần thân súc tích gồm cả câu kết, khoảng {plan['min_words']}–{plan['max_words']} từ "
+            f"vừa {plan['body_sec']:.1f}s (câu ngắn 4–9 từ, không dài dòng), không tính câu mở"
         )
     elif not hook.script:
         lines.append("Chỉ viết lời mở, bỏ phần thân và câu kết.")
