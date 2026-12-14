@@ -356,8 +356,8 @@ def _build_prompt(
             fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": False, "y_pct": 0.5}]
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn cho segments nếu đủ cảnh, "
-                f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Xen nguồn khi hợp mạch, "
-                "ưu tiên đoạn 1.5–2.6s, không trùng nhau hay trùng đoạn mở."
+                f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, "
+                "ưu tiên mỗi đoạn ~2.0s (1.6–2.3s), không trùng nhau hay trùng đoạn mở."
             )
     if commentary_mode:
         fields["commentary"] = (
@@ -837,9 +837,8 @@ def analyze_videos(
             used_by_vid = {i: list(used_ranges.get(i, [])) for i in range(len(durations))}
             if not segments:
                 used_by_vid[hook_video_index] = [(hook_start, hook_start + 3.2)]
+            per_vid_chunks: list[list[dict]] = []
             for idx, length in enumerate(durations):
-                if cur_src >= target_body_src:
-                    break
                 taken = sorted(used_by_vid.get(idx, []))
                 pos = 0.0
                 free_spans: list[tuple[float, float]] = []
@@ -849,21 +848,30 @@ def analyze_videos(
                     pos = max(pos, u1)
                 if length - pos >= 1.2:
                     free_spans.append((pos, length))
+                chunks: list[dict] = []
                 for f0, f1 in free_spans:
                     p = f0
-                    while p + 1.2 <= f1 and cur_src < target_body_src:
-                        end_p = min(f1, p + 2.8)
+                    while p + 1.2 <= f1:
+                        end_p = min(f1, p + 2.4)
                         if f1 - end_p < 1.0:
                             end_p = f1
-                        segments.append({
+                        chunks.append({
                             "video_index": idx,
                             "start": round(p, 2),
                             "end": round(end_p, 2),
-                            "hflip": False,
+                            "hflip": (len(chunks) % 2 == 1) and (idx % 2 == 1),
                             "y_pct": subject_y_pct,
                         })
-                        cur_src += (end_p - p)
                         p = end_p
+                per_vid_chunks.append(chunks)
+            # Interleave unused ~2s chunks round-robin across sources so multi-video cuts alternate smoothly
+            while cur_src < target_body_src and any(per_vid_chunks):
+                for chunks in per_vid_chunks:
+                    if not chunks or cur_src >= target_body_src:
+                        continue
+                    seg = chunks.pop(0)
+                    segments.append(seg)
+                    cur_src += (seg["end"] - seg["start"])
 
     hook_text = str(data.get("hook_text", "")).strip()
     voice_text = str(data.get("voice_text", "")).strip()

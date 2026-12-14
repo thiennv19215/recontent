@@ -647,8 +647,8 @@ def _render_hook_video_impl(
             if exclude_hook:
                 shot_bounds += [hook_start, hook_end_src]
             shot_bounds = sorted({round(b, 3) for b in shot_bounds if main_start <= b <= effective_end})
-            max_static_out = 3.0
-            target_sub_out = 2.8
+            max_static_out = 2.2
+            target_sub_out = 2.0
             punch_zoom = min(1.22, round(base_zoom + 0.08, 3))
             shot_groups: list[list[tuple[float, float, float]]] = []
             for idx_b in range(len(shot_bounds) - 1):
@@ -686,9 +686,8 @@ def _render_hook_video_impl(
                     if grp:
                         shot_groups.append(grp)
 
-            # Smart scene reordering: only when >= 4 distinct real shots exist & clip is not chronological
-            # A recorded narration follows the planned order, including user voice notes.
-            if reorder_scenes and not commentary_mp3 and len(shot_groups) >= 4:
+            # Smart scene reordering: when >= 4 distinct real shots exist & clip is not chronological
+            if reorder_scenes and len(shot_groups) >= 4:
                 # Gently swap adjacent pairs (G0<->G1, G2<->G3, ...) so temporal order changes
                 # cleanly without breaking any continuous shot's internal motion
                 reordered: list[list[tuple[float, float, float]]] = []
@@ -714,7 +713,7 @@ def _render_hook_video_impl(
                 )
             if has_static_cuts:
                 print(
-                    f"  [ADAPTIVE CUT] Cảnh gốc: {len(real_in_main)} mốc chuyển -> chia {len(adaptive_pieces)} đoạn (<=3s/cảnh, punch-in nhẹ +{int(round((punch_zoom - base_zoom) * 100))}%)",
+                    f"  [ADAPTIVE CUT] Cảnh gốc: {len(real_in_main)} mốc chuyển -> chia {len(adaptive_pieces)} đoạn (<=2.2s/cảnh, punch-in nhẹ +{int(round((punch_zoom - base_zoom) * 100))}%)",
                     flush=True,
                 )
             else:
