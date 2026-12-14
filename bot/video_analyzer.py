@@ -267,18 +267,18 @@ _REVIEW5_ANGLES: list[tuple[str, str, str]] = [
     ),
     (
         "theanh28_breaking",
-        "Giật tít chặn lướt gắt kiểu Thế Anh 28: cảnh báo thói quen cũ ai cũng dính (9-15 từ, KHÔNG dùng Chính thức/Chia buồn, KHÔNG giá).",
-        "Kiểu: 'Vứt ngay cách cũ đi, hóa ra lâu nay mình toàn làm mất công vô ích.' hoặc 'Đừng dại mà mua bừa trước khi nhìn kỹ chi tiết này.'",
+        "Giật tít chặn lướt gắt kiểu Thế Anh 28: cảnh báo thói quen cũ ai cũng dính (9-15 từ, KHÔNG dùng Chia buồn, KHÔNG giá).",
+        "Kiểu: 'Vứt ngay cách cũ đi, hóa ra lâu nay mình toàn làm mất công vô ích.' hoặc 'Đừng dại mà mua bừa nếu chưa biết mẹo này.'",
     ),
     (
         "danh_gia_thuc_te",
-        "Lật sự thật / phản trực giác kiểu Đánh giá thực tế: nhìn ngoài tưởng thường nhưng test thật lại khác hẳn (9-15 từ, KHÔNG giá).",
-        "Kiểu: 'Tưởng bình thường ai dè cầm test thử mới thấy đồ cũ ở nhà thua xa.' hoặc 'Hóa ra lâu nay mình toàn chọn sai loại vì nhìn mỗi vỏ ngoài.'",
+        "Lật sự thật / Phản trực giác: nhìn ngoài tưởng thường nhưng dùng thật lại khác hẳn (9-15 từ, KHÔNG giá).",
+        "Kiểu: 'Hóa ra lâu nay mình toàn chọn sai...' hoặc 'Tưởng bình thường ai dè...' hoặc 'Nhìn tưởng đơn giản nhưng...'",
     ),
     (
-        "test_shock",
-        "Test thẳng gây tò mò ngay giây đầu: chỉ thẳng chi tiết hoặc kết quả thử thực tế khiến người xem phải ở lại xem kết quả (9-15 từ).",
-        "Kiểu: 'Cắm thử mấy phút mới thấy vì sao nhiều người chịu đổi sang loại này.' hoặc 'Nhìn kỹ khúc này trước khi xuống tiền mua củ sạc mới.'",
+        "chinh_thuc_hot",
+        "Giật tít kiểu tin nóng CHÍNH THỨC cực hút mắt ngay giây đầu (9-15 từ, KHÔNG dùng Chia buồn, KHÔNG giá/ship).",
+        "Kiểu: 'Chính thức lộ diện món đồ nhỏ xíu đang khiến dân văn phòng tìm rần rần.' hoặc 'Chính thức từ hôm nay bỏ hẳn cảnh dây sạc rối tung mỗi lần đi xa.'",
     ),
 ]
 
@@ -776,9 +776,14 @@ def _build_prompt(
             'Tầng 2: 12-18 từ tóm tắt súc tích tình huống chính trong clip (khách quan, KHÔNG bán hàng, KHÔNG nhắc giỏ hàng)>",\n'
         )
     else:
+        hook_card_sync = (
+            "Ưu tiên đồng bộ cụm từ khóa giật tít khớp với câu Hook (vd: CHÍNH THỨC..., ĐANG RẦN RẦN, KHÁM PHÁ NGAY, HÓA RA LÂU NAY, TƯỞNG THƯỜNG AI DÈ, VỨT NGAY...) ngay trong Tầng 1 hoặc trong {...}. "
+            if commentary_style == "review5"
+            else ""
+        )
         hook_rule = (
             '  "hook_text": "<Thẻ 2 tầng ngăn bằng ||. '
-            f'Tầng 1: 5-9 từ IN HOA SẮC NÉT, ĐÁNH THẲNG ĐIỂM ĐINH HOẶC NỖI ĐAU ĐỂ CHẶN LƯỚT (cấm viết nhạt/chung chung kiểu TIỆN LỢI, DỄ DÙNG), {product_in_card_req}đặt {{...}} quanh 2-4 từ đinh ở cuối hoặc giữa Tầng 1 RỒI MỚI ĐẾN dấu || (tuyệt đối KHÔNG đặt || trước {{...}}) || '
+            f'Tầng 1: 5-9 từ IN HOA SẮC NÉT, ĐÁNH THẲNG ĐIỂM ĐINH HOẶC NỖI ĐAU ĐỂ CHẶN LƯỚT (cấm viết nhạt/chung chung kiểu TIỆN LỢI, DỄ DÙNG), {product_in_card_req}{hook_card_sync}đặt {{...}} quanh 2-4 từ đinh ở cuối hoặc giữa Tầng 1 RỒI MỚI ĐẾN dấu || (tuyệt đối KHÔNG đặt || trước {{...}}) || '
             'Tầng 2: 12-20 từ văn nói sắc gọn làm rõ vì sao món này giải quyết gọn nỗi phiền hoặc khác hẳn đồ cũ (không lặp nguyên ý Tầng 1, không giá, không từ cấm). '
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
@@ -819,10 +824,11 @@ def _build_prompt(
         voice_rule = (
             '  "voice_text": "<1 câu HOOK giật tít giữ chân cực gắt (9-15 từ, đọc ~2.5-3.2s đầu) để chặn lướt ngay lập tức: '
             f'bám sát hướng [{brief["angle_id"]}] và PHẢI đổi kiểu mở đầu linh hoạt so với các video trước (xoay vòng giữa: '
+            'tin nóng Chính thức... (Chính thức lộ diện / Chính thức ra mắt / Chính thức từ hôm nay...), '
             'thương hiệu Khám phá ngay / Cùng khám phá / Khám phá thử..., cảnh báo chặn thói quen cũ Vứt ngay / Đừng dại..., '
-            'lật sự thật Hóa ra lâu nay / Tưởng bình thường ai dè..., test thật gây tò mò Test thẳng trên tay / Nhìn kỹ khúc này..., '
-            'hoặc bắt trend giữ chân Đang rần rần mấy hôm nay... / Thảo nào ai cũng lùng... / Nhìn cái cảnh này hiểu ngay sao dân tình tìm!). '
-            'KHÔNG dùng Chính thức/Chia buồn, KHÔNG khen lố quảng cáo, KHÔNG nói giá/ship, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
+            'lật sự thật / phản trực giác Hóa ra lâu nay... / Tưởng bình thường ai dè... / Nhìn tưởng đơn giản nhưng..., '
+            'hoặc bắt trend giữ chân Đang rần rần mấy hôm nay... / Thảo nào ai cũng lùng...). '
+            'KHÔNG dùng Chia buồn, KHÔNG khen lố quảng cáo, KHÔNG nói giá/ship, dùng từ đời thường tự nhiên (tránh văn viết như nạp pin/cải thiện rõ rệt/ổn áp), 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     else:
         voice_rule = (
