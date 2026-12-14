@@ -499,14 +499,14 @@ def analyze_videos(
     if use_full_video:
         primary_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
         primary_chain = [primary_model] + [
-            m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash,gemini-2.5-flash").split(",")
+            m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "").split(",")
             if m.strip() and m.strip() != primary_model
         ]
-        # Backup key (AI Studio key, incl. new "AQ." format) runs the same full-video path with newer models
+        # Backup key runs the same single default model unless GEMINI_BACKUP_MODELS is explicitly set
         backup_chain = [
-            m.strip() for m in os.getenv("GEMINI_BACKUP_MODELS", "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-flash-latest").split(",")
+            m.strip() for m in os.getenv("GEMINI_BACKUP_MODELS", primary_model).split(",")
             if m.strip()
-        ]
+        ] or [primary_model]
         raw_pool: list[tuple[str, str, list[str]]] = []
         seen_keys: set[str] = set()
         for idx_raw, k_val in enumerate([gemini_key, *extra_keys]):
