@@ -278,7 +278,7 @@ _CTA_PATTERNS: list[tuple[str, str]] = [
     ("tribe_need", "Chốt dứt khoát bằng lời kêu gọi rõ ràng: 'Ai cần thì bấm giỏ hàng góc trái mua ngay nhé' (tự biến tấu nhẹ câu chữ cho tự nhiên)."),
     ("tribe_grab", "Chốt rõ ràng rủ bấm giỏ hàng bên dưới đặt ngay ('Nhấn vào giỏ hàng góc trái đặt ngay một bộ về dùng thử nhé')."),
     ("variant_pick", "Nhắc chọn đúng phân loại/màu ở giỏ hàng góc trái rồi đặt ngay ('Bấm giỏ góc trái chọn đúng loại hợp máy mình rồi mua ngay nhé')."),
-    ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa nói rồi chỉ thẳng giỏ hàng góc trái mua ngay."),
+    ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa nói rồi chỉ thẳng giỏ hàng góc trái mua ngay (với món nhỏ có thể ví von nhẹ 'chỉ bằng bữa sáng' nếu hợp)."),
     ("comment_engage", "Chốt tự nhiên kiểu: 'Ai dùng rồi để lại đánh giá bên dưới, còn ai chưa có bấm giỏ hàng góc trái mua ngay nhé'."),
 ]
 
@@ -815,7 +815,7 @@ def _build_prompt(
             '(2) chỉ rõ 1-2 điểm làm được thật việc thấy trên hình, (3) chèn 1 giới hạn/điểm trừ nhẹ thực tế để tạo độ tin cậy (vd không bằng đồ chuyên dụng cỡ lớn, dùng cần giữ kỹ...). '
             f'Chốt 1 câu rõ ràng kêu gọi bấm giỏ hàng góc trái mua ngay theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
             '100% tiếng Việt thuần Việt (KHÔNG Type-C/Lightning/LED/USB), CẤM văn viết máy móc (Thiết bị, Thêm vào đó, nạp năng lượng, một cách thuận tiện, đáng tiền nhất, chân ái, siêu phẩm), '
-            'KHÔNG lặp lại ý voice_text, KHÔNG nói giá/ship/khuyến mãi, không dấu {}, không dấu ||>",\n'
+            'KHÔNG lặp lại ý voice_text, KHÔNG nói giá tiền cụ thể hay từ rẻ/đắt/ship/khuyến mãi (có thể ví von nhẹ "chưa bằng bữa sáng" nếu hợp món nhỏ), không dấu {}, không dấu ||>",\n'
         )
     elif commentary_mode and commentary_style == "funny":
         comm_rule = (
