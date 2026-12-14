@@ -480,7 +480,7 @@ def analyze_videos(
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     vision_base = os.getenv("VISION_BASE_URL", "").strip().rstrip("/")
     vision_key = os.getenv("VISION_API_KEY", "").strip()
-    vision_model = os.getenv("VISION_MODEL", "gemini-3.5-flash-lite").strip()
+    vision_model = os.getenv("VISION_MODEL", "gemini-3.5-flash").strip()
 
     _wait_rate_limit(min_interval, cancel_event=cancel_event)
     history = _load_script_history(history_scope)
@@ -496,9 +496,9 @@ def analyze_videos(
     backup_key = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
     use_full_video = bool(gemini_key) and not gemini_key.startswith("AQ.") and not (vision_base and vision_key)
     if use_full_video:
-        primary_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+        primary_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
         primary_chain = [primary_model] + [
-            m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash,gemini-flash-latest").split(",")
+            m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite,gemini-2.5-flash").split(",")
             if m.strip() and m.strip() != primary_model
         ]
         # Backup key (AI Studio key, incl. new "AQ." format) runs the same full-video path with newer models
@@ -650,7 +650,7 @@ def analyze_videos(
             )
             text = resp.json()["choices"][0]["message"]["content"]
         elif contact_key:
-            model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+            model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
             g_parts: list[dict] = [{"text": prompt}]
             for img_b64 in img_b64_list:
                 g_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": img_b64}})
