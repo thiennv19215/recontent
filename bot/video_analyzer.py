@@ -322,11 +322,11 @@ def _build_prompt(
         "main_end": f"Số giây kết thúc ở nguồn #0, tối đa {dur_list[0]:.2f}",
         "cut_points": ["Các số giây tăng dần trong nguồn #0, cách nhau ít nhất 1.4s, tránh cắt ngang thao tác"],
         "hook_text": custom_hook.strip() or (
-            "Tầng 1 IN HOA 5–9 từ, đặt {...} quanh 2–4 từ khóa khớp câu mở"
-            + (", có tên ngắn sản phẩm 2–5 từ" if sales and hint.strip() else "")
-            + " || Tầng 2 giải thích thêm tình huống trong 10–20 từ"
+            "Tầng 1 IN HOA cực gọn 3–6 từ, đặt {...} quanh 2–3 từ khóa khớp câu mở"
+            + (", có tên ngắn sản phẩm 2–4 từ" if sales and hint.strip() else "")
+            + " || Tầng 2 thật ngắn 6–11 từ chốt đúng điểm đắt (tổng cả thẻ chỉ 9–16 từ)"
         ),
-        "voice_text": "" if hook.script else (hook.voice or hook.template or "Một câu mở để đọc"),
+        "voice_text": "" if hook.script else (hook.voice or hook.template or "Một câu mở ngắn gọn 8–12 từ để đọc"),
         "title_slug": "ten_khong_dau_gach_duoi",
     }
     if hook.bank:
@@ -346,8 +346,8 @@ def _build_prompt(
             )
     if commentary_mode:
         fields["commentary"] = (
-            f"Phần thân gồm cả câu kết, tối đa {plan['max_words']} từ "
-            f"trong {plan['body_sec']:.1f}s, không tính câu mở"
+            f"Phần thân súc tích gồm cả câu kết, tối đa {plan['max_words']} từ "
+            f"trong {plan['body_sec']:.1f}s (câu ngắn 4–9 từ, không dài dòng), không tính câu mở"
         )
     elif not hook.script:
         lines.append("Chỉ viết lời mở, bỏ phần thân và câu kết.")

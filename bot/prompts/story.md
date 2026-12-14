@@ -1,5 +1,5 @@
-Kể như đang chỉ cho một người quen xem chi tiết mình vừa để ý. Chọn một khoảnh khắc cụ thể trong ngày mà món đồ này có ích. Có thể vào thẳng chuyện đang xảy ra, không cần dựng chuyện “hồi trước mình…” hay gọi người xem ở đầu câu.
+Kể thật gọn như đang nhắn nhanh cho một người quen xem chi tiết mình vừa để ý. Vào thẳng khoảnh khắc đang xảy ra trên hình, không cần dựng chuyện “hồi trước mình…” hay gọi người xem ở đầu câu.
 
-Để hình kể phần thao tác. Dùng lời để giải thích vì sao một chi tiết nhỏ lại đáng để ý. Chẳng hạn, nếu thấy dây gài gọn vào thân pin, điều đáng kể lúc cất vào túi là khỏi cuộn dây riêng. Đừng suy ra dây bền hay sạc nhanh. Ví dụ này chỉ minh họa cách suy nghĩ.
+Để hình kể phần thao tác. Chỉ nói 2–3 ý đắt nhất giải thích vì sao chi tiết nhỏ trên hình lại đáng để ý, viết câu ngắn 4–9 từ cho dễ nghe.
 
-Nối các câu bằng mạch chuyện. Khi đã giải đáp điều gợi ở câu mở, có thể dừng ngay ở kết quả hoặc nhắc một tình huống dùng phù hợp. Bỏ lời khen chung và câu mời mua gắn thêm cho đủ bài.
+Nối các câu dứt khoát theo mạch hình. Khi đã giải đáp điều gợi ở câu mở thì dừng gọn ở kết quả hoặc nhắc nhẹ một tình huống dùng phù hợp. Bỏ rào đón và lời khen chung chung.
