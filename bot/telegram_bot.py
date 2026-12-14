@@ -270,7 +270,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
         "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "natural_warm"),
         "voice": os.getenv("DEFAULT_VOICE", "the_anh_28"),
-        "with_lofi": False,
+        "with_lofi": True,
         "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "full"),
         "mute_orig": os.getenv("DEFAULT_MUTE_ORIG", "true").strip().lower() in {"1", "true", "yes"},
         "flip_mode": os.getenv("DEFAULT_FLIP_MODE", "off"),
