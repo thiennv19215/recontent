@@ -3,8 +3,26 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+
+def _gemini_keys_summary() -> str:
+    """Return masked count & last-4 suffixes of all configured Gemini keys."""
+    raw = [os.getenv("GEMINI_API_KEY", "").strip()]
+    raw.extend(k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip())
+    backup = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
+    if backup:
+        raw.append(backup)
+    keys: list[str] = []
+    for k in raw:
+        if k and k not in keys:
+            keys.append(k)
+    if not keys:
+        return "Chưa cấu hình"
+    tails = ", ".join(f"...{k[-4:]}" if len(k) >= 4 else k for k in keys)
+    return f"{len(keys)} key ({tails})"
 
 VOICE_LABELS: dict[str, str] = {
     "the_anh_28": "Nam Bản Tin",
@@ -415,7 +433,8 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             f"• Khung phủ: {OV_NAMES.get(ov, ov)} | Màu: {COL_NAMES.get(col, col)}\n"
             f"• Chuyển cảnh: {TRANS_NAMES.get(trans, trans)} | Góc quay: {FLIP_NAMES.get(flip, flip)}\n"
             f"{hook_line}"
-            f"• Nhạc nền: {lofi_line} | Hỏi mỗi video: {ask_line}"
+            f"• Nhạc nền: {lofi_line} | Hỏi mỗi video: {ask_line}\n"
+            f"• Key Gemini: {_gemini_keys_summary()}"
         )
         keyboard = [
             [
@@ -450,7 +469,8 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         f"• Nội dung: {style_line}\n"
         f"• Mẫu khung: {tpl_full} | Giọng: {voice_line}\n"
         f"{sp_line}"
-        f"• Nâng cao: Phủ {OV_NAMES.get(ov, ov)} · {COL_NAMES.get(col, col)} · {TRANS_NAMES.get(trans, trans)}"
+        f"• Nâng cao: Phủ {OV_NAMES.get(ov, ov)} · {COL_NAMES.get(col, col)} · {TRANS_NAMES.get(trans, trans)}\n"
+        f"• Key Gemini: {_gemini_keys_summary()}"
     )
     keyboard = [
         [InlineKeyboardButton(f"🎯 Kiểu dựng: {RM_NAMES.get(rm, rm)}", callback_data="vid:sub:rm")],
