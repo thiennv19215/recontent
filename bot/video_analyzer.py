@@ -804,16 +804,17 @@ def _build_prompt(
     elif commentary_mode and commentary_style == "story":
         comm_rule = (
             f'  "commentary": "<Lời thoại kể chuyện đời thường kiểu Bim Beauty nối tiếp NGAY SAU câu voice_text (ngân sách tối đa ~{body_sec:.1f}s / {max_words} từ; AI tự cân đối độ dài vừa đẹp theo lượng ý thật của sản phẩm — đồ đơn giản viết gọn ~18-25s, đồ nhiều công dụng/nhiều cảnh hay thì kể trọn vẹn tới ~{target_total:.0f}s, không kéo lê thê cũng không cắt cụt ý). '
-            'Phong cách: như bạn bè đang tâm sự chia sẻ trải nghiệm dùng thật — tự nhiên, gần gũi, bám đúng hình ảnh đang chiếu, có thể xen nhẹ so sánh hồi trước vs lúc đổi sang em này rồi chốt mềm nhẹ nhàng (không hối mua, không nói giá). '
+            'Phong cách: như bạn bè đang tâm sự chia sẻ trải nghiệm dùng thật — BẮT BUỘC viết câu CỰC NGẮN 3-9 TỪ (1 câu = 1 ý duy nhất, CẤM câu ghép dài trên 12 từ kiểu A nhưng B nên C), dùng dấu chấm ngắt nhịp liên tục để đọc có hơi thở như người thật nói. '
+            'Bám đúng hình ảnh đang chiếu, có thể xen nhẹ so sánh hồi trước vs lúc đổi sang em này rồi chốt mềm nhẹ nhàng (không hối mua, không nói giá). '
             'QUAN TRỌNG: Câu đầu PHẢI nối mạch mới luôn, TUYỆT ĐỐI KHÔNG lặp lại ý vừa nói ở voice_text; KHÔNG liệt kê thông số khô khan kiểu mô tả Shopee (thiết kế vuông vắn, trang bị cổng, thân vỏ...); '
             'không xưng các bạn/bạn nào (dùng các bác/mọi người/cả nhà/chị em, người kể xưng mình/em); không dấu {}, không dấu ||, không văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy)>",\n'
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
             f'  "commentary": "<Phần test thật & nhận xét khách quan nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, GỌN 65-{max_words} từ, nhịp ~22-30s tổng clip). '
-            'BẮT BUỘC đi theo mạch chân thực không mùi quảng cáo: (1) nói thẳng cảm giác hoài nghi hoặc kiểm chứng khi cầm trên tay cảnh đang chiếu, '
-            '(2) chỉ rõ 1-2 điểm làm được thật việc thấy trên hình, (3) chèn 1 giới hạn/điểm trừ nhẹ thực tế để tạo độ tin cậy (vd không bằng đồ chuyên dụng cỡ lớn, dùng cần giữ kỹ...). '
-            f'Chốt 1 câu rõ ràng kêu gọi bấm giỏ hàng góc trái mua ngay theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
+            'QUY TẮC VÀNG ĐỂ HẾT MÁY MÓC: BẮT BUỘC viết câu SIÊU NGẮN 3-9 TỪ (1 câu = 1 ý duy nhất, CẤM TUYỆT ĐỐI câu ghép dài trên 12 từ kiểu ..., nhưng..., nên...). Dùng dấu chấm (.) (!) (?) ngắt nhịp liên tục để TTS nghỉ hơi tự nhiên như người thật đang quay clip. '
+            'Mạch nội dung: nói thẳng hoài nghi ban đầu khi cầm trên tay → chỉ 1-2 điểm làm được thật thấy trên hình → chèn 1 giới hạn/điểm trừ nhẹ hợp lý. '
+            f'Chốt DUY NHẤT 1 câu ngắn theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
             '100% tiếng Việt thuần Việt (KHÔNG Type-C/Lightning/LED/USB), CẤM văn viết máy móc (Thiết bị, Thêm vào đó, nạp năng lượng, một cách thuận tiện, đáng tiền nhất, chân ái, siêu phẩm), '
             'KHÔNG lặp lại ý voice_text, KHÔNG nói giá tiền cụ thể hay từ rẻ/đắt/ship/khuyến mãi (có thể ví von nhẹ "chưa bằng bữa sáng" nếu hợp món nhỏ), không dấu {}, không dấu ||>",\n'
         )
