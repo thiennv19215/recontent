@@ -341,8 +341,8 @@ def _build_prompt(
         )
     elif not hook.card:
         fields["hook_subtitle"] = (
-            "Một câu bổ nghĩa riêng, khoảng 7–14 từ, chỉ viết hoa đầu câu và tên riêng. "
-            "Thêm chi tiết hoặc lợi ích có căn cứ. Không nhắc lại tiêu đề, không dùng {...} hay ví von giá."
+            "Một câu ngắn gọn khoảng 6–9 từ (nằm gọn đúng 2 dòng trên thẻ), chỉ viết hoa đầu câu và tên riêng. "
+            "Nêu thẳng công dụng chính thấy trên hình. Không nhắc lại tiêu đề, không dùng {...}."
         )
     if hook.bank:
         fields["hook_choice"] = f"Số nguyên 0..{len(hook.bank)} theo mẫu đã chọn"

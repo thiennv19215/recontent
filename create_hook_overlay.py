@@ -251,9 +251,9 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
         raise ValueError("Thẻ hook chưa có nội dung.")
     if len(heading) + len(detail) > 120:
         raise ValueError("Nội dung thẻ quá dài. Hãy rút gọn tiêu đề và mô tả.")
-    # The cream template already has artwork at both bottom corners.
+    # Keep bottom-corner artwork clear while giving enough width for 2 clean lines.
     if single:
-        width = min(width, 612)
+        width = max(width, 760)
     peak = cfg.get("title_max", cfg["title_size"])
     detail_peak = cfg.get("sub_max", cfg["sub_size"])
     best, best_score = None, float("-inf")
@@ -283,7 +283,7 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
                 continue
             # Grow short copy, but avoid adding a line just for a tiny size gain.
             score = size + 1.25 * sub_size - 8 * max(0, len(main) - 1)
-            if compact:
+            if compact or single:
                 score -= 40 * max(0, len(main) - 2)
             score -= 6 * max(0, len(sub_rows) - 1)
             score -= 24 * max(0, len(main) - (2 if detail else 4))
