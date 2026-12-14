@@ -299,6 +299,36 @@ def _fit_card(draw, text, cfg, title_path, body_path, width, height):
     return main + sub_rows
 
 
+def _paint_corner_watermark(draw: ImageDraw.ImageDraw, badge_txt: str, font_path: Path) -> None:
+    """Draw a subtle top-right channel watermark (music-player style) like the reference layout."""
+    label = badge_txt.strip()
+    if not label:
+        return
+    fnt = font(font_path, 22)
+    text_str = f"♪  {label.upper()}"
+    bb = draw.textbbox((0, 0), text_str, font=fnt)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    right_x = 1016
+    top_y = 128
+    tx = right_x - tw - bb[0]
+    ty = top_y - bb[1]
+    # Soft drop shadow for readability on bright video backgrounds
+    draw.text((tx + 1, ty + 2), text_str, font=fnt, fill=(0, 0, 0, 145))
+    draw.text((tx, ty), text_str, font=fnt, fill=(255, 255, 255, 225))
+    # Subtle thin progress line + tiny player dots underneath
+    line_y = top_y + th + 10
+    line_x0 = right_x - max(tw, 130)
+    draw.line((line_x0, line_y, right_x, line_y), fill=(0, 0, 0, 110), width=3)
+    draw.line((line_x0, line_y, right_x, line_y), fill=(255, 255, 255, 195), width=2)
+    dot_x = line_x0 + int((right_x - line_x0) * 0.62)
+    draw.ellipse((dot_x - 3, line_y - 3, dot_x + 3, line_y + 3), fill=(255, 255, 255, 235))
+    # Tiny pause bars centered under the line
+    cx = (line_x0 + right_x) // 2
+    py = line_y + 8
+    draw.rectangle((cx - 5, py, cx - 2, py + 8), fill=(255, 255, 255, 200))
+    draw.rectangle((cx + 2, py, cx + 5, py + 8), fill=(255, 255, 255, 200))
+
+
 def _paint_card_text(draw, rows, cfg, left, right, top, bottom):
     y = top + (bottom - top - _height(rows)) // 2
     centered = cfg["text_align"] in {"center_2tier", "single_block", "uniform_block", "compact_2line"}
@@ -412,6 +442,7 @@ def make_card_overlay(
             draw.text((tx, ty), badge_txt, font=bfnt, fill=cfg["badge_text_color"])
 
     _paint_card_text(draw, rows, cfg, card_left + pad_x, card_right - pad_x, inner_top, inner_bottom)
+    _paint_corner_watermark(draw, str(cfg.get("badge_text", "")).strip(), card_font_path)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output)
