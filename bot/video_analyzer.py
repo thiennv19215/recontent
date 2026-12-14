@@ -460,7 +460,11 @@ def _sanitize_tiktok_policy(text: str) -> tuple[str, list[str]]:
     return out, hits
 
 
-def _plan_durations(durations: list[float], layout_mode: str = "single") -> dict:
+def _plan_durations(
+    durations: list[float],
+    layout_mode: str = "single",
+    commentary_style: str = "story",
+) -> dict:
     """Estimate final video length and body word budget the same way auto_hook_editor / split_screen_renderer renders it."""
     total_dur = sum(durations)
     if layout_mode == "split_2" and len(durations) > 1:
@@ -485,10 +489,19 @@ def _plan_durations(durations: list[float], layout_mode: str = "single") -> dict
         hook_reuse = 3.2 if (d - 3.2) >= 12.0 else 0.0  # only drop hook range when plenty of footage remains for >=15s
         est_total = max(15.0, min(65.0, 3.2 + max(1.0, d - hook_reuse) / 1.25 - 0.6))
         n_segs_min, n_segs_max = 4, 10
+
+    if commentary_style == "review5":
+        # Đánh Giá Thực Tế style: punchy, direct 16-25s (never padded to 45-65s)
+        est_total = max(16.0, min(25.0, est_total))
+        n_segs_min = max(4, min(8, int(est_total // 2.8)))
+        n_segs_max = max(n_segs_min + 2, min(11, int(est_total // 1.8)))
+
     # Body voice starts after the ~3.2s hook voice + breath and must end ~0.2s before the video ends
     body_sec = max(3.0, est_total - 3.55)
     max_words = max(12, int(round(body_sec * TTS_WORDS_PER_SEC)))
-    min_words = max(8, int(round(body_sec * 2.8)))
+    if commentary_style == "review5":
+        max_words = min(75, max_words)
+    min_words = max(8, min(max_words, int(round(body_sec * 2.8))))
     return {
         "target_total": est_total,
         "body_sec": body_sec,
@@ -730,7 +743,7 @@ def _build_prompt(
             f'Áp dụng đúng kiểu [{brief["card_pattern_id"]}] đã giao ở trên>",\n'
         )
 
-    plan_d = _plan_durations(dur_list, layout_mode=layout_mode)
+    plan_d = _plan_durations(dur_list, layout_mode=layout_mode, commentary_style=commentary_style)
     target_total = plan_d["target_total"]
     body_sec = plan_d["body_sec"]
     min_words = plan_d["min_words"]
@@ -796,7 +809,7 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần đánh giá thẳng vấn đề kiểu Đánh Giá Thực Tế nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ). '
+            f'  "commentary": "<Phần đánh giá thẳng vấn đề kiểu Đánh Giá Thực Tế nối tiếp NGAY SAU voice_text — SÚC TÍCH GÃY GỌN (chỉ 3-4 câu ngắn, ~{body_sec:.1f}s, tối đa {max_words} từ, TUYỆT ĐỐI không dài dòng). '
             'Test tới cảnh nào nói đúng cảnh đó: chỉ thẳng 2 điểm ăn tiền nhất nhìn thấy thật trên hình (độ chắc, thao tác, kết quả dùng thật), bỏ qua rào đón và KHÔNG đọc thông số như mô tả sàn. '
             'Giọng nói thẳng thắn, câu ngắn gọn dứt khoát như người dùng thật vừa test xong kể lại, rồi chốt 1 câu nhẹ chỉ sang góc trái (không hối mua, không nói giá). '
             'TUYỆT ĐỐI KHÔNG lặp lại ý voice_text, không xưng các bạn/bạn nào, không dấu {}, không dấu ||, cấm văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy, dùng khá tiện)>",\n'
@@ -980,7 +993,7 @@ def analyze_videos(
 
     data: dict | None = None
     text = ""
-    budget_w = _plan_durations(durations, layout_mode=layout_mode)["max_words"]
+    budget_w = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["max_words"]
     backup_key = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
     use_full_video = bool(gemini_key) and not gemini_key.startswith("AQ.") and not (vision_base and vision_key)
     if use_full_video:
@@ -1341,7 +1354,7 @@ def analyze_videos(
             if len(kept) < len(sentences):
                 print(f"[SCRIPT] Bỏ {len(sentences) - len(kept)} câu nói về giá trong phần thân", flush=True)
                 commentary_str = " ".join(kept)
-        word_budget = _plan_durations(durations, layout_mode=layout_mode)["max_words"]
+        word_budget = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["max_words"]
         before = len(commentary_str.split())
         commentary_str = _fit_commentary(commentary_str, int(round(word_budget * 1.22)))
         after = len(commentary_str.split())
