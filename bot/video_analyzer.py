@@ -766,15 +766,42 @@ def analyze_videos(
             except (TypeError, ValueError):
                 continue
 
-    if len(durations) > 1 and not segments and layout_mode != "split_2":
-        # Preserve all sources when the model omits a usable edit list.
-        for index, length in enumerate(durations):
-            spans = [(0.0, length)]
-            if index == hook_video_index:
-                spans = [(0.0, hook_start), (hook_start + 3.2, length)]
-            for start, end in spans:
-                if end - start >= 0.6:
-                    segments.append({"video_index": index, "start": start, "end": end})
+    if len(durations) > 1 and layout_mode != "split_2":
+        # Ensure multi-video edit list fills the planned source budget instead of collapsing to ~10-12s.
+        planned_total = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["target_total"]
+        target_body_src = max(14.0, (planned_total - 3.2 + 0.6) * 1.25)
+        cur_src = sum(s["end"] - s["start"] for s in segments)
+        if not segments or cur_src < target_body_src * 0.75:
+            used_by_vid = {i: list(used_ranges.get(i, [])) for i in range(len(durations))}
+            if not segments:
+                used_by_vid[hook_video_index] = [(hook_start, hook_start + 3.2)]
+            for idx, length in enumerate(durations):
+                if cur_src >= target_body_src:
+                    break
+                taken = sorted(used_by_vid.get(idx, []))
+                pos = 0.0
+                free_spans: list[tuple[float, float]] = []
+                for u0, u1 in taken:
+                    if u0 - pos >= 1.2:
+                        free_spans.append((pos, u0))
+                    pos = max(pos, u1)
+                if length - pos >= 1.2:
+                    free_spans.append((pos, length))
+                for f0, f1 in free_spans:
+                    p = f0
+                    while p + 1.2 <= f1 and cur_src < target_body_src:
+                        end_p = min(f1, p + 2.8)
+                        if f1 - end_p < 1.0:
+                            end_p = f1
+                        segments.append({
+                            "video_index": idx,
+                            "start": round(p, 2),
+                            "end": round(end_p, 2),
+                            "hflip": False,
+                            "y_pct": subject_y_pct,
+                        })
+                        cur_src += (end_p - p)
+                        p = end_p
 
     hook_text = str(data.get("hook_text", "")).strip()
     voice_text = str(data.get("voice_text", "")).strip()
