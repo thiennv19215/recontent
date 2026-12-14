@@ -10,7 +10,9 @@ _PRICE_RE = re.compile(
     r"tiết kiệm tiền|tiết kiệm chi phí|tiết kiệm được khối tiền|"
     r"đỡ tốn tiền|tốn tiền|tốn kém tiền|miễn phí vận chuyển|miễn ship|freeship|"
     r"xả lỗ|xả kho|bán lỗ|thanh lý|tặng miễn phí|0 đồng)\b"
-    r"|\b\d+(?:[.,]\d+)*\s*(?:k|nghìn|ngàn|đồng|vnđ|vnd|đ)\b"
+    r"|\b\d+(?:[.,]\d+)*\s*(?:nghìn|ngàn|đồng|vnđ|vnd|đ)\b"
+    r"|\b(?:giá|chỉ|còn|mua|bán|giảm)\s+(?:2|4|8|16)k\b"
+    r"|\b(?!(?:2|4|8|16)k\b)\d+(?:[.,]\d+)*\s*k\b"
     r"|\b\d{1,3}(?:[.,]\d{3})+\b(?!\s*(?:mAh|W|Wh|ml|g|kg|mm|cm|m|GB|MB|vòng)\b)"
     r"|\b\d[\d.,]*\s*₫|\b(?:chỉ bằng|chưa bằng|nhẹ ví hơn)\s+(?:một\s+)?(?:bữa sáng|bát phở|cốc cà phê)\b",
     re.IGNORECASE,
@@ -144,17 +146,52 @@ def _trim_words(text: str, limit: int) -> str:
 
 _ACTION = re.compile(r"\b(kéo|cắm|ấn|bấm|gài|mở|đóng|đẩy|xoay|gấp|lau|xịt|thử|đổ|lắp|gắn|tháo|đặt|bật|tắt|quét|rút|vặn)\b", re.I)
 _CTA = re.compile(r"\b(giỏ hàng|giỏ góc|góc trái|mua ngay|đặt ngay|tham khảo|bấm giỏ)\b", re.I)
+_SALES = re.compile(r"\b(giỏ hàng|giỏ góc|mua ngay|đặt ngay|bấm giỏ|chốt đơn|bấm vào giỏ|bấm (?:vào )?góc trái)\b", re.I)
+
+
+def validate_hook(card: str, voice: str = "") -> None:
+    """Reject problematic manual text without silently rewriting the author's copy."""
+    for text in (card, voice):
+        if _PRICE_RE.search(text):
+            raise ValueError("Thẻ hoặc câu mở có giá hay khuyến mãi. Hãy bỏ cụm đó rồi gửi lại.")
+        _, hits = _sanitize_tiktok_policy(text)
+        if hits:
+            raise ValueError("Kiểm tra lại thẻ hoặc câu mở. Nội dung cần sửa gồm " + ", ".join(hits))
 
 
 def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?…])\s+|\n+", text) if s.strip()]
 
 
-def _fit_commentary(text: str, max_words: int) -> str:
-    """Prefer the demo and its result. Emit selected sentences in source order."""
-    if max_words <= 0:
-        return ""
+def _fit_commentary(text: str, max_words: int, style: str = "story") -> str:
     sentences = [s for s in _sentences(text) if not _PRICE_RE.search(s)]
+    if style in {"funny", "news"}:
+        sentences = [s for s in sentences if not _SALES.search(s)]
+    if max_words <= 0 or not sentences:
+        return ""
+    closing = ""
+    if style == "review5":
+        # Reserve one short invitation without sacrificing all of the demo.
+        options = [s for s in sentences if _SALES.search(s) and "giỏ" in s.lower()]
+        demo = [s for s in sentences if not _SALES.search(s)]
+        sentences = demo
+        if not demo:
+            return ""
+        actions = [s for s in demo if _ACTION.search(s)]
+        room = max_words - min(len(s.split()) for s in (actions or demo))
+        for candidate in [*reversed(options), "Xem giỏ hàng góc trái nhé.", "Xem giỏ hàng nhé."]:
+            if len(candidate.split()) <= min(room, 12):
+                closing = candidate
+                break
+    elif style == "rewrite" and len(sentences) > 1:
+        if len(sentences[-1].split()) + min(len(s.split()) for s in sentences[:-1]) <= max_words:
+            closing = sentences.pop()
+    body = _select_body(sentences, max_words - len(closing.split()))
+    return " ".join(part for part in (body, closing) if part)
+
+
+def _select_body(sentences: list[str], max_words: int) -> str:
+    """Prefer the demo and its result. Emit selected sentences in source order."""
     if not sentences:
         return ""
     if sum(len(s.split()) for s in sentences) <= max_words:
@@ -184,7 +221,17 @@ def _clean_card(text: str) -> str:
 
 
 def _fit_hook(text: str, card: str) -> str:
-    for candidate in [text, *card.split("||")]:
-        if not _PRICE_RE.search(candidate) and candidate.strip():
-            return _trim_words(re.sub(r"[{}\[\]]", "", candidate).strip(), 13)
-    raise ValueError("Không có câu mở phù hợp sau khi lọc giá.")
+    candidates = []
+    for raw in [text, *card.split("||")]:
+        clean = re.sub(r"[{}\[\]]", "", raw).strip()
+        if not clean or _PRICE_RE.search(clean):
+            continue
+        first = _sentences(clean)[0]
+        if len(first.split()) <= 13:
+            candidates.append(first)
+    for candidate in candidates:
+        if 9 <= len(candidate.split()) <= 13:
+            return candidate
+    if candidates:
+        return candidates[0]
+    raise ValueError("Cần một câu mở trọn ý tối đa 13 từ, không có giá.")

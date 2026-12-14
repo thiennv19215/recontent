@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from bot.duration_planner import split_target
+from bot.duration_planner import hook_tempo, split_target
 
 
 def _panel_filter(
@@ -91,8 +91,10 @@ def render_split_screen_video(
         c_dur = c_info["duration"] if c_info else 0.0
 
     v_info = ahe.probe_media(voice_mp3)
-    v_dur = (v_info["duration"] / v_tempo) if v_info else 2.2
     actual_hook_dur = min(hook_dur, max(1.5, left_dur * 0.4))
+    recorded = v_info["duration"] if v_info else 2.2
+    voice_tempo = hook_tempo(recorded, actual_hook_dur)
+    v_dur = recorded / voice_tempo
 
     if len(clips) > 1:
         left_start = 0.0
@@ -122,9 +124,9 @@ def render_split_screen_video(
 
     # Ensure video covers spoken audio cleanly without cutting speech off
     if skip_hook_voice and c_dur > 0:
-        min_audio_out = (c_dur / v_tempo) + 0.35
+        min_audio_out = c_dur + 0.35
     elif c_dur > 0:
-        min_audio_out = v_dur + 0.18 + (c_dur / v_tempo) + 0.35
+        min_audio_out = v_dur + 0.18 + c_dur + 0.35
     else:
         min_audio_out = max(actual_hook_dur + 1.0, v_dur + 0.5)
 
@@ -200,25 +202,25 @@ def render_split_screen_video(
             filters.append(f"[ov]fade=t=out:st={fade_start:.2f}:d=0.5:alpha=1[ovf];")
             filters.append(f"[vbase][ovf]overlay=0:0:enable='lte(t,{actual_hook_dur:.2f})',format=yuv420p[vout];")
 
-    # Audio mix: mute original 100%, 1.3x speed + +4.5% pitch shift + clear phone-speaker limiter
+    # Panel speed is independent of the already synthesized or uploaded narration.
     audio_inputs: list[str] = []
     if skip_hook_voice and comm_idx is not None:
         filters.append(
             f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,"
-            f"atempo={v_tempo:.2f},rubberband=pitch=1.045,volume=1.35,apad[acomm];"
+            "rubberband=pitch=1.045,volume=1.35,apad[acomm];"
         )
         audio_inputs.append("[acomm]")
     else:
         filters.append(
             f"[2:a]aformat=sample_rates=44100:channel_layouts=stereo,"
-            f"atempo={v_tempo:.2f},rubberband=pitch=1.045,volume=1.35,apad[avoice];"
+            f"atempo={voice_tempo:.6f},rubberband=pitch=1.045,volume=1.35,apad[avoice];"
         )
         audio_inputs.append("[avoice]")
         if comm_idx is not None:
             delay_ms = max(200, int(round((v_dur + 0.18) * 1000)))
             filters.append(
                 f"[{comm_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,"
-                f"atempo={v_tempo:.2f},rubberband=pitch=1.045,"
+                "rubberband=pitch=1.045,"
                 f"adelay={delay_ms}|{delay_ms},volume=1.35,apad[acomm];"
             )
             audio_inputs.append("[acomm]")

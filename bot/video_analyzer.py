@@ -22,10 +22,12 @@ import requests
 
 if __package__:
     from .duration_planner import _plan_durations
+    from .hook_rules import HookInput, expand_product, selected_template
     from .script_history import _load_script_history, _pick_creative_brief, _save_script_history
     from .script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _trim_words
 else:
     from duration_planner import _plan_durations
+    from hook_rules import HookInput, expand_product, selected_template
     from script_history import _load_script_history, _pick_creative_brief, _save_script_history
     from script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _trim_words
 
@@ -230,7 +232,11 @@ def _build_prompt(
     brief: dict | None = None,
     custom_voice_hook: str = "",
     layout_mode: str = "single",
+    hook: HookInput | None = None,
 ) -> str:
+    hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
+    custom_hook = hook.card
+    fixed = bool(hook.voice or hook.template or hook.script or hook.card or hook.bank)
     dur_list = durations or [duration]
     plan = _plan_durations(dur_list, layout_mode=layout_mode, commentary_style=commentary_style)
     if brief is None:
@@ -253,7 +259,7 @@ def _build_prompt(
     # Only pass suggestions that fit this mode. A saved opener takes priority.
     suggestions = []
     if sales and commentary_style != "rewrite":
-        if not custom_voice_hook.strip():
+        if not fixed:
             suggestions.extend(["angle_desc", "opener_desc"])
         if commentary_style == "story":
             suggestions.append("persona_desc")
@@ -264,12 +270,22 @@ def _build_prompt(
     tips = [brief[k] for k in suggestions if brief.get(k)]
     if tips:
         lines.append("Gợi ý nếu hợp cảnh và đúng phong cách đã chọn. " + " ".join(tips))
-    if custom_voice_hook.strip():
-        lines.append(
-            "Giữ nhịp mẫu mở sau, điền tên thay [sp], {sp} hoặc [sản phẩm], "
-            "đổi ngữ cảnh cho đúng hình và bỏ ký hiệu. "
-            + json.dumps(custom_voice_hook.strip(), ensure_ascii=False)
-        )
+    if hook.start is not None:
+        lines.append(f"Đoạn mở cố định ở nguồn #0 từ giây {hook.start:.2f}. Chọn cảnh và lời theo mốc này, tránh dùng lại đoạn mở.")
+    if hook.script:
+        lines.append("Đã có toàn bộ lời đọc. Chỉ khớp cảnh và thẻ với kịch bản này, không tạo thêm lời mở. "
+                     + json.dumps(hook.script, ensure_ascii=False))
+    elif hook.voice or hook.template:
+        lines.append("Câu mở do người dùng viết, giữ nguyên cả khi dài hơn 13 từ. Chỉ điền tên ngắn product_analysis.product vào chỗ [sp] hoặc {sp}. "
+                     "Viết thẻ riêng cùng ý. Nối thân ngay sau đúng câu này, không nhắc lại. "
+                     + json.dumps(hook.voice or hook.template, ensure_ascii=False))
+    elif hook.card:
+        lines.append("Đây là thẻ cố định. Viết một câu mở tự nhiên khớp thẻ, không đọc nguyên tiêu đề.")
+    elif hook.bank:
+        lines.append("Sau khi xem cảnh, chọn một mẫu hợp sản phẩm và giọng kể nhất trong kho bên dưới. "
+                     "Dùng số thứ tự từ 1. Nếu không có mẫu phù hợp, chọn 0 và tự viết. "
+                     "Điền tên thật thay [sp], giữ nhịp mẫu, đồng bộ lời mở, thẻ và thân. "
+                     + json.dumps(dict(enumerate(hook.bank, 1)), ensure_ascii=False))
     elif commentary_style != "rewrite" and brief.get("recent_voices"):
         lines.append("Đổi cách mở so với " + json.dumps(brief["recent_voices"], ensure_ascii=False))
     if commentary_mode and commentary_style != "rewrite" and brief.get("recent_ctas"):
@@ -283,7 +299,7 @@ def _build_prompt(
         "proof_moments": ["Nguồn, mốc giây và thao tác chứng minh"],
         "trust_detail": "Chi tiết kiểm chứng được",
     }
-    if not sales:
+    if not sales and not hook.template:
         analysis = {key: [] if isinstance(value, list) else "" for key, value in analysis.items()}
         lines.append("Giữ trống các giá trị trong product_analysis.")
     fields = {
@@ -305,9 +321,13 @@ def _build_prompt(
             + (", có tên ngắn sản phẩm 2–5 từ" if sales and hint.strip() else "")
             + " || Tầng 2 giải thích thêm tình huống trong 10–20 từ"
         ),
-        "voice_text": "Một câu mở để đọc",
+        "voice_text": "" if hook.script else (hook.voice or hook.template or "Một câu mở để đọc"),
         "title_slug": "ten_khong_dau_gach_duoi",
     }
+    if hook.bank:
+        fields["hook_choice"] = f"Số nguyên 0..{len(hook.bank)} theo mẫu đã chọn"
+    if hook.start is not None:
+        fields.update(hook_video_index=0, hook_start=hook.start)
     if len(dur_list) > 1:
         if split:
             fields["segments"] = []
@@ -324,7 +344,7 @@ def _build_prompt(
             f"Phần thân gồm cả câu kết, tối đa {plan['max_words']} từ "
             f"trong {plan['body_sec']:.1f}s, không tính câu mở"
         )
-    else:
+    elif not hook.script:
         lines.append("Chỉ viết lời mở, bỏ phần thân và câu kết.")
     if custom_hook.strip():
         lines.append("Giữ nguyên nội dung thẻ hook_text đã cho.")
@@ -362,6 +382,19 @@ def _key_generate(key: str, model: str, payload: dict) -> str:
             raise RuntimeError(f"Gemini {model} (key dự phòng) lỗi HTTP {resp.status_code}")
         return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
     raise RuntimeError(f"Gemini {model} (key dự phòng) không phản hồi")
+
+
+def _apply_opening(data: dict, hook: HookInput) -> None:
+    """Use the same opening for shortening, deduplication, preview and TTS."""
+    analysis = data.get("product_analysis")
+    product = str(analysis.get("product") or "").strip() if isinstance(analysis, dict) else ""
+    if hook.script:
+        data["voice_text"] = ""
+    elif hook.voice or hook.template:
+        data["voice_text"] = expand_product(hook.voice or hook.template, product)
+    else:
+        data["voice_text"] = expand_product(str(data.get("voice_text") or ""), product)
+    data["hook_text"] = expand_product(hook.card or str(data.get("hook_text") or ""), product)
 
 
 def _shorten_commentary(data: dict, budget_w: int, gen_fn, style: str) -> None:
@@ -421,12 +454,19 @@ def analyze_videos(
     custom_voice_hook: str = "",
     layout_mode: str = "single",
     history_scope: str = "default",
+    hook: HookInput | None = None,
 ) -> dict:
+    hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
+    custom_hook = hook.card
+    if hook.script:
+        commentary_mode = False
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     load_dotenv(Path(__file__).resolve().parent / ".env")
     _check_cancel(cancel_event)
     durations = [probe_duration(p) for p in video_paths]
     dur = durations[0]
+    if hook.start is not None and not 0 <= hook.start < dur:
+        raise ValueError(f"Mốc mở phải nằm trong video đầu tiên, dài {dur:.2f} giây.")
     min_interval = float(os.getenv("GEMINI_MIN_INTERVAL_SEC", "15"))
 
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -516,7 +556,7 @@ def analyze_videos(
                     dur, hint=hint, custom_hook=custom_hook,
                     commentary_mode=commentary_mode, commentary_style=commentary_style,
                     is_contact_sheet=False, durations=durations, brief=brief,
-                    custom_voice_hook=custom_voice_hook, layout_mode=layout_mode,
+                    hook=hook, layout_mode=layout_mode,
                 )
                 parts.append({"text": prompt})
                 sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
@@ -536,6 +576,7 @@ def analyze_videos(
                     text = gen(payload)
                     data = _extract_json(text)
                 if commentary_mode:
+                    _apply_opening(data, hook)
                     _shorten_commentary(data, budget_w, lambda p_txt: gen({
                         "systemInstruction": {"parts": [{"text": sys_inst}]},
                         "contents": [{"role": "user", "parts": [{"text": p_txt}]}],
@@ -579,7 +620,7 @@ def analyze_videos(
             dur, hint=hint, custom_hook=custom_hook,
             commentary_mode=commentary_mode, commentary_style=commentary_style,
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
-            custom_voice_hook=custom_voice_hook, layout_mode=layout_mode,
+            hook=hook, layout_mode=layout_mode,
         )
         sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
         temp_val = 0.78 if hint.strip() else 0.95
@@ -612,6 +653,7 @@ def analyze_videos(
             })
             data = _extract_json(text)
             if commentary_mode:
+                _apply_opening(data, hook)
                 _shorten_commentary(data, budget_w, lambda p_txt: _key_generate(contact_key, model, {
                     "systemInstruction": {"parts": [{"text": sys_inst}]},
                     "contents": [{"role": "user", "parts": [{"text": p_txt}]}],
@@ -622,12 +664,16 @@ def analyze_videos(
 
     if data is None:
         data = _extract_json(text)
+    _apply_opening(data, hook)
+    if hook.start is not None:
+        data.update(hook_video_index=0, hook_start=hook.start)
     hook_video_index = int(data.get("hook_video_index", 0) or 0)
     hook_video_index = max(0, min(hook_video_index, len(durations) - 1))
     hook_dur_src = durations[hook_video_index]
 
     hook_start = float(data.get("hook_start", max(1.5, hook_dur_src * 0.45)))
-    hook_start = min(max(1.0, hook_start), max(0.0, hook_dur_src - 3.2))
+    if hook.start is None:
+        hook_start = min(max(1.0, hook_start), max(0.0, hook_dur_src - 3.2))
 
     main_start = max(0.0, min(float(data.get("main_start", 0.0)), max(0.0, dur - 4.0)))
     main_end = min(dur, float(data.get("main_end", dur)))
@@ -722,17 +768,11 @@ def analyze_videos(
                 if end - start >= 0.6:
                     segments.append({"video_index": index, "start": start, "end": end})
 
-    hook_text = custom_hook.strip() if custom_hook.strip() else str(data.get("hook_text", "")).strip()
-    hook_title_only = re.sub(r"[{}]", "", hook_text.split("||", 1)[0]).strip()
-    if custom_voice_hook.strip():
-        ai_filled = re.sub(r"[{}\[\]]", "", str(data.get("voice_text", ""))).strip()
-        voice_text = ai_filled or re.sub(r"[{}\[\]]", "", custom_voice_hook).strip()
-    else:
-        raw_vt = hook_title_only if custom_hook.strip() else (str(data.get("voice_text", "")).strip() or hook_title_only)
-        voice_text = re.sub(r"[{}]", "", raw_vt).strip()
+    hook_text = str(data.get("hook_text", "")).strip()
+    voice_text = str(data.get("voice_text", "")).strip()
     title_slug = str(data.get("title_slug", "video_auto")).strip()
 
-    commentary_str = re.sub(r"[{}]", "", str(data.get("commentary", ""))).strip()
+    commentary_str = re.sub(r"[{}]", "", str(data.get("commentary", ""))).strip() if commentary_mode else ""
     # Safety net: strip first sentence of commentary if it repeats or heavily paraphrases voice_text
     if voice_text and commentary_str:
         _STOP = {"là", "thì", "mà", "cái", "này", "đó", "nha", "nhé", "luôn", "rất", "quá", "lắm", "với", "cho", "của", "và", "các", "bác", "mọi", "người", "em", "mình", "ơi", "đi", "nè"}
@@ -758,12 +798,8 @@ def analyze_videos(
     if not custom_hook.strip():
         hook_text, hc_hits = _clean_ai_cliches(hook_text)
         hook_text, hp_hits = _sanitize_tiktok_policy(hook_text)
-        voice_text, vc_hits = _clean_ai_cliches(voice_text)
-        voice_text, vp_hits = _sanitize_tiktok_policy(voice_text)
-        if hc_hits or vc_hits:
-            print(f"[SCRIPT][CLICHE] hook/voice cleaned: {hc_hits + vc_hits}", flush=True)
-        if hp_hits or vp_hits:
-            print(f"[POLICY][CLEAN] hook/voice sanitized: {hp_hits + vp_hits}", flush=True)
+        if hc_hits or hp_hits:
+            print(f"[SCRIPT] Card cleaned: {hc_hits + hp_hits}", flush=True)
         hook_text = _clean_card(hook_text)
         if not hook_text:
             raise ValueError("Thẻ trống sau khi lọc giá.")
@@ -774,6 +810,9 @@ def analyze_videos(
             hook_text = f"{_trim_words(h_t, 10)} || {_trim_words(h_s, 22)}" if h_s else _trim_words(h_t, 11)
         else:
             hook_text = _trim_words(hook_text, 11)
+    if not (hook.voice or hook.template or hook.script):
+        voice_text, _ = _clean_ai_cliches(voice_text)
+        voice_text, _ = _sanitize_tiktok_policy(voice_text)
         voice_text = _fit_hook(voice_text, hook_text)
     if commentary_str:
         if "||" in commentary_str:
@@ -796,11 +835,13 @@ def analyze_videos(
                 selected = main_end - main_start - overlap
             selected_plan = _plan_durations([selected + 3.2], commentary_style=commentary_style)
             word_budget = min(word_budget, selected_plan["max_words"])
-        commentary_str = _fit_commentary(commentary_str, word_budget)
+        commentary_str = _fit_commentary(commentary_str, word_budget, commentary_style)
         after = len(commentary_str.split())
         if after < before:
             print(f"[SCRIPT] Commentary {before} -> {after} words (budget {word_budget})", flush=True)
 
+    if hook.script:
+        commentary_str = hook.script
     # Persist anti-repeat history for subsequent requests
     cta_tail = ""
     if commentary_str:
@@ -820,6 +861,8 @@ def analyze_videos(
 
     return {
         "duration": dur,
+        "_bank_choice": selected_template(hook.bank, data.get("hook_choice")),
+        "skip_hook_voice": bool(hook.script),
         "scenes": str(data.get("scenes", "")).strip(),
         "product_analysis": data.get("product_analysis") if isinstance(data.get("product_analysis"), dict) else {},
         "hook_video_index": hook_video_index,
@@ -829,7 +872,7 @@ def analyze_videos(
         "frame_zoom": frame_zoom,
         "cn_sub_y_pct": cn_sub_y_pct,
         "has_top_watermark": has_top_watermark,
-        "can_reorder": bool(data.get("can_reorder", True)),
+        "can_reorder": not commentary_mode and bool(data.get("can_reorder", True)),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,

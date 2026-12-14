@@ -2,13 +2,40 @@
 import unittest
 from unittest.mock import patch
 
-from bot.duration_planner import _plan_durations
+from bot.duration_planner import _plan_durations, hook_tempo
 from bot.script_history import _history_file, _pick_creative_brief
-from bot.script_validator import _clean_card, _fit_commentary, _fit_hook
+from bot.script_validator import _clean_card, _fit_commentary, _fit_hook, validate_hook
 from bot.video_analyzer import _build_prompt, _build_system_instruction, _shorten_commentary
 
 
 class ScriptRulesTests(unittest.TestCase):
+    def test_voice_speed_only_changes_for_overrun(self):
+        self.assertEqual(hook_tempo(2.8, 3.2), 1.0)
+        self.assertAlmostEqual(hook_tempo(4, 3.2), 1.25)
+        self.assertEqual(hook_tempo(6, 3.2), 1.35)
+
+    def test_resolution_and_manual_price_checks(self):
+        self.assertEqual(_clean_card("CAMERA {4K} || Quay rõ"), "CAMERA {4K} || Quay rõ")
+        validate_hook("CAMERA {4K}", "Màn hình 8K")
+        for text in ("Giá 4k", "Mẫu này 99K", "Tặng mã giảm giá", "Nhắn tin riêng"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                validate_hook(text)
+        with self.assertRaises(ValueError):
+            validate_hook("CAMERA 4K", "Giá chỉ 99k")
+
+    def test_review_keeps_one_invitation_after_demo(self):
+        text = "Dạo này mình hay đi xa. Kéo dây ra. Mua ngay! Xem giỏ hàng nhé."
+        self.assertEqual(_fit_commentary(text, 7, "review5"), "Kéo dây ra. Xem giỏ hàng nhé.")
+        self.assertEqual(_fit_commentary(text, 3, "review5"), "Kéo dây ra.")
+        self.assertEqual(_fit_commentary("Kéo dây ra. Mua ngay 99k!", 9, "review5"),
+                         "Kéo dây ra. Xem giỏ hàng góc trái nhé.")
+
+    def test_rewrite_and_non_sales_endings(self):
+        text = "Mở hộp ra. Đặt lên trên mặt bàn. Vừa khít luôn."
+        self.assertEqual(_fit_commentary(text, 6, "rewrite"), "Mở hộp ra. Vừa khít luôn.")
+        for mode in ("funny", "news"):
+            self.assertEqual(_fit_commentary("Mở hộp ra. Bấm giỏ hàng nhé.", 20, mode), "Mở hộp ra.")
+
     def test_short_review_does_not_force_long_narration(self):
         plan = _plan_durations([10], commentary_style="review5")
         self.assertAlmostEqual(plan["target_total"], 9.4)
@@ -30,7 +57,10 @@ class ScriptRulesTests(unittest.TestCase):
         text = "Nghe cũng hay. Kéo dây ra. Cắm vào máy. Xem giỏ hàng nhé."
         self.assertEqual(_fit_commentary(text, 6), "Kéo dây ra. Cắm vào máy.")
         self.assertEqual(_fit_commentary(text, 0), "")
-        self.assertLessEqual(len(_fit_hook("dây " * 30, "").split()), 13)
+        fallback = "Sợi dây này giấu ở đâu mà kéo ra được vậy?"
+        self.assertEqual(_fit_hook("dây " * 30, "{DÂY SẠC} || " + fallback), fallback)
+        with self.assertRaises(ValueError):
+            _fit_hook("dây " * 30, "")
 
     def test_scope_isolation(self):
         scopes = ["1:template:a", "1:template:b", "2:template:a"]

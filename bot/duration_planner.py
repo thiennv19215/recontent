@@ -7,6 +7,13 @@ VIDEO_TEMPO = 1.30
 TTS_WORDS_PER_SEC = 4.1
 
 
+def hook_tempo(recorded_seconds: float, window: float) -> float:
+    """The TTS recording already includes its requested rate."""
+    if window <= 0.5:
+        return 1.0
+    return min(1.35, max(1.0, recorded_seconds / window))
+
+
 def body_target(source_seconds: float, hook: float, transition: float) -> float:
     """Aim for 15s when possible. Keep short sources at their natural length."""
     available = max(0.0, source_seconds)

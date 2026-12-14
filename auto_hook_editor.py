@@ -23,7 +23,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from bot.duration_planner import TRANSITION_SECONDS, body_target
+from bot.duration_planner import TRANSITION_SECONDS, body_target, hook_tempo
 from create_hook_overlay import DEFAULT_TEMPLATE, make_card_overlay
 from tts_service import generate_speech
 
@@ -503,9 +503,7 @@ def _render_hook_video_impl(
     # Hook voice timing is needed before planning the body
     voice_info = probe_media(voice_mp3)
     voice_dur = voice_info["duration"] if voice_info else actual_hook_dur
-    voice_tempo = 1.0
-    if voice_dur > actual_hook_dur and actual_hook_dur > 0.5:
-        voice_tempo = min(1.35, voice_dur / actual_hook_dur)
+    voice_tempo = hook_tempo(voice_dur, actual_hook_dur)
     hook_voice_out = 0.0 if skip_hook_voice else voice_dur / voice_tempo
     # Body voice starts only after the hook voice has finished (short breath, no overlap)
     comm_delay = 0.0 if skip_hook_voice else hook_voice_out + 0.15
@@ -677,7 +675,8 @@ def _render_hook_video_impl(
                         shot_groups.append(grp)
 
             # Smart scene reordering: only when >= 4 distinct real shots exist & clip is not chronological
-            if reorder_scenes and len(shot_groups) >= 4:
+            # A recorded narration follows the planned order, including user voice notes.
+            if reorder_scenes and not commentary_mp3 and len(shot_groups) >= 4:
                 # Gently swap adjacent pairs (G0<->G1, G2<->G3, ...) so temporal order changes
                 # cleanly without breaking any continuous shot's internal motion
                 reordered: list[list[tuple[float, float, float]]] = []

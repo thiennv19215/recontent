@@ -12,7 +12,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import traceback
@@ -50,6 +49,11 @@ from menu_ui import (
     saved_hook_lines as _saved_hook_lines,
 )
 from video_analyzer import analyze_videos, load_dotenv
+from script_validator import validate_hook
+from hook_rules import (
+    bank_candidates, extract_exact_script as _extract_exact_script,
+    parse_caption as _parse_caption_or_hook, resolve_hook,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 PYTHON_BIN = str(ROOT / ".venv" / "bin" / "python")
@@ -273,13 +277,20 @@ def _history_scope(user_id: int, prefs: dict) -> str:
 
 async def _analyze_draft(
     user_id: int, source: Path | list[Path], hint: str, custom_hook: str, style: str = "",
+    *, manual_start: float | None = None, use_bank: bool = True,
 ) -> dict:
-    """Manual and preview flows only need commentary when a style was requested."""
-    return await asyncio.to_thread(
-        analyze_videos, source if isinstance(source, list) else [source],
-        hint=hint, custom_hook=custom_hook, commentary_mode=bool(style),
-        commentary_style=style or "story", history_scope=_history_scope(user_id, _get_prefs(user_id)),
+    prefs = _get_prefs(user_id)
+    paths = source if isinstance(source, list) else [source]
+    scope = _history_scope(user_id, prefs)
+    bank = _hook_bank(prefs, scope) if use_bank and style not in {"news", "funny", "rewrite"} else ()
+    hook = resolve_hook(custom_hook, manual_start, _extract_exact_script(hint), bank)
+    plan = await asyncio.to_thread(
+        analyze_videos, paths, hint=hint, commentary_mode=bool(style),
+        commentary_style=style or "story", history_scope=scope, hook=hook,
     )
+    plan.update(_hint=hint, _custom_hook=custom_hook, _manual_start=manual_start,
+                _bank_scope=scope, extra_paths=[str(p) for p in paths[1:]])
+    return plan
 
 
 def _append_hook_lines(prefs: dict, raw_text: str) -> tuple[int, int]:
@@ -303,21 +314,22 @@ def _append_hook_lines(prefs: dict, raw_text: str) -> tuple[int, int]:
     return added, len(existing)
 
 
-def _next_saved_hook_opener(user_id: int) -> str:
-    """Return next hook template from user's bank if enabled, auto-rotating per video."""
+def _hook_bank(prefs: dict, scope: str) -> tuple[str, ...]:
+    if not prefs.get("use_hook_bank"):
+        return ()
+    recent = prefs.get("recent_bank_hooks", {}).get(scope, [])
+    return bank_candidates(_saved_hook_lines(prefs), recent)
+
+
+def _remember_delivered_hook(user_id: int, plan: dict) -> None:
+    choice = plan.get("_bank_choice")
+    if not choice or plan.get("skip_hook_voice"):
+        return
     prefs = _get_prefs(user_id)
-    if not bool(prefs.get("use_hook_bank", False)):
-        return ""
-    lines = _saved_hook_lines(prefs)
-    if not lines:
-        return ""
-    if len(lines) == 1:
-        return lines[0]
-    idx = int(prefs.get("saved_hook_idx", 0)) % len(lines)
-    chosen = lines[idx]
-    prefs["saved_hook_idx"] = (idx + 1) % len(lines)
+    scope = plan.get("_bank_scope") or _history_scope(user_id, prefs)
+    recent = prefs.setdefault("recent_bank_hooks", {})
+    recent[scope] = [choice, *[item for item in recent.get(scope, []) if item != choice][:2]]
     _save_prefs()
-    return chosen
 
 
 def _mark(active: bool, label: str) -> str:
@@ -348,51 +360,6 @@ def _clear_split2_waiting(user_id: int) -> None:
     item = SPLIT2_WAITING.pop(user_id, None)
     if item and item.get("path"):
         Path(item["path"]).unlink(missing_ok=True)
-
-
-def _parse_caption_or_hook(
-    caption: str, pending_hook: str, is_forwarded: bool = False
-) -> tuple[str, str, float | None]:
-    raw_cap = caption.strip()
-    # Ignore auto-attached captions on forwarded/downloaded videos unless user explicitly prefixed a directive
-    if is_forwarded and raw_cap and not re.match(
-        r"^(?:sp|san\s*pham|sản\s*phẩm|mo\s*ta|mô\s*tả|info|thoại|thoai|script|kịch\s*bản|kich\s*ban|hook|tieude)\s*:",
-        raw_cap,
-        flags=re.IGNORECASE,
-    ):
-        raw_cap = ""
-
-    text = raw_cap or pending_hook.strip()
-    if not text:
-        return "", "", None
-
-    m_sp = re.match(
-        r"^(?:sp|san\s*pham|sản\s*phẩm|mo\s*ta|mô\s*tả|info)\s*:\s*(.+)$",
-        text,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    if m_sp:
-        return m_sp.group(1).strip(), "", None
-
-    if re.match(
-        r"^(?:thoại|thoai|script|kịch\s*bản|kich\s*ban)\s*:\s*(.+)$",
-        text,
-        flags=re.IGNORECASE | re.DOTALL,
-    ):
-        return text, "", None
-
-    m_manual = re.match(r"^(\d+(?:\.\d+)?)\s*\|\s*(.+)$", text, flags=re.DOTALL)
-    if m_manual:
-        return "", m_manual.group(2).strip(), float(m_manual.group(1))
-
-    m_prefix = re.match(r"^(?:hook|tieude)\s*:\s*(.+)$", text, flags=re.IGNORECASE | re.DOTALL)
-    if m_prefix:
-        return "", m_prefix.group(1).strip(), None
-
-    if ("{" in text and "}" in text) or pending_hook.strip():
-        return "", text, None
-
-    return "", "", None
 
 
 def _bottom_keyboard() -> ReplyKeyboardMarkup:
@@ -478,11 +445,11 @@ async def cmd_hook(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not raw or raw.lower() == "auto":
         prefs["pending_hook"] = ""
         _save_prefs()
-        await update.message.reply_text("Đã chuyển về chế độ AI tự viết tiêu đề Hook.")
+        await update.message.reply_text("Đã bỏ hook nhập riêng. Bot sẽ dùng kho mẫu nếu đang bật, hoặc để AI tự viết.")
         return
     prefs["pending_hook"] = raw
     _save_prefs()
-    await update.message.reply_text(f"Đã lưu tiêu đề Hook cho video tiếp theo:\n{raw}")
+    await update.message.reply_text(f"Đã lưu hook cho video tiếp theo. Câu thường được đọc nguyên văn, [sp] sẽ được điền tên sản phẩm.\n{raw}")
 
 
 async def cmd_preset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -585,7 +552,7 @@ async def cmd_savehook(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     ])
     await update.message.reply_text(
         f"✅ Đã thêm {added} mẫu Hook mới (tổng kho: {total} mẫu, đã tự BẬT).\n"
-        "👉 Mỗi video bot sẽ tự xoay 1 mẫu và AI tự điền đúng tên sản phẩm cho mượt!",
+        "👉 Bot chọn mẫu hợp cảnh, tránh mẫu vừa dùng. Hook nhập riêng luôn được ưu tiên.",
         reply_markup=mk,
     )
 
@@ -613,7 +580,7 @@ def _render_from_plan_sync(
     prefs: dict[str, str],
     progress_cb=None,
     render_timeout: float = 600.0,
-) -> tuple[Path, Path, dict | None]:
+) -> tuple[Path, Path, Path, dict | None]:
     out_root = ROOT / "output_videos"
     voice_val = prefs.get("voice", "the_anh_28")
     if voice_val == "random":
@@ -624,6 +591,7 @@ def _render_from_plan_sync(
         str(ROOT / "auto_hook_editor.py"),
         "-i", str(src_path),
         "-o", str(out_root),
+        "--keep-source",  # Telegram owns cleanup after successful delivery.
         "--name", plan.get("title_slug", "video_auto"),
         "--hook-start", str(plan.get("hook_start", 0.0)),
         "--main-start", str(plan.get("main_start", 0.0)),
@@ -720,8 +688,9 @@ def _render_from_plan_sync(
             audio_path = Path(line.replace("[AUDIO] ", "", 1).strip())
         elif line.startswith("[THUMB] "):
             thumb_path = Path(line.replace("[THUMB] ", "", 1).strip())
-    if not mp4_path or not mp4_path.exists():
-        raise RuntimeError("Render finished but output mp4 not found.")
+    for label, path in (("MP4", mp4_path), ("MP3", audio_path), ("thumbnail", thumb_path)):
+        if not path or not path.is_file() or not path.stat().st_size:
+            raise RuntimeError(f"Thiếu hoặc trống tệp {label} sau khi dựng.")
 
     drive_info = None
     folder_id = os.getenv("GDRIVE_FOLDER_ID", "").strip()
@@ -768,7 +737,7 @@ def _cache_reroll_job(user_id: int, src_path: Path, plan: dict) -> str:
     for idx, p in enumerate(raw_paths):
         if p.exists():
             dst = MANUAL_STAGING_DIR / f"reroll_{rid}_{idx}.mp4"
-            shutil.copy2(p, dst)
+            shutil.copyfile(p, dst)  # Expiry starts when the reroll copy is made.
             cached_paths.append(str(dst))
     if not cached_paths:
         return ""
@@ -778,6 +747,7 @@ def _cache_reroll_job(user_id: int, src_path: Path, plan: dict) -> str:
         "hint": str(plan.get("_hint", "")),
         "custom_hook": str(plan.get("_custom_hook", "")),
         "manual_start": plan.get("_manual_start"),
+        "script": str(plan.get("_script", "")),
         "ts": now,
     }
     return rid
@@ -816,6 +786,15 @@ async def _enqueue_render_plan(
     global QUEUED_COUNT
     prefs = dict(prefs_snapshot if prefs_snapshot is not None else _get_prefs(user_id))
 
+    if prefs.get("overlay_mode") != "off":
+        try:
+            validate_hook(plan.get("hook_text", ""), "" if plan.get("skip_hook_voice") else plan.get("voice_text", ""))
+        except ValueError as exc:
+            if status_msg is not None:
+                await status_msg.edit_text(str(exc))
+            else:
+                await reply_target.reply_text(str(exc))
+            return
     ok_disk, free_gb = _ensure_disk_space(1.0)
     if not ok_disk:
         _record_stat(False)
@@ -827,10 +806,6 @@ async def _enqueue_render_plan(
                 await reply_target.reply_text(warn_txt)
         else:
             await reply_target.reply_text(warn_txt)
-        if cleanup_src:
-            src_path.unlink(missing_ok=True)
-            for ep in (plan.get("extra_paths") or []):
-                Path(ep).unlink(missing_ok=True)
         return
 
     QUEUED_COUNT += 1
@@ -937,10 +912,23 @@ async def _enqueue_render_plan(
                     with audio_path.open("rb") as af:
                         await reply_target.reply_audio(audio=af, title=audio_path.stem)
 
+            _remember_delivered_hook(user_id, plan)
+            # Keep downloads in staging on any render/upload/send failure.
+            delivered = [src_path, *map(Path, plan.get("extra_paths") or [])] if cleanup_src else []
+            if plan.get("commentary_audio"):
+                delivered.append(Path(plan["commentary_audio"]))
+            for path in delivered:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as exc:
+                    print(f"[CLEANUP] {exc}", flush=True)
             shutil.rmtree(mp4_path.parent, ignore_errors=True)
-            _cleanup_stale_files()
             _record_stat(True)
-            await status.delete()
+            try:
+                await status.delete()
+            except Exception:
+                pass
+            _cleanup_stale_files()
     except asyncio.TimeoutError:
         _record_stat(False)
         await status.edit_text("❌ Lỗi: Render hoặc tải lên Google Drive quá thời gian, đã hủy để không treo hàng chờ. Gửi lại video giúp mình nhé.")
@@ -950,12 +938,6 @@ async def _enqueue_render_plan(
         await status.edit_text(f"❌ Lỗi render: {str(exc)[-900:] or type(exc).__name__}")
     finally:
         QUEUED_COUNT = max(0, QUEUED_COUNT - 1)
-        if cleanup_src:
-            src_path.unlink(missing_ok=True)
-            for ep in (plan.get("extra_paths") or []):
-                Path(ep).unlink(missing_ok=True)
-        if plan.get("commentary_audio"):
-            Path(plan["commentary_audio"]).unlink(missing_ok=True)
 
 
 async def _send_review_prompt(reply_target, user_id: int, src_path: Path, plan: dict) -> None:
@@ -980,6 +962,7 @@ async def _send_review_prompt(reply_target, user_id: int, src_path: Path, plan: 
     await reply_target.reply_text(
         f"🎙️ BẢN NHÁP LỜI BÌNH ({style_label})\n\n"
         f"• Hook: {plan['hook_start']}s\n"
+        f"• Câu mở sẽ đọc: {plan.get('voice_text') or 'Dùng lời có sẵn'}\n"
         f"• Tiêu đề thẻ: {plan['hook_text']}\n\n"
         f"• Lời bình luận suốt clip:\n\"{plan['commentary']}\"\n\n"
         "Bấm ✅ Duyệt để dựng ngay, hoặc ✏️ Sửa lời bình:",
@@ -1352,7 +1335,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             work_paths: list[Path] = []
             for idx_w, sp in enumerate(src_list):
                 wp = MANUAL_STAGING_DIR / f"rrwork_{user.id}_{int(time.time()*1000)}_{idx_w}.mp4"
-                shutil.copy2(sp, wp)
+                shutil.copyfile(sp, wp)
                 work_paths.append(wp)
             _spawn_bg_task(
                 _run_ai_pipeline(
@@ -1362,6 +1345,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     entry.get("hint", ""),
                     entry.get("custom_hook", ""),
                     entry.get("manual_start"),
+                    script=entry.get("script", ""),
                 )
             )
             return
@@ -1466,32 +1450,31 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text("🤖 AI đang xem video và viết lời bình để bạn duyệt...")
                 st = prefs.get("script_style", "story")
                 c_style = st if prefs["commentary_mode"] in {"story", "review5", "funny", "news"} else "funny"
-                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), sess.get("custom_hook", ""), c_style)
-                if sess.get("manual_start") is not None:
-                    plan["hook_start"] = sess["manual_start"]
+                paths = [src_path, *(Path(p) for p in sess.get("extra_paths", []))]
+                plan = await _analyze_draft(user.id, paths, sess.get("hint", ""), sess.get("custom_hook", ""),
+                                            c_style, manual_start=sess.get("manual_start"))
                 await _send_review_prompt(query.message, user.id, src_path, plan)
     except BadRequest as exc:
         if "Message is not modified" not in str(exc):
             raise
 
 
+async def _manual_plan(user_id: int, src_path: Path, sess: dict) -> dict:
+    raw = sess.get("custom_hook", "")
+    start = sess.get("manual_start")
+    paths = [src_path, *(Path(p) for p in sess.get("extra_paths", []))]
+    hook = resolve_hook(raw, start)
+    if start is not None and raw and not hook.template and "[" not in raw and len(paths) == 1:
+        # Explicit manual title and timestamp still work without an AI request.
+        card = hook.card or hook.voice
+        return dict(hook_start=start, hook_text=card, commentary="",
+                    voice_text=re.sub(r"[{}]", "", card.split("||", 1)[0]).strip(),
+                    title_slug="custom_hook_video", _custom_hook=raw, _manual_start=start)
+    return await _analyze_draft(user_id, paths, sess.get("hint", ""), raw, manual_start=start)
+
+
 async def _finish_manual_no_comm(reply_target, user_id: int, src_path: Path, sess: dict) -> None:
-    custom_hook = sess.get("custom_hook", "")
-    manual_start = sess.get("manual_start")
-    if manual_start is not None and custom_hook:
-        plan = {
-            "hook_start": manual_start,
-            "main_start": 0.0,
-            "main_end": 0.0,
-            "hook_text": custom_hook,
-            "voice_text": re.sub(r"[{}]", "", custom_hook),
-            "commentary": "",
-            "title_slug": "custom_hook_video",
-        }
-    else:
-        plan = await _analyze_draft(user_id, src_path, sess.get("hint", ""), custom_hook)
-        if manual_start is not None:
-            plan["hook_start"] = manual_start
+    plan = await _manual_plan(user_id, src_path, sess)
     await _enqueue_render_plan(reply_target, user_id, src_path, plan, cleanup_src=True)
 
 
@@ -1573,7 +1556,7 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         ])
         await update.message.reply_text(
             f"✅ Đã bổ sung {added} mẫu Hook mới (tổng kho: {total} mẫu, đã tự BẬT).\n"
-            "👉 Khi gửi video, AI sẽ tự xoay mẫu trong kho và điền đúng tên sản phẩm vào khung câu!",
+            "👉 AI chọn mẫu hợp cảnh và tránh mẫu vừa dùng. Bạn vẫn có thể nhập hook riêng cho từng video.",
             reply_markup=mk,
         )
         return
@@ -1705,23 +1688,8 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
     elif sess["step"] == "wait_commentary":
         MANUAL_SESSIONS.pop(user.id, None)
         src_path = Path(sess["video_path"])
-        custom_hook = sess.get("custom_hook", "")
-        manual_start = sess.get("manual_start")
-        if manual_start is not None and custom_hook:
-            plan = {
-                "hook_start": manual_start,
-                "main_start": 0.0,
-                "main_end": 0.0,
-                "hook_text": custom_hook,
-                "voice_text": re.sub(r"[{}]", "", custom_hook),
-                "commentary": txt,
-                "title_slug": "custom_commentary_video",
-            }
-        else:
-            plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), custom_hook)
-            if manual_start is not None:
-                plan["hook_start"] = manual_start
-            plan["commentary"] = txt
+        plan = await _manual_plan(user.id, src_path, sess)
+        plan["commentary"] = txt
         await _enqueue_render_plan(update.message, user.id, src_path, plan, cleanup_src=True)
 
 
@@ -1772,13 +1740,13 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
             "skip_hook_voice": True,
             "title_slug": "voice_clip_video",
         }
-    elif manual_start is not None and custom_hook:
+    elif manual_start is not None and custom_hook and not extra_paths and not resolve_hook(custom_hook).template:
         plan = {
             "hook_start": manual_start,
             "main_start": 0.0,
             "main_end": 0.0,
             "hook_text": custom_hook,
-            "voice_text": re.sub(r"[{}]", "", custom_hook),
+            "voice_text": re.sub(r"[{}]", "", custom_hook.split("||", 1)[0]).strip(),
             "commentary": "",
             "commentary_audio": str(audio_path),
             "skip_hook_voice": True,
@@ -1786,9 +1754,8 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
         }
     else:
         await dl_msg.edit_text("🤖 Đang phân tích điểm cao trào & tiêu đề Hook để ghép cùng giọng của bạn...")
-        plan = await _analyze_draft(user.id, all_paths, sess.get("hint", ""), custom_hook)
-        if manual_start is not None:
-            plan["hook_start"] = manual_start
+        plan = await _analyze_draft(user.id, all_paths, sess.get("hint", ""), custom_hook,
+                                    manual_start=manual_start, use_bank=False)
         plan["commentary_audio"] = str(audio_path)
         plan["skip_hook_voice"] = True
     if extra_paths:
@@ -1799,11 +1766,6 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 MEDIA_GROUP_BUFFERS: dict[str, dict] = {}
-
-
-def _extract_exact_script(hint: str) -> str:
-    m = re.match(r"^(?:thoại|thoai|script|kịch bản|kich ban)\s*:\s*(.+)$", hint.strip(), flags=re.IGNORECASE | re.DOTALL)
-    return m.group(1).strip() if m else ""
 
 
 async def _run_ai_pipeline(
@@ -1825,11 +1787,6 @@ async def _run_ai_pipeline(
     if job_prefs["overlay_mode"] == "off":
         job_prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
     exact_script = script.strip() or _extract_exact_script(hint)
-    if script.strip():
-        hint = (
-            "Người dùng đã tự viết sẵn lời thoại sẽ được đọc NGUYÊN VĂN suốt video. "
-            f"Viết tiêu đề thẻ và chọn cảnh khớp đúng nội dung lời thoại này: {script.strip()}\n{hint}"
-        ).strip()
     n = len(paths)
     label = f"Album {n} video" if n > 1 else "video"
     ticket, ahead = _claim_task_ticket()
@@ -1845,20 +1802,20 @@ async def _run_ai_pipeline(
                     await dl_msg.edit_text(f"🤖 Đến lượt — đang xử lý {label}...")
                 except Exception:
                     pass
-            saved_vh = "" if exact_script else _next_saved_hook_opener(user_id)
+            scope = _history_scope(user_id, job_prefs)
+            bank = _hook_bank(job_prefs, scope) if c_style in {"story", "review5"} else ()
+            hook = resolve_hook(custom_hook, manual_start, exact_script, bank)
             l_mode = "split_2" if run_mode == "split_2" else "single"
             plan = await asyncio.wait_for(
                 asyncio.to_thread(
-                    analyze_videos, paths, hint, custom_hook, is_comm and not exact_script, c_style, cancel_ev, saved_vh, l_mode,
-                    history_scope=_history_scope(user_id, job_prefs),
+                    analyze_videos, paths, hint=hint, commentary_mode=is_comm and not exact_script,
+                    commentary_style=c_style, cancel_event=cancel_ev, layout_mode=l_mode,
+                    history_scope=scope, hook=hook,
                 ),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )
-        if exact_script:
-            plan["commentary"] = exact_script
-            plan["skip_hook_voice"] = True
-        if manual_start is not None:
-            plan["hook_start"] = manual_start
+        plan["_bank_scope"] = scope
+        plan["_script"] = exact_script
         if n > 1:
             plan["extra_paths"] = [str(p) for p in paths[1:]]
         plan["_hint"] = hint
@@ -1872,16 +1829,12 @@ async def _run_ai_pipeline(
         cancel_ev.set()
         _record_stat(False)
         print(f"[ERROR] Timeout phân tích AI ({label})", flush=True)
-        for p in paths:
-            p.unlink(missing_ok=True)
-        await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
+        await dl_msg.edit_text("❌ Phân tích quá thời gian. Bản tải về vẫn được giữ trong thư mục tạm.")
     except Exception as exc:
         cancel_ev.set()
         _record_stat(False)
         print(f"[ERROR] Lỗi xử lý {label}: {exc}", flush=True)
         traceback.print_exc()
-        for p in paths:
-            p.unlink(missing_ok=True)
         await dl_msg.edit_text(f"❌ Lỗi xử lý {label}: {exc}")
     finally:
         cancel_ev.set()
@@ -1980,7 +1933,10 @@ async def _process_media_group_after_delay(group_id: str) -> None:
     prefs = _get_prefs(user_id)
     run_mode = prefs.get("run_mode", "ai_review")
 
-    if run_mode == "manual" or prefs.get("commentary_mode") == "voice":
+    if _extract_exact_script(hint) and run_mode != "color_only":
+        await _run_ai_pipeline(msg, user_id, paths, hint, "", manual_start)
+        return
+    if (run_mode == "manual" and not custom_hook) or prefs.get("commentary_mode") == "voice":
         _clear_manual_session(user_id)
         MANUAL_SESSIONS[user_id] = {
             "video_path": str(paths[0]),
@@ -2059,7 +2015,9 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     hint, custom_hook, manual_start = _parse_caption_or_hook(
         msg.caption or "", prefs.get("pending_hook", ""), is_forwarded=is_forwarded
     )
-    prefs["pending_hook"] = ""
+    if prefs.get("pending_hook") and prefs.get("run_mode") != "color_only":
+        prefs["pending_hook"] = ""
+        _save_prefs()
     # Caption directive typed by the user for THIS video (sp:/thoại:) -> no need to ask again
     cap_hint = hint.strip()
     saved_sp = str(prefs.get("product_info", "")).strip()
@@ -2095,23 +2053,20 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             }
         else:
             MEDIA_GROUP_BUFFERS[gid]["paths"].append(src_path)
-            if hint and not MEDIA_GROUP_BUFFERS[gid]["hint"]:
-                MEDIA_GROUP_BUFFERS[gid]["hint"] = hint
-            if cap_hint and not MEDIA_GROUP_BUFFERS[gid].get("cap_hint"):
-                MEDIA_GROUP_BUFFERS[gid]["cap_hint"] = cap_hint
-                MEDIA_GROUP_BUFFERS[gid]["hint"] = hint
-            if custom_hook and not MEDIA_GROUP_BUFFERS[gid]["custom_hook"]:
-                MEDIA_GROUP_BUFFERS[gid]["custom_hook"] = custom_hook
-            if manual_start is not None and MEDIA_GROUP_BUFFERS[gid]["manual_start"] is None:
-                MEDIA_GROUP_BUFFERS[gid]["manual_start"] = manual_start
+            buf = MEDIA_GROUP_BUFFERS[gid]
+            if _extract_exact_script(hint) or (cap_hint and not buf.get("cap_hint")):
+                buf.update(cap_hint=cap_hint, hint=hint)
+            if custom_hook and not buf.get("custom_hook"):
+                buf.update(custom_hook=custom_hook, manual_start=manual_start)
             MEDIA_GROUP_BUFFERS[gid]["task"].cancel()
             MEDIA_GROUP_BUFFERS[gid]["task"] = _spawn_bg_task(_process_media_group_after_delay(gid))
         return
 
     # Run directly using configured run_mode in /menu (default: ai_review)
     run_mode = prefs.get("run_mode", "ai_review")
-    if run_mode == "color_only" or (not custom_hook and manual_start is None):
-        if run_mode == "manual":
+    if run_mode == "color_only" or (prefs.get("commentary_mode") != "voice"
+                                    or _extract_exact_script(hint)):
+        if run_mode == "manual" and not custom_hook and not _extract_exact_script(hint):
             _clear_manual_session(user.id)
             dl_msg = await msg.reply_text("📥 Đang tải video để nhập tiêu đề / giọng riêng...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
@@ -2138,7 +2093,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 reply_markup=markup,
             )
             return
-        if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto", "split_2"}:
+        if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto", "split_2", "manual"}:
             dl_msg = await msg.reply_text("📥 Đang tải video...")
             src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
             try:
@@ -2157,13 +2112,18 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 if prev and Path(prev["path"]).exists() and (time.time() - prev.get("ts", 0)) < 1800:
                     p1 = Path(prev["path"])
                     pair_paths = [p1, src_path]
-                    merged_hint = "\n".join(x for x in (prev.get("hint", ""), hint) if x).strip()
+                    pair_hints = [prev.get("hint", ""), hint]
+                    merged_hint = next((x for x in pair_hints if _extract_exact_script(x)), "")
+                    if not merged_hint:
+                        merged_hint = "\n".join(dict.fromkeys(x for x in pair_hints if x))
                     merged_cap = prev.get("cap_hint", "") or cap_hint
+                    if not custom_hook:
+                        custom_hook, manual_start = prev.get("custom_hook", ""), prev.get("manual_start")
                     await msg.reply_text("🪞 Đã nhận đủ 2 video (Trái + Phải)! Bắt đầu ghép song song...")
-                    if _is_ask_sp_enabled(prefs) and not merged_cap:
-                        await _ask_product_info(msg, user.id, pair_paths, merged_hint, "", None)
+                    if _is_ask_sp_enabled(prefs) and not merged_cap and not custom_hook:
+                        await _ask_product_info(msg, user.id, pair_paths, merged_hint, custom_hook, manual_start)
                     else:
-                        await _run_ai_pipeline(msg, user.id, pair_paths, merged_hint, "", None)
+                        await _run_ai_pipeline(msg, user.id, pair_paths, merged_hint, custom_hook, manual_start)
                     return
                 if prev and prev.get("path"):
                     Path(prev["path"]).unlink(missing_ok=True)
@@ -2171,6 +2131,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                     "path": str(src_path),
                     "hint": hint,
                     "cap_hint": cap_hint,
+                    "custom_hook": custom_hook, "manual_start": manual_start,
                     "ts": time.time(),
                 }
                 mk_sp2 = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Hủy chờ Video 2", callback_data="split2:cancel")]])
@@ -2180,21 +2141,27 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                     reply_markup=mk_sp2,
                 )
                 return
-            if _is_ask_sp_enabled(prefs) and not cap_hint:
-                await _ask_product_info(msg, user.id, [src_path], hint, "", None)
+            if _is_ask_sp_enabled(prefs) and not cap_hint and not custom_hook:
+                await _ask_product_info(msg, user.id, [src_path], hint, custom_hook, manual_start)
+            elif custom_hook and run_mode in {"ai_review", "ai_review_sp", "manual"} and not _extract_exact_script(hint):
+                try:
+                    plan = await _analyze_draft(user.id, src_path, hint, custom_hook,
+                                                prefs.get("script_style", "story"), manual_start=manual_start)
+                    await _send_review_prompt(msg, user.id, src_path, plan)
+                except Exception as exc:
+                    await msg.reply_text(f"❌ Lỗi phân tích: {exc}")
             else:
-                await _run_ai_pipeline(msg, user.id, [src_path], hint, "", None)
+                await _run_ai_pipeline(msg, user.id, [src_path], hint, custom_hook, manual_start)
             return
         if run_mode == "color_only":
-            with tempfile.TemporaryDirectory() as tmp:
-                src_path = Path(tmp) / "input.mp4"
-                try:
-                    tg_file = await media.get_file()
-                    await tg_file.download_to_drive(custom_path=str(src_path))
-                except BadRequest as exc:
-                    await msg.reply_text(f"Không tải được video: {exc}")
-                    return
-                await _render_color_only(msg, user.id, [src_path], hint, cleanup_src=False)
+            src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
+            try:
+                tg_file = await media.get_file()
+                await tg_file.download_to_drive(custom_path=str(src_path))
+            except BadRequest as exc:
+                await msg.reply_text(f"Không tải được video: {exc}")
+                return
+            await _render_color_only(msg, user.id, [src_path], hint, cleanup_src=True)
             return
 
     # 2. Custom Voice/Audio mode (even in Auto workflow) -> stage video and ask for Voice Note / Audio
@@ -2223,52 +2190,6 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         )
         return
 
-    # 3. Commentary full-clip AI mode (funny, story, or review5) -> AI analyzes & sends draft for user approval
-    if prefs["commentary_mode"] in {"full", "story", "review5"}:
-        dl_msg = await msg.reply_text("🤖 Đang tải video và viết kịch bản bình luận để bạn duyệt...")
-        src_path = MANUAL_STAGING_DIR / f"{user.id}_{msg.message_id}.mp4"
-        try:
-            tg_file = await media.get_file()
-            await tg_file.download_to_drive(custom_path=str(src_path))
-            st = prefs.get("script_style", "story")
-            c_style = st if prefs["commentary_mode"] in {"story", "review5"} else "funny"
-            plan = await _analyze_draft(user.id, src_path, hint, custom_hook, c_style)
-            if manual_start is not None:
-                plan["hook_start"] = manual_start
-            await dl_msg.delete()
-            await _send_review_prompt(msg, user.id, src_path, plan)
-        except Exception as exc:
-            src_path.unlink(missing_ok=True)
-            await dl_msg.edit_text(f"❌ Lỗi phân tích: {exc}")
-        return
-
-    # 3. Standard Auto mode (or overlay off)
-    with tempfile.TemporaryDirectory() as tmp:
-        src_path = Path(tmp) / "input.mp4"
-        try:
-            tg_file = await media.get_file()
-            await tg_file.download_to_drive(custom_path=str(src_path))
-        except BadRequest as exc:
-            await msg.reply_text(f"Không tải được video: {exc}")
-            return
-
-        if prefs["overlay_mode"] == "off":
-            await _render_color_only(msg, user.id, [src_path], hint, cleanup_src=False)
-            return
-        if manual_start is not None and custom_hook:
-            plan = {
-                "hook_start": manual_start,
-                "main_start": 0.0,
-                "main_end": 0.0,
-                "hook_text": custom_hook,
-                "voice_text": re.sub(r"[{}]", "", custom_hook),
-                "commentary": "",
-                "title_slug": "custom_hook_video",
-            }
-        else:
-            plan = await _analyze_draft(user.id, src_path, hint, custom_hook)
-
-        await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False)
 
 
 def main() -> None:
