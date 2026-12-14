@@ -35,7 +35,8 @@ if sys.platform == "win32":
         sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent
-LOFI_PATH = ROOT / "assets" / "music" / "lofi_chill.mp3"
+COMMERCIAL_MUSIC_PATH = ROOT / "assets" / "music" / "commercial_upbeat.mp3"
+LOFI_PATH = COMMERCIAL_MUSIC_PATH if COMMERCIAL_MUSIC_PATH.exists() else (ROOT / "assets" / "music" / "lofi_chill.mp3")
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
 
 
