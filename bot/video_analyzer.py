@@ -279,7 +279,7 @@ _CTA_PATTERNS: list[tuple[str, str]] = [
     ("tribe_grab", "Chốt gọn nhẹ kiểu người quen rủ bấm thử giỏ góc trái, KHÔNG nhắc giá và KHÔNG lặp mẫu cũ."),
     ("variant_pick", "Nhắc chọn đúng màu/cỡ/phân loại hợp nhà mình ở góc trái màn hình bằng giọng nói chuyện tự nhiên."),
     ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa kể ở phần thân rồi chỉ ngắn sang giỏ góc trái."),
-    ("comment_engage", "Kết kiểu Đánh Giá Thực Tế: hỏi nhẹ kéo bình luận ('Bạn đã dùng thử món này chưa, để lại bình luận cho mọi người tham khảo nhé') kèm gợi ý ngó góc trái."),
+    ("comment_engage", "Kết 1 câu tự nhiên hỏi trải nghiệm người xem ('Ai dùng qua mẫu này rồi cho xin ít nhận xét bên dưới nhé') — KHÔNG gộp thêm câu rủ bấm giỏ vào cùng câu này."),
 ]
 
 # Anti-repeat opener/addressing pool so consecutive videos never repeat "các bác ơi" or one sentence template
@@ -778,9 +778,8 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         voice_rule = (
-            '  "voice_text": "<1 câu HOOK kiểu Đánh Giá Thực Tế (9-16 từ, đọc ~2.5-3.2s đầu): '
-            'mở trực diện kiểu bản tin/thông báo (vd Chính thức..., Chia buồn cho ai..., Lưu ý cho anh em...) hoặc chỉ thẳng điểm đáng tiền trên tay (KHÔNG nói giá rẻ/ship, KHÔNG chào hỏi). '
-            '100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
+            '  "voice_text": "<1 câu HOOK mở tự nhiên, đánh thẳng vào vấn đề hoặc điểm ăn tiền trên tay (9-15 từ, đọc ~2.5-3s đầu). '
+            'Nói như người Việt nói chuyện ngoài đời — mượt, gãy gọn, không ghép chữ gượng gạo, không chào hỏi, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     else:
         voice_rule = (
@@ -810,9 +809,9 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần đánh giá thực tế nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ, nhịp ~22-34s tổng clip). '
-            'Cầm lên test cảnh nào tả thẳng cảnh đó: nêu rõ chất liệu, cấu tạo, ngăn chứa hoặc công năng nhìn thấy thật trên hình, bỏ qua rào đón và KHÔNG nói giá/ship. '
-            f'Câu gãy gọn dứt khoát, rồi chốt linh hoạt theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]} (xoay chuyển tự nhiên giữa bấm giỏ góc trái và hỏi bình luận tham khảo, không lặp câu cũ). '
+            f'  "commentary": "<Phần nhận xét tự nhiên nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ, nhịp ~22-34s tổng clip). '
+            'Kể trải nghiệm cầm dùng thật trên tay như đang nói chuyện trực tiếp với người xem — TUYỆT ĐỐI KHÔNG liệt kê vị trí khô khan kiểu mặt sau có..., cạnh trên có..., nút bên hông.... '
+            f'Câu văn nói mượt mà, dễ đọc thành tiếng, rồi chốt DUY NHẤT 1 câu ngắn theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]} (không gộp 2 lời kêu gọi vào cùng 1 câu). '
             'TUYỆT ĐỐI KHÔNG lặp lại ý voice_text, không xưng các bạn/bạn nào, không dấu {}, không dấu ||, cấm văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy, dùng khá tiện)>",\n'
         )
     elif commentary_mode and commentary_style == "funny":
