@@ -275,11 +275,11 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
 ]
 
 _CTA_PATTERNS: list[tuple[str, str]] = [
-    ("tribe_need", "Chốt 1 câu mở tự nhiên, không hô hào (vd: 'Ai gặp đúng cảnh này có thể tự tham khảo thêm ở góc trái nhé'), tuyệt đối không giục mua."),
-    ("tribe_grab", "Kết nhẹ như người trải nghiệm thật chia sẻ lại ('Thấy ổn thì mọi người cứ lưu lại hoặc ngó qua góc trái khi cần nhé')."),
-    ("variant_pick", "Nhắc chọn đúng phân loại/cỡ hợp nhu cầu ở góc trái bằng giọng điềm tĩnh, không giục giã."),
-    ("situational_nudge", "Gắn câu kết trực tiếp vào tình huống thực tế vừa nói, gợi ý nhẹ bên dưới/góc trái cho ai thật sự cần."),
-    ("comment_engage", "Kết 1 câu tự nhiên hỏi trải nghiệm người xem ('Ai dùng qua kiểu này rồi cho xin đánh giá thật bên dưới nhé') — KHÔNG gộp thêm câu rủ bấm giỏ."),
+    ("tribe_need", "Chốt dứt khoát bằng lời kêu gọi rõ ràng: 'Ai cần thì bấm giỏ hàng góc trái mua ngay nhé' (tự biến tấu nhẹ câu chữ cho tự nhiên)."),
+    ("tribe_grab", "Chốt rõ ràng rủ bấm giỏ hàng bên dưới đặt ngay ('Nhấn vào giỏ hàng góc trái đặt ngay một bộ về dùng thử nhé')."),
+    ("variant_pick", "Nhắc chọn đúng phân loại/màu ở giỏ hàng góc trái rồi đặt ngay ('Bấm giỏ góc trái chọn đúng loại hợp máy mình rồi mua ngay nhé')."),
+    ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa nói rồi chỉ thẳng giỏ hàng góc trái mua ngay."),
+    ("comment_engage", "Chốt tự nhiên kiểu: 'Ai dùng rồi để lại đánh giá bên dưới, còn ai chưa có bấm giỏ hàng góc trái mua ngay nhé'."),
 ]
 
 # Anti-repeat opener/addressing pool so consecutive videos never repeat "các bác ơi" or one sentence template
@@ -594,7 +594,7 @@ def _build_system_instruction(hint: str = "", commentary_style: str = "story") -
         base = (
             "Bạn là người review trải nghiệm thật theo phong cách khách quan, điềm tĩnh như Theanh28 / Reviewer uy tín: "
             "TUYỆT ĐỐI KHÔNG viết kiểu quảng cáo rẻ tiền khen 1 chiều từ đầu tới cuối. "
-            "Luôn đi theo mạch chân thực: hoài nghi ban đầu hoặc sự cố đời thường → cầm lên test thật trên hình → nêu rõ ưu điểm thấy được kèm 1 giới hạn/điểm trừ nhẹ hợp lý để tạo độ tin cậy → kết mở tự nhiên không hô hào mua hàng. "
+            "Luôn đi theo mạch chân thực: hoài nghi ban đầu hoặc sự cố đời thường → cầm lên test thật trên hình → nêu rõ ưu điểm thấy được kèm 1 giới hạn/điểm trừ nhẹ hợp lý để tạo độ tin cậy → chốt dứt khoát bấm giỏ hàng góc trái mua ngay. "
             "Luôn trả về đúng 1 JSON hợp lệ và sạch chính sách TikTok Shop (không giá tiền, không khuyến mãi, không hỗ trợ ship, không từ tuyệt đối)."
         )
     else:
@@ -813,7 +813,7 @@ def _build_prompt(
             f'  "commentary": "<Phần test thật & nhận xét khách quan nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, GỌN 65-{max_words} từ, nhịp ~22-30s tổng clip). '
             'BẮT BUỘC đi theo mạch chân thực không mùi quảng cáo: (1) nói thẳng cảm giác hoài nghi hoặc kiểm chứng khi cầm trên tay cảnh đang chiếu, '
             '(2) chỉ rõ 1-2 điểm làm được thật việc thấy trên hình, (3) chèn 1 giới hạn/điểm trừ nhẹ thực tế để tạo độ tin cậy (vd không bằng đồ chuyên dụng cỡ lớn, dùng cần giữ kỹ...). '
-            f'Chốt DUY NHẤT 1 câu mở tự nhiên theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]} (không gộp 2 lời kêu gọi, không hô hào mua). '
+            f'Chốt 1 câu rõ ràng kêu gọi bấm giỏ hàng góc trái mua ngay theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]}. '
             '100% tiếng Việt thuần Việt (KHÔNG Type-C/Lightning/LED/USB), CẤM văn viết máy móc (Thiết bị, Thêm vào đó, nạp năng lượng, một cách thuận tiện, đáng tiền nhất, chân ái, siêu phẩm), '
             'KHÔNG lặp lại ý voice_text, KHÔNG nói giá/ship/khuyến mãi, không dấu {}, không dấu ||>",\n'
         )
