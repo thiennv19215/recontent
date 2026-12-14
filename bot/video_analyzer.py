@@ -275,10 +275,11 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
 ]
 
 _CTA_PATTERNS: list[tuple[str, str]] = [
-    ("tribe_need", "Chốt 1 câu ngắn tự nhiên nhắc người có đúng nhu cầu ghé góc trái xem thêm — tự đổi câu chữ mới, KHÔNG lặp cụm 'bấm giỏ hàng góc trái tham khảo ngay nhé'."),
-    ("tribe_grab", "Chốt gọn nhẹ kiểu người quen rủ mua thử ở góc trái, KHÔNG nhắc giá và KHÔNG lặp mẫu cũ."),
-    ("variant_pick", "Nhắc chọn đúng màu/cỡ/loại hợp nhà mình ở góc trái màn hình bằng giọng nói chuyện tự nhiên."),
-    ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa kể ở phần thân rồi chỉ ngắn sang góc trái."),
+    ("tribe_need", "Chốt 1 câu ngắn tự nhiên nhắc người có đúng nhu cầu bấm giỏ góc trái xem thêm — tự đổi câu chữ mới, KHÔNG lặp khuôn cũ."),
+    ("tribe_grab", "Chốt gọn nhẹ kiểu người quen rủ bấm thử giỏ góc trái, KHÔNG nhắc giá và KHÔNG lặp mẫu cũ."),
+    ("variant_pick", "Nhắc chọn đúng màu/cỡ/phân loại hợp nhà mình ở góc trái màn hình bằng giọng nói chuyện tự nhiên."),
+    ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa kể ở phần thân rồi chỉ ngắn sang giỏ góc trái."),
+    ("comment_engage", "Kết kiểu Đánh Giá Thực Tế: hỏi nhẹ kéo bình luận ('Bạn đã dùng thử món này chưa, để lại bình luận cho mọi người tham khảo nhé') kèm gợi ý ngó góc trái."),
 ]
 
 # Anti-repeat opener/addressing pool so consecutive videos never repeat "các bác ơi" or one sentence template
@@ -491,16 +492,16 @@ def _plan_durations(
         n_segs_min, n_segs_max = 4, 10
 
     if commentary_style == "review5":
-        # Đánh Giá Thực Tế style: punchy, direct 16-25s (never padded to 45-65s)
-        est_total = max(16.0, min(25.0, est_total))
-        n_segs_min = max(4, min(8, int(est_total // 2.8)))
-        n_segs_max = max(n_segs_min + 2, min(11, int(est_total // 1.8)))
+        # Đánh Giá Thực Tế style: 22-34s balanced rhythm (Hook bản tin + Thân tả thực + CTA linh hoạt)
+        est_total = max(22.0, min(34.0, est_total))
+        n_segs_min = max(5, min(10, int(est_total // 2.8)))
+        n_segs_max = max(n_segs_min + 2, min(14, int(est_total // 1.8)))
 
     # Body voice starts after the ~3.2s hook voice + breath and must end ~0.2s before the video ends
     body_sec = max(3.0, est_total - 3.55)
     max_words = max(12, int(round(body_sec * TTS_WORDS_PER_SEC)))
     if commentary_style == "review5":
-        max_words = min(75, max_words)
+        max_words = min(105, max_words)
     min_words = max(8, min(max_words, int(round(body_sec * 2.8))))
     return {
         "target_total": est_total,
@@ -777,8 +778,8 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         voice_rule = (
-            '  "voice_text": "<1 câu HOOK đánh thẳng vấn đề kiểu Đánh Giá Thực Tế (9-15 từ, đọc ~2.5-3s đầu): '
-            'mở trực diện vào cảnh test trên hình hoặc chê thẳng bất tiện của cách cũ (không rào đón, không chào hỏi, không giọng thảo mai). '
+            '  "voice_text": "<1 câu HOOK kiểu Đánh Giá Thực Tế (9-16 từ, đọc ~2.5-3.2s đầu): '
+            'mở trực diện kiểu bản tin/thông báo (vd Chính thức..., Chia buồn cho ai..., Lưu ý cho anh em...) hoặc chỉ thẳng điểm đáng tiền trên tay (KHÔNG nói giá rẻ/ship, KHÔNG chào hỏi). '
             '100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     else:
@@ -809,9 +810,9 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần đánh giá thẳng vấn đề kiểu Đánh Giá Thực Tế nối tiếp NGAY SAU voice_text — SÚC TÍCH GÃY GỌN (chỉ 3-4 câu ngắn, ~{body_sec:.1f}s, tối đa {max_words} từ, TUYỆT ĐỐI không dài dòng). '
-            'Test tới cảnh nào nói đúng cảnh đó: chỉ thẳng 2 điểm ăn tiền nhất nhìn thấy thật trên hình (độ chắc, thao tác, kết quả dùng thật), bỏ qua rào đón và KHÔNG đọc thông số như mô tả sàn. '
-            'Giọng nói thẳng thắn, câu ngắn gọn dứt khoát như người dùng thật vừa test xong kể lại, rồi chốt 1 câu nhẹ chỉ sang góc trái (không hối mua, không nói giá). '
+            f'  "commentary": "<Phần đánh giá thực tế nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, tối đa {max_words} từ, nhịp ~22-34s tổng clip). '
+            'Cầm lên test cảnh nào tả thẳng cảnh đó: nêu rõ chất liệu, cấu tạo, ngăn chứa hoặc công năng nhìn thấy thật trên hình, bỏ qua rào đón và KHÔNG nói giá/ship. '
+            f'Câu gãy gọn dứt khoát, rồi chốt linh hoạt theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]} (xoay chuyển tự nhiên giữa bấm giỏ góc trái và hỏi bình luận tham khảo, không lặp câu cũ). '
             'TUYỆT ĐỐI KHÔNG lặp lại ý voice_text, không xưng các bạn/bạn nào, không dấu {}, không dấu ||, cấm văn mẫu AI (chân ái, siêu phẩm, không thể thiếu, cá nhân mình thấy, dùng khá tiện)>",\n'
         )
     elif commentary_mode and commentary_style == "funny":
