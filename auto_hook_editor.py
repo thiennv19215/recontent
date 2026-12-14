@@ -23,6 +23,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+from bot.duration_planner import TRANSITION_SECONDS, body_target
 from create_hook_overlay import DEFAULT_TEMPLATE, make_card_overlay
 from tts_service import generate_speech
 
@@ -213,7 +214,7 @@ COLOR_PRESETS = {
 
 BODY_CUT_MIN_SHOT_SECONDS = 1.2
 MAX_BODY_CUTS = 14
-HOOK_TRANSITION_DURATION = 0.35
+HOOK_TRANSITION_DURATION = TRANSITION_SECONDS
 BODY_TRANSITION_DURATION = 0.0
 
 
@@ -407,6 +408,8 @@ def render_hook_video(**kwargs) -> bool:
     tmp_files: list[Path] = []
     try:
         for key in ("voice_mp3", "commentary_mp3"):
+            if key == "voice_mp3" and kwargs.get("skip_hook_voice"):
+                continue
             p = kwargs.get(key)
             if p and Path(p).exists():
                 trimmed = _trim_voice_silence(Path(p))
@@ -489,12 +492,9 @@ def _render_hook_video_impl(
     hook_overlap = 0.0
     if not segments_spec and Path(hook_clip).resolve() == Path(src_video).resolve():
         hook_overlap = max(0.0, min(effective_end, hook_end_src) - max(main_start, hook_start))
-        if hook_overlap > 0.3 and (main_src_dur - hook_overlap) >= 9.0:
+        if hook_overlap > 0 and main_src_dur - hook_overlap >= 1.2:
             exclude_hook = True
 
-    # Body cuts use 0s Hard Cut concat, so 0s overlap is lost between body segments
-    sub_trans_dur = 0.0
-    pass1_overlap = 0.0
     if segments_spec:
         spec_src_dur = sum(max(0.6, float(s.get("end", 0)) - float(s.get("start", 0))) for s in segments_spec)
     else:
@@ -510,55 +510,27 @@ def _render_hook_video_impl(
     # Body voice starts only after the hook voice has finished (short breath, no overlap)
     comm_delay = 0.0 if skip_hook_voice else hook_voice_out + 0.15
     trans_planned = HOOK_TRANSITION_DURATION if (transition != "none" and actual_hook_dur > 1.2) else 0.0
-    max_comm_tempo = 1.10 if skip_hook_voice else 1.20
-
-    # Commercial video minimum floor (>=15s): relax tempo gently to 1.04x first to avoid repeating clips
-    remix_needed = False
-    v_tempo = 1.25 if commentary_mp3 else 1.20
-    pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    min_main_15 = max(1.0, 15.0 - actual_hook_dur + trans_planned) if (commentary_mp3 or remix) else 0.0
-    needed_main = (
-        (c_dur / max_comm_tempo + comm_delay + 0.2 - actual_hook_dur + trans_planned)
-        if c_dur > 1.0
-        else 0.0
-    )
-    target_main = max(min_main_15, needed_main)
-    if target_main > pass1_dur:
-        v_tempo = max(1.04, min(v_tempo, spec_src_dur / max(1.0, target_main + pass1_overlap)))
-        pass1_dur = max(0.5, spec_src_dur / v_tempo - pass1_overlap)
-    if target_main > pass1_dur + 0.25 and (commentary_mp3 or remix):
-        main_out_dur = target_main
-        remix_needed = True
-    else:
-        main_out_dur = pass1_dur
-    use_xfade = transition != "none" and actual_hook_dur > 1.2 and main_out_dur > 1.0
-    trans_dur = HOOK_TRANSITION_DURATION if use_xfade else 0.0
+    # TTS already uses --rate. Only accelerate speech if the recording overruns.
+    max_comm_tempo = 1.10 if skip_hook_voice else 1.28
+    main_out_dur = (body_target(spec_src_dur, actual_hook_dur, trans_planned)
+                    if commentary_mp3 or remix else spec_src_dur / 1.20)
+    if c_dur > 0:
+        needed = comm_delay + c_dur / max_comm_tempo + 0.25
+        main_out_dur = max(main_out_dur, needed - actual_hook_dur + trans_planned)
+    main_out_dur = max(0.5, main_out_dur)
+    v_tempo = spec_src_dur / main_out_dur
+    use_xfade = trans_planned > 0 and main_out_dur > 1.0
+    trans_dur = trans_planned if use_xfade else 0.0
     trans_offset = max(0.1, actual_hook_dur - trans_dur)
     total_out_dur = actual_hook_dur + main_out_dur - trans_dur
-
-    # Fit the body voice inside the video with ZERO freeze-frames (never use tpad clone freeze)
     comm_tempo = 1.0
-    if c_dur > 1.0:
-        avail = max(1.0, total_out_dur - comm_delay - 0.2)
-        if c_dur > avail:
-            comm_tempo = min(max_comm_tempo, c_dur / avail)
-            overflow = c_dur / comm_tempo - avail
-            if overflow > 0.05:
-                # Prefer slightly faster voice (up to 1.28x) or extend real moving video instead of freezing!
-                if c_dur / 1.28 <= avail:
-                    comm_tempo = c_dur / avail
-                else:
-                    comm_tempo = max(comm_tempo, min(1.28, c_dur / avail))
-                    extra_need = max(0.0, c_dur / comm_tempo - avail)
-                    if extra_need > 0.05:
-                        main_out_dur += extra_need + 0.15
-                        total_out_dur = actual_hook_dur + main_out_dur - trans_dur
-                        remix_needed = True
-        # Do not leave a long silent tail after the closing line: end ~0.8s after the voice
+    if c_dur > 0:
+        avail = max(0.1, total_out_dur - comm_delay - 0.2)
+        comm_tempo = max(1.0, min(max_comm_tempo, c_dur / avail))
         comm_end = comm_delay + c_dur / comm_tempo
         if total_out_dur - comm_end > 1.2:
             total_out_dur = max(actual_hook_dur + 1.0, comm_end + 0.8)
-            main_out_dur = max(1.0, total_out_dur - actual_hook_dur + trans_dur)
+            main_out_dur = total_out_dur - actual_hook_dur + trans_dur
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
     color_filter = COLOR_PRESETS.get(color_preset, COLOR_PRESETS["natural_warm"])
@@ -665,9 +637,9 @@ def _render_hook_video_impl(
             if exclude_hook:
                 shot_bounds += [hook_start, hook_end_src]
             shot_bounds = sorted({round(b, 3) for b in shot_bounds if main_start <= b <= effective_end})
-            max_static_out = 4.5
-            target_sub_out = 3.2
-            punch_zoom = min(1.22, round(base_zoom + 0.05, 3))
+            max_static_out = 3.0
+            target_sub_out = 2.8
+            punch_zoom = min(1.22, round(base_zoom + 0.08, 3))
             shot_groups: list[list[tuple[float, float, float]]] = []
             for idx_b in range(len(shot_bounds) - 1):
                 s0, s1 = shot_bounds[idx_b], shot_bounds[idx_b + 1]
@@ -740,7 +712,7 @@ def _render_hook_video_impl(
                     flush=True,
                 )
 
-        if segments_spec or remix_needed or valid_cuts or exclude_hook or has_static_cuts or reordered_shots:
+        if segments_spec or valid_cuts or exclude_hook or has_static_cuts or reordered_shots:
             def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom, t_offset: float = 0.0) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
@@ -792,23 +764,12 @@ def _render_hook_video_impl(
 
             if not segs:
                 segs.append((src_video, main_start, main_src_dur, v_tempo, False, base_y_pct, base_zoom))
-
-            # Only pad extra footage if real segments genuinely fall short of main_out_dur (e.g. <12s source clip reaching 15s floor)
-            covered = sum(s_len / s_tp for _, _, s_len, s_tp, _, _, _ in segs)
-            pad_round = 0
-            while covered < main_out_dur - 0.10 and len(segs) < 26 and pad_round < 6:
-                c_pick = clips_list[(len(segs) + pad_round) % len(clips_list)]
-                c_pick_info = probe_media(c_pick)
-                c_pick_dur = c_pick_info["duration"] if c_pick_info else src_dur
-                if c_pick_dur >= 1.5:
-                    frac = (0.18 + 0.31 * pad_round) % 0.72
-                    p_start = max(0.0, min(c_pick_dur - 1.5, c_pick_dur * frac))
-                    p_len = min(c_pick_dur - p_start, max(1.8, (main_out_dur + 0.15 - covered) * v_tempo))
-                    # Always hflip fallback padding on single-video so it looks like a different angle
-                    p_flip = True if len(clips_list) == 1 else ((flip_mode == "hflip") or (flip_mode != "off" and (pad_round % 2 == 0)))
-                    segs.append((c_pick, round(p_start, 3), round(p_len, 3), v_tempo, p_flip, base_y_pct, base_zoom))
-                    covered += (p_len / v_tempo)
-                pad_round += 1
+            # Spread any timing shortfall over the selected shots, without replaying them.
+            covered = sum(length / tempo for _, _, length, tempo, _, _, _ in segs)
+            if 0 < covered < main_out_dur:
+                factor = covered / main_out_dur
+                segs = [(path, start, length, tempo * factor, flip, y, zoom)
+                        for path, start, length, tempo, flip, y, zoom in segs]
 
             is_shifted_main = (overlay_mode == "full")
             seg_actual_durs: list[float] = []
@@ -1011,7 +972,7 @@ def main() -> int:
     parser.add_argument("--layout-mode", choices=("single", "split_2"), default="single", help="Bố cục khung hình: single (1 khung) hoặc split_2 (2 video song song Trái | Phải)")
     parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip", "random"), default="off", help="Lật trái/phải khung hình: off (giữ nguyên), hflip (lật ngang), split_flip (luân phiên), random (ngẫu nhiên)")
     parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none", "random"), default="zoomin", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: zoomin)")
-    parser.add_argument("--remix", action="store_true", help="Chế độ edit bán hàng: tăng nhịp 1.18x-1.30x và tự lồng lặp đoạn hay 2 lần (đảo góc) cho đủ thời lượng thoại")
+    parser.add_argument("--remix", action="store_true", help="Canh nhịp video theo lời bình, không lặp cảnh để kéo dài")
     parser.add_argument("--cut-points", default="", help="Các mốc giây chuyển cảnh trong phần chính (cách nhau dấu phẩy, vd: 5.5,10.2,15.0)")
     parser.add_argument("--commentary", default="", help="Lời bình luận xuyên suốt từ đầu tới hết video (tùy chọn)")
     parser.add_argument("--commentary-audio", default="", help="Đường dẫn file thu âm / voice note bình luận riêng (bỏ qua TTS bình luận)")
@@ -1050,7 +1011,8 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        src_video = clips[0] if (parsed_segments or len(clips) == 1) else concatenate_clips(clips, tmp_dir / "merged.mp4")
+        src_video = (clips[0] if parsed_segments or len(clips) == 1 or args.layout_mode == "split_2"
+                     else concatenate_clips(clips, tmp_dir / "merged.mp4"))
 
         commentary_mp3 = None
         if args.commentary_audio.strip():
@@ -1062,6 +1024,15 @@ def main() -> int:
             commentary_mp3 = tmp_dir / "commentary_voice.mp3"
             generate_speech(args.commentary.strip(), commentary_mp3, voice=args.voice, rate=args.rate)
 
+        def prepare_hook_voice() -> Path:
+            # Keep FFmpeg input indices stable without synthesizing an unused hook.
+            if commentary_mp3 and (args.skip_hook_voice or args.commentary_audio.strip()):
+                return commentary_mp3
+            target = tmp_dir / "hook_voice.mp3"
+            text = args.voice_text or strip_highlight_braces(args.hook_text.split("||", 1)[0]) or "Xem ngay nhé"
+            generate_speech(text, target, voice=args.voice, rate=args.rate)
+            return target
+
         if args.layout_mode == "split_2":
             from split_screen_renderer import render_split_screen_video
 
@@ -1070,9 +1041,7 @@ def main() -> int:
             overlay_png = tmp_dir / "hook_overlay.png"
             if args.overlay_mode != "off":
                 make_card_overlay(overlay_png, args.hook_text, template=args.template)
-            voice_mp3 = tmp_dir / "hook_voice.mp3"
-            tts_text = args.voice_text or strip_highlight_braces(args.hook_text.split("||", 1)[0]) or "Xem ngay nhé"
-            generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
+            voice_mp3 = prepare_hook_voice()
             ok = render_split_screen_video(
                 clips=clips,
                 overlay_png=overlay_png,
@@ -1111,9 +1080,7 @@ def main() -> int:
             overlay_png = tmp_dir / "hook_overlay.png"
             make_card_overlay(overlay_png, args.hook_text, template=args.template)
 
-            voice_mp3 = tmp_dir / "hook_voice.mp3"
-            tts_text = args.voice_text or strip_highlight_braces(args.hook_text.split("||", 1)[0])
-            generate_speech(tts_text, voice_mp3, voice=args.voice, rate=args.rate)
+            voice_mp3 = prepare_hook_voice()
 
             parsed_cuts = [
                 float(x.strip()) for x in args.cut_points.split(",")

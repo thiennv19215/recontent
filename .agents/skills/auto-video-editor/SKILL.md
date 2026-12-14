@@ -1,187 +1,80 @@
 ---
 name: auto-video-editor
 description: >-
-  Biên tập video ngắn TikTok/Reels/Shorts chuẩn cấu trúc Hook 3s Vàng Bán Content (Lớp phủ Mẫu 1 Xanh Bản Đồ full suốt video, thẻ trắng 2 tầng căn giữa kiểu Bim Beauty, Giọng ngọc huyền v1 (VieNeu v3 Turbo, ref-b.wav) - không bắt buộc CapCut TTS, Tắt toàn bộ tiếng gốc, KHÔNG nhạc nền mặc định, Video sạch 100% full 1080), lách thuật toán Content ID & AI (lọc màu tối lì dark_matte, pitch shift +4.5%, film grain, 30 FPS, yuv420p, file nhẹ ~10MB), xuất bản theo Ngày/Video kèm file audio và tự động dọn dẹp file nguồn.
+  Dựng video dọc TikTok, Reels và Shorts từ video nguồn. Chọn hook, viết lời
+  theo cảnh, tạo giọng, căn thẻ Thien Review hoặc Thu Review và xuất thành phẩm.
 ---
 
-# Auto Video Editor (Chuẩn Bán Content Hook 3s Vàng & Lách Thuật Toán)
+# Biên tập video trực tiếp
 
-> [!IMPORTANT]
-> **Quy chuẩn Workspace & Tách biệt Agent / Script:** Skill này chỉ lưu và sử dụng trong repo hiện tại (`editbancontent`), tuyệt đối không lưu ra bộ nhớ chung (`~/.gemini/config/`). Khi Agent xử lý trực tiếp theo yêu cầu người dùng, **Agent KHÔNG dùng script** — không chạy `auto_hook_editor.py`, `create_hook_overlay.py`, `tts_service.py` hay bất kỳ script nào khác. Agent tự thực hiện trực tiếp theo quy trình chuẩn bên dưới, các lệnh script trong skill này chỉ là tham khảo / chạy tay. Agent cũng **bỏ qua hoàn toàn thư mục `bot/`** (chỉ dùng cho script Telegram/VPS chạy nền). Nếu có khác biệt, `AGENTS.md` là chuẩn cao nhất.
+Áp dụng [quy tắc của repo](../../../AGENTS.md) về phạm vi, thông tin đầu vào và bàn giao. Các mặc định dưới đây dành cho Agent.
 
----
+## 1. Chọn cảnh và tính thời lượng
 
-## 📁 Cấu trúc Thư mục & Tài nguyên
+- Xem trực tiếp hoặc xem ảnh trích 1 khung hình mỗi giây phủ hết từng nguồn. Đánh dấu mốc thao tác rõ, phản ứng, chi tiết sản phẩm và kết quả. Cắt nhẹ phần rung, mờ, lặp, khoảng lặng hoặc động tác thừa.
+- Lấy 3,2 giây đắt giá ở giữa hoặc cuối làm hook, tránh lấy từ giây 0. Loại đoạn đã dùng khỏi phần thân. Chuyển sang góc khác bằng `zoomin` dài 0,6 giây, bắt đầu ở giây 2,6 và kết thúc ở giây 3,2. Khi cộng thời lượng, trừ phần chồng hình một lần.
+- Ưu tiên 2–3 nguồn khác cảnh cho video 18–25 giây. Với video bán hàng, nhắm tối thiểu 15 giây khi đủ hình. Một nguồn khoảng 10 giây thì giữ độ dài tự nhiên, thường 10–14 giây hoặc ngắn hơn nếu cần. Rút lời cho vừa cảnh, kể cả ở chế độ review.
+- Giữ thứ tự các bước và cảnh trước–sau. Có thể đổi từng cặp khi có từ 4 cảnh độc lập. Cắt thẳng ở phần thân. Giữ nhịp gốc nếu cảnh đã ngắn. Với góc tĩnh trên 3 giây, chia nhịp 2,4–2,8 giây và xen phóng nhẹ 8%, tối đa 1,22×. Không cắt ngang thao tác, phóng sát mặt hoặc tạo rung.
+- Tốc độ mục tiêu cho phần thân có thoại và giọng đọc là 1,3×. Có thể hạ tốc độ hình về 1,04–1,25× để giữ thao tác. Video thường không thoại dùng 1,2×. Đo thời lượng sau chuyển cảnh và chỉnh tốc độ trước khi chốt số từ.
 
-- **Thư mục Nguồn:** `input_videos/` (Bỏ video cần biên tập vào đây)
-- **Thư mục Đích:** `output_videos/<YYYY-MM-DD>/<tên_video>/`
-  - `<tên_video>.mp4`: Video thành phẩm hoàn thiện đầy đủ kỹ thuật lách thuật toán (dung lượng chuẩn nhẹ ~10 - 15MB).
-  - `<tên_video>_audio.mp3`: File âm thanh thành phẩm (giọng đọc, khớp nhịp video) xuất kèm để dùng riêng / tải lên Drive.
-  - `thumbnail.jpg`: Ảnh bìa 9:16 sắc nét trích từ giây 1.8s.
-- **Tài nguyên Template:**
-  - **Mẫu 1 Mặc Định (Màu Xanh Bản Đồ):** `assets/templates/mau_1_xanh/` (`reference_layout.jpg`, `bg_overlay.png`, `blank_card.png`, `config.json`)
-  - **Script Dựng Lớp Phủ (chỉ chạy tay):** `create_hook_overlay.py` (`--template mau_1_xanh`)
-  - **Nhạc nền Lo-fi (chỉ dùng khi người dùng yêu cầu riêng):** `assets/music/lofi_chill.mp3`
-  - **Font Chữ:**
-    - Thẻ trắng mặc định: `assets/fonts/BeVietnamPro-Bold.ttf`
-    - Layout banner phụ: `assets/fonts/Anton-Regular.ttf`
-  - **Giọng đọc:** Agent dùng giọng **ngọc huyền v1** (VieNeu v3 Turbo, ref `cloned-voices/voicenote-20261203/ref-b.wav` 4,78s; chạy với `HF_HUB_DISABLE_XET=1`). Không bắt buộc CapCut, không chạy script TTS. Chỉ dùng CapCut TTS (`--voice the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut.
+## 2. Viết lời theo hình
 
----
+Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ngày để đổi góc kể, cách xưng hô, thẻ và câu kết. Với lời tự viết, dùng giọng kể đời thường kiểu Bim Beauty.
 
-## ⚡ Quy chuẩn Biên tập Bắt buộc (The Core Formula)
+| Phần | Cách viết |
+|---|---|
+| Hook | Một câu 9–13 từ, đọc vừa 3,2 giây. Chọn một chi tiết gây tò mò, nỗi phiền cụ thể hoặc kết quả bất ngờ có trên hình. Không chào hỏi hay gán xu hướng thiếu căn cứ. |
+| Demo | Nối ngay bằng ý mới. Tả thao tác đang diễn ra, tập trung vào 1–2 lợi ích thấy được. Chỉ so sánh khi có cơ sở. |
+| Kết quả | Cho thấy điều thay đổi sau thao tác. Đừng bịa trải nghiệm, độ bền hay liệt kê thông số như mô tả trên sàn. |
+| CTA | Chốt mềm theo tình huống, gợi ý chọn phân loại, chỉ giỏ hàng khi phù hợp hoặc để kết quả tự khép lại. |
 
-### 1. Cấu trúc Hook 3 Giây Vàng (0.0s – 3.2s)
-- **Trích đoạn Hook Highlight lên đầu (0.0s – 3.2s):**
-  - **Agent BẮT BUỘC xem video trước** (trích contact sheet `1fps` hoặc xem trực tiếp) để chọn **giây cao trào ở giữa hoặc cuối video** làm điểm bắt đầu Hook. **KHÔNG lấy từ giây `0.0`** để tránh trùng dấu vân tay frame mở đầu video gốc.
-- **Lớp Phủ Chuẩn Mặc Định — Mẫu 1 Màu Xanh (`assets/templates/mau_1_xanh/`, mặc định: Full suốt video):**
-  - **Nền:** `assets/templates/mau_1_xanh/bg_overlay.png` (nửa trên `0..1160px` trong suốt, chuyển mờ gradient từ `Y = 1160..1380` sang nền xanh bản đồ).
-  - **Thẻ trắng bo góc (CỐ ĐỊNH 100% vị trí & kích thước):** Đặt cố định tại `Y = 1310..1690` (`card_height = 380px`, rộng `x = 68..1012` = `944px`, khớp `blank_card.png`, phần video phía trên thoáng rộng ~`68%`), nền trắng, viền đen mảnh `4px`, bóng đổ 3D lệch góc dưới phải màu xanh ngọc `#0CA866` (đáy bóng `1708` không đè caption TikTok), thanh nhấn nhỏ góc trên phải. **Không co giãn hay dịch chuyển bảng theo độ dài chữ** — chữ tự dàn dòng cân bằng, tự thu nhẹ cỡ chữ nếu dài và luôn căn giữa dọc + ngang bên trong bảng.
-  - **Tự căn khung hình thông minh (AI Smart Reframe) & Che Chữ Trung:** Không khóa cứng dịch `160px` — Agent nhìn contact sheet 1fps ước lượng vị trí dọc sản phẩm (`subject_y_pct` `0.25–0.85`) để đưa tâm sản phẩm về quanh `Y = 640px` phía trên thẻ trắng `Y = 1310`: chủ thể **cao/có mặt sát trên** dịch ít `20–100px`; ở **giữa** dịch `160–320px`; ở **thấp gần đáy** dịch mạnh `420–680px` + **zoom nhẹ `1.12–1.22x`** (`scale=round(1120*z):round(1991*z),crop=1080:1500:...,pad=1080:1920:0:0`) để sản phẩm lộ trọn trên thẻ không hở viền đen. **Nếu video có chữ Trung ở nửa dưới (`cn_sub_y_pct ≈ 0.75–0.86`):** luôn giữ `cn_sub_y_pct * scale_h - shift_y >= 1340` (cần thiết thì zoom nhẹ `1.12–1.22x`) để chữ Trung nằm **khuất 100% sau thẻ trắng**; nếu có logo mép trên (`0..6%`) thì giữ `shift_y >= round(0.06 * scale_h)` để cắt sạch.
-  - **Chữ trên thẻ — 2 tầng căn giữa tự nhiên, đa dạng sắc thái (ngăn bằng `||`):**
-    - **Tầng 1:** Tiêu đề IN HOA 5–9 từ (`50px`, 1–2 dòng), ưu tiên đặt `{...}` quanh 2–4 từ đinh để tô xanh `#06804C` trên chữ đen tạo tương phản.
-    - **Tầng 2:** Văn nói ngắn 12–20 từ (`34px`, 2–3 dòng, chữ đen `#111111`), cách tầng 1 `22px`, **so sánh cách cũ với sản phẩm mới, giải thích điều bất ngờ hoặc nêu rõ lợi ích** chứ không lặp lại ý Tầng 1 như tờ rơi thông số.
-    - **Luân phiên 4 sắc thái thẻ** (*cảnh báo/so sánh cũ–mới*, *tò mò quay xe*, *soi chi tiết đinh*, *đánh đúng nỗi phiền của tệp khách*) — không ép khuôn chữ cứng nhắc, **bắt buộc chia dòng cân bằng độ rộng** cho cả 2 tầng không để rớt 1–2 từ cụt xuống dòng cuối. Không ghi giá, không từ cấm.
-    - Ví dụ đa dạng:
-      - `THỚT GỖ ẨM LÂU DỄ {NẤM MỐC LẮM} || Thớt nhựa kháng khuẩn ít thấm nước, rửa xong dựng lên là khô ráo gọn gàng`
-      - `NHÌN MỎNG MÀ {CHỊU LỰC KHỎE GHÊ} || Tưởng kéo nhẹ là rách ai dè chụp vừa cả tô lớn lẫn đĩa sành`
-  - **Thời lượng hiển thị:** Mặc định **Full suốt video**, không fade out. Chỉ khi người dùng yêu cầu kiểu tin tức mới hiện **3.2s đầu** (fade out 0.5s từ mốc 2.7s – 3.2s).
-- **Giọng đọc ngọc huyền v1 (mặc định, KHÔNG bắt buộc CapCut):**
-  - Agent dùng giọng **ngọc huyền v1** cho mọi video (VieNeu-TTS v3 Turbo, ref `~/workspace/vieneu-tts/cloned-voices/voicenote-20261203/ref-b.wav` 4,78s, 48kHz; ở v3 Turbo `infer()` không dùng `ref_text`, chỉ `ref_audio` quyết định giọng; chạy với `HF_HUB_DISABLE_XET=1`). Đây KHÔNG phải preset Ngọc Huyền OmniVoice cũ (đã xóa cùng VoiceStudio).
-  - **Âm lượng chuẩn TikTok:** Giọng `volume=1.35`, trộn bằng `amix ... :normalize=0` (không để `amix` tự chia nhỏ âm lượng) rồi chặn rè bằng `alimiter=limit=0.92:level=disabled` — giọng to, rõ trên loa điện thoại mà không bị vỡ tiếng.
-  - Chỉ dùng CapCut TTS (`the_anh_28`) khi người dùng yêu cầu riêng dùng CapCut, hoặc khi Agent không tự tạo được giọng.
-  - **Viết thoại 100% thuần Việt chuẩn TTS:** Không dùng từ tiếng Anh (`combo, review, form, size, video, clip, sale, ship, ok...`) hay viết tắt (`ko, đc, mn, sp`); thay bằng từ tiếng Việt tự nhiên hoặc phiên âm.
-- **Âm thanh sạch:**
-  - Suốt video **TẮT 100% ÂM THANH GỐC (`volume=0.0`)**, chỉ còn giọng đọc.
-  - **KHÔNG chèn nhạc nền mặc định** — để người dùng tự thêm nhạc trend sau khi đăng (chỉ bật Lo-fi 12% khi người dùng yêu cầu riêng).
+Ước lượng 3,8–4,3 từ/giây sau chỉnh tốc độ. Lấy thời gian thực còn lại sau giọng hook và nhịp thở để tính cả thân lẫn CTA. Ưu tiên câu ngắn, một ý mỗi nhịp, xen câu dài hơn khi nói tự nhiên. Khi dư lời, bỏ câu dẫn, cảm thán và ý trùng trước khi rút phần demo.
 
----
+- Dùng tiếng Việt dễ đọc, viết rõ đơn vị, tránh tiếng Anh và viết tắt trong lời đọc. Có thể vào thẳng cảnh hoặc gọi “mọi người”, “chị em”, “anh em”. Hạn chế “các bác”, tránh “các bạn”, “bạn nào”.
+- **Review trực diện** khi được yêu cầu. Nhắm 22–30 giây, phần thân 65–85 từ nếu đủ cảnh. Vào thẳng thử nghiệm, nhận xét 1–2 điểm cụ thể, chốt một câu mời bấm giỏ hàng góc trái. Không mở bằng “Chia buồn”.
+- **Viết lại nhẹ** khi được yêu cầu. Nghe và bóc thoại gốc, đổi khoảng 20–30% cách diễn đạt, giữ cấu trúc và nhịp.
+- **Kiểm tra toàn bộ thẻ, hook, thân và câu cuối.** Lọc giá số, ví von giá, từ “rẻ”, “đắt”, “hời”, khuyến mãi, đường dẫn, số điện thoại, mã QR và lời mời liên hệ ngoài sàn. Tránh khẳng định tuyệt đối, phóng đại y tế, so sánh nhất, “siêu phẩm”, “chân ái”, “nâng tầm”, “hỗ trợ”, “cá nhân mình thấy”, “dùng khá tiện”.
 
-### 2. Phần Video Chính Sau 3.2s
-- **Chuyển cảnh tại mốc 3.2s:** Bắt buộc `zoomin` (`0.50s–0.80s`), cảnh ngay sau 3.2s phải là góc/cảnh khác cảnh Hook (hoặc `hflip`).
-- **Nhịp cắt nhanh giữ mắt `1.2s–2.0s/cảnh`:** Đổi góc/cảnh liên tục theo đúng thao tác, không cắt ngang động tác đang dở. Chỉ dùng **3 kiểu chuyển cảnh sạch**: cắt thẳng (`Hard Cut` `0s`), mờ chéo nhanh (`dissolve` / `fade` `0.25s–0.30s`), `zoomin` nhanh (`0.35s`) ở cú chuyển ý lớn. Không dùng hiệu ứng trượt/lật rườm rà, không lặp cùng một hiệu ứng liên tiếp.
-- **Không lặp cảnh cũ:** Giữ đúng độ dài tự nhiên của clip nguồn. Clip ngắn ~10s thì để `10–14s`, **không kéo dài bằng cách lặp lại cảnh** (tránh TikTok quét nội dung lặp / không nguyên bản). Có 2–3 video khác cảnh thì ghép thành `18–25s` toàn cảnh mới.
-- **Đồng bộ tốc độ:** Video bán hàng / có thoại chạy **1.3x** và giọng cũng **1.3x** (`atempo=1.3`) để lời bình khớp cảnh. Video thường không thoại dùng **1.2x**.
-- **Lật góc (`--flip-mode`):** `off` (giữ nguyên), `hflip` (lật ngang toàn bộ), hoặc `split_flip` (lật trái ↔ phải luân phiên mỗi 4s).
-- **Khung hình chuẩn:** Giữ góc nhìn rộng tự nhiên, **KHÔNG zoom cận mặt** quá đà.
-- **Phân tích bán hàng + Khung TikTok Shop 6 nhịp (theo 3 video mẫu):** Trước khi viết, xác định *món đồ là gì, ai cần nhất, nỗi phiền nó giải quyết, 1–3 điểm bán chứng minh được bằng hình (kèm mốc giây), 1 chi tiết tạo tin tưởng*. Lời thoại kể tự nhiên nối liền một hơi theo 6 nhịp: *(1) Hook cảnh báo + gọi đúng tệp & bác bỏ cách cũ* → *(2) Xoáy nỗi đau 1 câu cụ thể* → *(3) Giới thiệu "em này / ẻm"* → *(4) Demo 2–3 lợi ích + so sánh cũ–mới đúng hình* → *(5) Cách dùng đơn giản + 1 lưu ý thực tế (nếu clip có)* → *(6) Độ bền/dùng lâu (KHÔNG nói giá) + Chốt CTA gọi đúng tệp*. Clip ngắn (<16s) được gộp nhịp (2)+(3), nhưng không bao giờ bỏ Demo và Chốt.
-- **Thoại Bình Luận Xuyên Suốt:** Agent xem kỹ từng cảnh trên contact sheet, kiểm tra các video vừa làm trong `output_videos/<YYYY-MM-DD>/` để **không lặp góc/vai/thẻ/CTA** với video trước. Viết một hơi nối tiếp NGAY SAU câu hook (nghỉ `~0.15–0.25s`, không lặp lại hook, mắt thấy cảnh nào nói đúng cảnh đó). Nhịp câu co giãn tự nhiên (`~3.8–4.3 từ/giây` ở `1.30x`, câu ngắn `3–6 từ` xen câu `10–16 từ`, chừa nhịp thở `0.2–0.4s` ở cảnh đẹp), luân phiên **4 kiểu chốt gọi tệp tự nhiên** (gọi tệp + nhu cầu chỉ góc trái, gọi tệp rủ lấy luôn không nhắc giá, chọn phân loại/cỡ, gắn theo tình huống vừa kể). Cấm văn mẫu AI và câu giá/sáo (*"siêu phẩm", "chân ái", "không thể thiếu", "tính ứng dụng", "hạn chế tình trạng", "nâng tầm", "giải pháp", "cá nhân mình thấy", "dùng khá tiện", "hỗ trợ...", "giá hời", "kẻo lát về giá"*).
-- **Ưu tiên thông tin sản phẩm người dùng đưa:** Mặc định Agent tự xem video và làm thẳng không cần hỏi thêm (chỉ hỏi ngắn **Nhập thông tin sản phẩm** hay **Bỏ qua** khi người dùng bật chế độ hỏi). Nếu người dùng cung cấp tên / mô tả sản phẩm thì bắt buộc dùng đúng thông tin đó làm nguồn chuẩn, gọi tên tự nhiên trong câu chuyện (không đọc nguyên tên danh mục TMĐT), và tự lọc giá/từ cấm nếu dán từ sàn.
-- **Xưng hô theo tệp & Đổi vai linh hoạt (không máy móc):** Ưu tiên gọi *"các bác"* (đa dụng cho gia dụng, bếp núc, nam/nữ) hoặc *"chị em / mọi người"* (hạn chế dùng *"các vợ"*), và gọi sản phẩm thân mật (*"em này / ẻm"*). Không lặp mãi một khuôn chữ (*"Bỏ ngay..."*, *"Đừng để..."*); xoay vòng **6 hướng mở đầu tự nhiên** (*dứt khoát bỏ cách cũ*, *cảnh báo rủi ro thật*, *tò mò quay xe*, *soi chi tiết ăn tiền*, *đồng cảm đúng tệp*, *khoe mẹo mới tìm ra*) + **4 vai người nói** (*chị bán hàng thân thiện, bạn thân mách mẹo, người nói thẳng dứt khoát, chị gái nhắc người nhà*), không chào hỏi sáo rỗng, **không đưa giá**. Nếu người dùng tự đưa kịch bản thì làm đúng kịch bản đó.
+## 3. Căn hình và thẻ
 
-- **Chế độ phụ `split_2` (2 video song song, khi được yêu cầu):** Nửa trên (`Y = 0..1310`) chia đôi dọc thành 2 ô `539×1310` chạy song song Trái | Phải (rãnh `2px` `#0B0E14`, `hstack`, `pad=1080:1920:0:0`) phía trên thẻ trắng cố định `Y = 1310..1690`. Có 2+ clip thì Trái=clip 1, Phải=clip 2; 1 clip thì Trái=nửa đầu, Phải=nửa sau + `hflip`. Giữ nguyên bộ lọc `natural_warm`, `1.3x`, pitch `+4.5%`, tắt tiếng gốc, `30 FPS`, `yuv420p`. (Module tách riêng cho bot tại `split_screen_renderer.py`.)
+Dùng `config.json`, `bg_overlay.png`, `blank_card.png` và `reference_layout.jpg` trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Giữ thẻ cố định suốt video, căn giữa và dàn dòng cân đối, chỉ giảm nhẹ cỡ chữ nếu cần. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 2,7 đến 3,2.
 
----
+- **Thien Review** mặc định dùng `mau_1_xanh/`. Thẻ trắng x=68–1012, y=1160–1590, viền đen 4 px, bóng xanh `#0CA866`, nhãn vàng THIEN REVIEW và thanh nhấn góc phải. Tầng 1 ghi tên ngắn sản phẩm IN HOA, Anton Regular 58 px, đặt 2–4 từ khóa hook trong `{...}` để tô xanh `#06804C`. Sau `||`, tầng 2 dùng Be Vietnam Pro Bold 34 px `#111111`, bổ sung chi tiết mới.
+- **Thu Review** dùng `mau_4_vang_kem/`. Giữ thẻ có sẵn, nhãn và hai chibi. Đặt tên sản phẩm cùng nội dung thành một khối 3–4 dòng Anton Regular 58 px `#E07600` trong x=140–940, y=1320–1735.
+- **28 Entertainment** chỉ khi được yêu cầu. Theo `assets/templates/reference_layout_28_entertainment.md`, thay nội dung mẫu bằng nội dung video.
+- **Chia đôi** khi được yêu cầu (`split_2`). Hai ô 539×1310, rãnh 2 px `#0B0E14`, thẻ trắng riêng y=1310–1690 hoặc giữ thẻ kem có sẵn. Đặt hai clip trái và phải. Nếu chỉ có một clip, dùng hai nửa khác nhau, lật ngang nửa phải. Dùng màu `natural_warm`.
 
-### 3. Kỹ thuật Lách Thuật toán Đa tầng (Anti-Detection Bypass)
-- **Thị giác (Visual):**
-  - **Bộ lọc màu tự nhiên `natural_warm` (mặc định cho Agent và Telegram Bot, sáng rõ hơn nhưng không ám vàng):**
-    ```
-    eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,
-    colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,
-    unsharp=lx=3:ly=3:la=0.45,
-    vignette=PI/12
-    ```
-    - Nâng sáng midtone vừa phải, bảo vệ vùng sáng khỏi cháy; vignette thật nhẹ để góc hình không bị tối.
-    - `unsharp` làm nét chi tiết sản phẩm.
-    - Giữ màu tự nhiên, không phủ tint đen/vàng.
-  - **Phủ hạt Film Grain:** `noise=alls=4:allf=t+u`.
-  - **Resample 30 FPS** (`-r 30`), xóa sạch 100% metadata (`-map_metadata -1 -map_chapters -1`).
-- **Âm thanh (Audio):**
-  - Pitch Shift **+4.5%** (`rubberband=pitch=1.045`).
-  - Tắt 100% tiếng gốc, không nhạc nền mặc định.
+Đưa tâm sản phẩm về gần y=600. Với khung cơ sở 1120×1992, cắt 1080×1500 rồi đệm thành 1080×1920. Dịch dọc 20–100 px khi chủ thể ở cao, 160–320 px khi ở giữa, 420–680 px khi ở thấp. Tăng tỷ lệ 1,12–1,22× nếu cần để không hở viền. Với chữ Trung phía dưới thẻ xanh, giữ `cn_sub_y_pct * scale_h - shift_y >= 1220`. Nếu có logo ở mép trên, dịch ít nhất 6% chiều cao đã co giãn. Kiểm tra thực tế để giữ trọn chủ thể và che chữ theo đúng mẫu. Trước khi phủ thẻ có thể giữ nguyên, lật ngang hoặc lật luân phiên mỗi 4 giây.
 
----
+## 4. Giọng và âm thanh
 
-### 4. Quy chuẩn Dung Lượng & Thời Lượng (Tránh Vòng Lặp Vô Tận)
-- **Khóa thời lượng cứng (`-t <duration>`):** Luôn chỉ định `-t` bằng tổng thời lượng clip ở đầu ra FFmpeg để tránh render vô tận do các lớp lặp (`-loop 1`).
-- **Chuẩn nén tối ưu:** `-c:v libx264 -crf 22 -preset fast -maxrate 6000k -bufsize 12000k` để file luôn nhẹ **10 – 15 MB**.
-- **BẮT BUỘC định dạng màu `yuv420p`:** Luôn thêm `format=yuv420p` sau `xfade` / `overlay` và `-pix_fmt yuv420p` ở đầu ra. **Không để ra `yuv444p`** — điện thoại và TikTok không xem được (đã gặp ở video 1 vỏ gối, 2026-12-03).
+- Ưu tiên [Saydi Voice](https://voice.saydi.ai/vi/studio/tts/) qua agent trình duyệt đã đăng nhập, chọn THEANH28 - Nữ hoặc Ngọc Huyền. Dán lời và tải MP3. Nếu không dùng được, thử [Vbee Studio](https://studio.vbee.vn/studio/text-to-speech) giọng HN - Ngọc Huyền, VieNeu v3 Turbo giọng ngọc huyền v1 hoặc CapCut TTS `the_anh_28`.
+- Cắt im lặng đầu và cuối. Cho giọng vào ngay khung đầu, nối thân sau hook 0,15–0,25 giây, không ngắt quá 0,5 giây. Nghe lại để không chồng giọng hoặc mất câu cuối.
+- Tắt tiếng nguồn toàn bộ. Mặc định chỉ có lời đọc. Khi người dùng yêu cầu nhạc nền, dùng bản Lo-fi được cung cấp tại `assets/music/lofi_chill.mp3` ở 12%.
+- Giọng dùng `atempo=1.3` nếu chưa tăng tốc, `rubberband=pitch=1.045`, `volume=1.35`. Trộn bằng `amix` với `normalize=0`, sau đó `alimiter=limit=0.92:level=disabled`.
 
----
+## 5. Màu và xuất file
 
-## 🛠️ Quy Trình Thực Thi Chuẩn
+Đặt `fps=30` trước bộ lọc nặng. Dùng một trong hai cấu hình sau rồi thêm `noise=alls=4:allf=t+u`.
 
-### Bước 0: Xem Video & Chọn Điểm Cao Trào — Agent vào vai chuyên gia edit
-Agent kiểm tra nội dung video nguồn (ví dụ xuất contact sheet 1fps) để xác định giây cao trào ở **giữa hoặc cuối video**:
-```bash
-ffmpeg -y -i input_videos/<video>.mp4 -vf "fps=1,scale=360:-1,tile=4x4" -frames:v 1 temp_contact.jpg
-```
-Đọc `temp_contact.jpg` để chọn giây Hook (ví dụ `10.5`, tránh `0.0`) và viết tiêu đề 2 tầng đúng ngữ cảnh.
-**Chuyên gia edit:** Đoạn nào **đắt giá thì giữ lại** (cao trào, sản phẩm rõ, tay thao tác đẹp, chi tiết bán hàng), đoạn nào **không hay thì cắt nhẹ đi** (rung, mờ, lặp lại, khoảng lặng, thao tác thừa). Cắt nhẹ, không cắt quá tay, không cắt mất đoạn demo sản phẩm.
+**dark_matte** mặc định
 
-### Bước 1: Tham khảo lệnh script (chỉ chạy tay — Agent KHÔNG chạy, Agent tự làm theo đúng tham số)
-
-**Dạng Bán hàng / Review Thương mại (mặc định: phủ full, màu tự nhiên, tắt tiếng gốc, thoại có CTA):**
-```bash
-python auto_hook_editor.py \
-  --hook-start <giây_cao_trào> \
-  --overlay-mode full \
-  --color-preset natural_warm \
-  --transition zoomin \
-  --mute-original \
-  --hook-text "TIÊU ĐỀ IN HOA 5-8 TỪ || Mô tả ngắn 14-22 từ tự nhiên" \
-  --commentary "<Lời bình tự nhiên bám sát hình, đọc kín clip, kết bằng CTA giỏ hàng góc trái>"
+```text
+eq=contrast=1.08:brightness=-0.03:saturation=0.92:gamma=0.94,
+colorbalance=rs=-0.02:gs=-0.02:bs=0.01:rm=-0.02:gm=-0.02:bm=0.01,
+drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.05:t=fill,
+unsharp=lx=3:ly=3:la=0.50,vignette=PI/12
 ```
 
-**Dạng Tin tức (thẻ chỉ hiện 3.2s đầu):**
-```bash
-python auto_hook_editor.py \
-  --hook-start <giây_cao_trào> \
-  --overlay-mode hook_3s \
-  --hook-text "TIÊU ĐỀ IN HOA || Mô tả ngắn"
+**natural_warm** cho màu sáng tự nhiên khi yêu cầu hoặc khi chia đôi
+
+```text
+eq=contrast=1.05:brightness=0.048:saturation=1.13:gamma=1.02,
+colorbalance=rs=-0.004:gs=0.006:bs=0.010:rm=0.004:gm=0.006:bm=0.004,
+unsharp=lx=3:ly=3:la=0.50,vignette=PI/12
 ```
 
-*(Bật nhạc nền Lo-fi chỉ khi người dùng yêu cầu: thêm `--with-lofi`.)*
-
-Dựng riêng lớp phủ:
-```bash
-python create_hook_overlay.py -o temp_overlay.png --template mau_1_xanh --text "TIÊU ĐỀ IN HOA || Mô tả ngắn"
-```
-
-### Bước 2: Tạo Giọng Đọc ngọc huyền v1
-Agent tạo giọng đọc ngọc huyền v1 và lưu thành `temp_voice.mp3` (hook) và `temp_comm.mp3` (lời bình), cắt bỏ khoảng lặng đầu/cuối. Lệnh dưới đây chỉ để chạy tay khi người dùng yêu cầu riêng dùng CapCut:
-```bash
-python tts_service.py --text "<Câu hook>" --voice the_anh_28 -o temp_voice.mp3
-```
-
-### Bước 3: Render FFmpeg 1 Bước (Overlay full, màu tự nhiên sáng trong, tắt tiếng gốc, không nhạc nền)
-```bash
-ffmpeg -y \
-  -ss <start_hook> -t 3.2 -i <src_video> \
-  -ss <start_main> -t <duration_main> -i <src_video> \
-  -i temp_voice.mp3 \
-  -loop 1 -i temp_overlay.png \
-  -i temp_comm.mp3 \
-  -filter_complex "\
-    [0:v]scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,crop=1080:1500:20:160,pad=1080:1920:0:0,\
-eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,\
-unsharp=lx=3:ly=3:la=0.45,vignette=PI/12,noise=alls=4:allf=t+u,setsar=1,fps=30[vh]; \
-    [1:v]scale=1120:1991:force_original_aspect_ratio=increase,crop=1120:1991,crop=1080:1500:20:160,pad=1080:1920:0:0,\
-eq=contrast=1.03:brightness=0.035:saturation=1.06:gamma=1.00,colorbalance=rs=-0.005:gs=0.005:bs=0.008:rm=0.005:gm=0.005:bm=0.0,\
-unsharp=lx=3:ly=3:la=0.45,vignette=PI/12,setpts=PTS/1.3,noise=alls=4:allf=t+u,setsar=1,fps=30[vm]; \
-    [vh][vm]xfade=transition=zoomin:duration=0.6:offset=2.6,format=yuv420p[vbase]; \
-    [3:v]fps=30,format=rgba,settb=AVTB[ov]; \
-    [vbase][ov]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p[vout]; \
-    [2:a]aformat=sample_rates=44100:channel_layouts=stereo,atempo=1.3,rubberband=pitch=1.045,volume=1.35,apad[avoice]; \
-    [4:a]aformat=sample_rates=44100:channel_layouts=stereo,atempo=1.3,rubberband=pitch=1.045,adelay=<ms_bắt_đầu_lời_bình>|<ms_bắt_đầu_lời_bình>,volume=1.35,apad[acomm]; \
-    [avoice][acomm]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.92:level=disabled[aout]" \
-  -map "[vout]" -map "[aout]" \
-  -t <tổng_thời_lượng> -r 30 \
-  -map_metadata -1 -map_chapters -1 \
-  -c:v libx264 -crf 22 -preset fast -maxrate 6000k -bufsize 12000k -pix_fmt yuv420p \
-  -c:a aac -b:a 192k \
-  output_videos/<YYYY-MM-DD>/<tên_video>/<tên_video>.mp4
-```
-*(Tiếng gốc không được đưa vào mix = tắt 100%. `<ms_bắt_đầu_lời_bình>` = thời điểm câu hook đọc xong + ~0.15s.)*
-
-### Bước 4: Xuất Audio, Thumbnail & Tự Động Dọn Dẹp
-```bash
-# Xuất file audio kèm video
-ffmpeg -y -i output_videos/<YYYY-MM-DD>/<tên_video>/<tên_video>.mp4 -vn -c:a libmp3lame -q:a 2 output_videos/<YYYY-MM-DD>/<tên_video>/<tên_video>_audio.mp3
-
-# Tạo thumbnail tại giây 1.8s
-ffmpeg -y -ss 1.8 -i output_videos/<YYYY-MM-DD>/<tên_video>/<tên_video>.mp4 -frames:v 1 -q:v 2 output_videos/<YYYY-MM-DD>/<tên_video>/thumbnail.jpg
-
-# Tự động xóa file nguồn trong input_videos/ và toàn bộ file tạm
-```
+- Khóa thời lượng bằng `-t <duration>`. Dùng `format=yuv420p` sau `xfade` và `overlay`.
+- Xuất 1080×1920 với `-r 30 -c:v libx264 -crf 22 -preset fast -maxrate 6000k -bufsize 12000k -pix_fmt yuv420p -c:a aac -b:a 192k`. Nhắm 10–15 MB tùy thời lượng.
+- Bỏ metadata và chương bằng `-map_metadata -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact`.
+- Kiểm tra hình đầu, chuyển cảnh, demo và khung cuối. Nghe lại lời, đối chiếu MP3 với MP4, xem ảnh bìa rồi bàn giao theo quy tắc repo.

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from bot.duration_planner import split_target
+
 
 def _panel_filter(
     panel_w: int,
@@ -102,7 +104,6 @@ def render_split_screen_video(
             # Close lengths: play both from 0.0 and smoothly balance speed so both end together
             right_start = 0.0
             right_span = right_dur
-            base_out_dur = (left_span + right_span) / (2.0 * v_tempo)
         else:
             # Big length gap: anchor to the shorter clip; start the longer clip near its best climax
             if right_dur > left_dur:
@@ -113,15 +114,11 @@ def render_split_screen_video(
                 left_span = max(2.0, left_dur - left_start)
                 right_start = 0.0
                 right_span = right_dur
-            base_out_dur = min(left_span, right_span) / v_tempo
     else:
         # Single clip: Left plays first half, Right plays second half (climax) with hflip
-        mid = max(2.0, left_dur * 0.48)
-        left_start = 0.0
-        left_span = mid
-        right_start = max(0.0, min(mid, left_dur - 2.0))
-        right_span = max(2.0, left_dur - right_start)
-        base_out_dur = max(left_span, right_span) / v_tempo
+        mid = left_dur / 2
+        left_start, left_span = 0.0, mid
+        right_start, right_span = mid, left_dur - mid
 
     # Ensure video covers spoken audio cleanly without cutting speech off
     if skip_hook_voice and c_dur > 0:
@@ -131,27 +128,19 @@ def render_split_screen_video(
     else:
         min_audio_out = max(actual_hook_dur + 1.0, v_dur + 0.5)
 
-    # Commercial video minimum floor (>=15s) while covering spoken audio cleanly (dynamic ceiling up to 65s)
-    out_dur = max(15.0, base_out_dur, min_audio_out)
-    out_dur = min(out_dur, 65.0)
+    base_out_dur = split_target(left_span, right_span, v_tempo)
+    out_dur = max(min(65.0, base_out_dur), min_audio_out)
 
-    # Smart per-panel tempo: keep within natural [0.95x..1.55x] so unequal clips finish together without looping
-    def _panel_tempo(span: float) -> tuple[float, bool]:
-        if span <= 0.5:
-            return v_tempo, True
+    # Trim a longer panel or slow the shorter one to cover the voice in one pass.
+    def _panel_tempo(span: float) -> float:
         ideal = span / out_dur
-        if 0.95 <= ideal <= 1.55:
-            return ideal, False  # fits out_dur cleanly with zero loop!
-        if ideal > 1.55:
-            return min(1.45, v_tempo), False  # longer clip: play at normal tempo and trim cleanly at out_dur
-        # Shorter clip still needs extra seconds: run slightly slower (1.0x) and mirror-flip the overflow pass
-        return 1.0, True
+        return ideal if ideal <= 1.55 else v_tempo
 
-    left_tempo, left_needs_mirror = _panel_tempo(left_span)
-    right_tempo, right_needs_mirror = _panel_tempo(right_span)
+    left_tempo = _panel_tempo(left_span)
+    right_tempo = _panel_tempo(right_span)
     print(
-        f"  [SPLIT_2] Trái={left_span:.1f}s (x{left_tempo:.2f}{', mirror' if left_needs_mirror else ''}) | "
-        f"Phải={right_span:.1f}s (x{right_tempo:.2f}{', mirror' if right_needs_mirror else ''}) -> {out_dur:.1f}s",
+        f"  [SPLIT_2] Trái={left_span:.1f}s (x{left_tempo:.2f}) | "
+        f"Phải={right_span:.1f}s (x{right_tempo:.2f}) -> {out_dur:.1f}s",
         flush=True,
     )
 
@@ -167,14 +156,8 @@ def render_split_screen_video(
     )
 
     cmd = ["ffmpeg", "-y"]
-    if left_needs_mirror:
-        cmd.extend(["-ss", f"{left_start:.3f}", "-i", str(left_clip)])
-    else:
-        cmd.extend(["-stream_loop", "-1", "-ss", f"{left_start:.3f}", "-i", str(left_clip)])
-    if right_needs_mirror:
-        cmd.extend(["-ss", f"{right_start:.3f}", "-i", str(right_clip)])
-    else:
-        cmd.extend(["-stream_loop", "-1", "-ss", f"{right_start:.3f}", "-i", str(right_clip)])
+    cmd.extend(["-ss", f"{left_start:.3f}", "-i", str(left_clip)])
+    cmd.extend(["-ss", f"{right_start:.3f}", "-i", str(right_clip)])
     cmd.extend([
         "-i", str(voice_mp3),
         "-loop", "1", "-i", str(overlay_png),
@@ -193,27 +176,14 @@ def render_split_screen_video(
 
     # 2px dark divider between Left (539px) and Right (539px) -> 1080x1310, then pad to 1080x1920
     filters: list[str] = []
-    def _add_panel_filter(in_idx: int, tempo: float, vf: str, needs_mirror: bool, span: float, out_tag: str) -> None:
-        base = f"[{in_idx}:v]setpts=(PTS-STARTPTS)/{tempo:.4f},fps=30,{vf},noise=alls=4:allf=t+u,setsar=1,format=yuv420p"
-        if not needs_mirror:
-            filters.append(f"{base}[{out_tag}];")
-            return
-        # Alternate normal & horizontally flipped passes so overflow seconds show a fresh mirrored angle (zero freeze!)
-        pass_dur = max(1.0, span / tempo)
-        n_passes = max(2, min(10, int((out_dur + 1.0) / pass_dur) + 1))
-        split_tags = "".join(f"[{out_tag}_p{i}]" for i in range(n_passes))
-        filters.append(f"{base},split={n_passes}{split_tags};")
-        cat_tags = []
-        for i in range(n_passes):
-            if i % 2 == 1:
-                filters.append(f"[{out_tag}_p{i}]hflip[{out_tag}_f{i}];")
-                cat_tags.append(f"[{out_tag}_f{i}]")
-            else:
-                cat_tags.append(f"[{out_tag}_p{i}]")
-        filters.append(f"{''.join(cat_tags)}concat=n={n_passes}:v=1:a=0,setpts=PTS-STARTPTS[{out_tag}];")
-
-    _add_panel_filter(0, left_tempo, left_vf, left_needs_mirror, left_span, "vl")
-    _add_panel_filter(1, right_tempo, right_vf, right_needs_mirror, right_span, "vr")
+    for idx, tempo, vf, span, tag in (
+        (0, left_tempo, left_vf, left_span, "vl"),
+        (1, right_tempo, right_vf, right_span, "vr"),
+    ):
+        filters.append(
+            f"[{idx}:v]trim=duration={span:.4f},setpts=(PTS-STARTPTS)/{tempo:.6f},"
+            f"fps=30,{vf},noise=alls=4:allf=t+u,setsar=1,format=yuv420p[{tag}];"
+        )
     filters.extend([
         "[vl]pad=541:1310:0:0:color=#0B0E14[vlp];",
         "[vlp][vr]hstack=inputs=2:shortest=1,pad=1080:1920:0:0:color=#0B0E14,format=yuv420p,settb=AVTB[vbase];",

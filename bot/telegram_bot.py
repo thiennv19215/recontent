@@ -49,7 +49,7 @@ from menu_ui import (
     list_templates as _list_templates_impl,
     saved_hook_lines as _saved_hook_lines,
 )
-from video_analyzer import analyze_video, analyze_videos, load_dotenv
+from video_analyzer import analyze_videos, load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 PYTHON_BIN = str(ROOT / ".venv" / "bin" / "python")
@@ -262,6 +262,24 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "active_preset": "",
         "ask_sp": True,  # ask per video: user script / product info / AI writes
     })
+
+
+def _history_scope(user_id: int, prefs: dict) -> str:
+    """Keep each channel's recent scripts separate, including channels without a preset."""
+    preset = str(prefs.get("active_preset") or "").strip()
+    channel = f"preset:{preset}" if preset else f"template:{prefs.get('template', 'mau_1_xanh')}"
+    return f"{user_id}:{channel}"
+
+
+async def _analyze_draft(
+    user_id: int, source: Path | list[Path], hint: str, custom_hook: str, style: str = "",
+) -> dict:
+    """Manual and preview flows only need commentary when a style was requested."""
+    return await asyncio.to_thread(
+        analyze_videos, source if isinstance(source, list) else [source],
+        hint=hint, custom_hook=custom_hook, commentary_mode=bool(style),
+        commentary_style=style or "story", history_scope=_history_scope(user_id, _get_prefs(user_id)),
+    )
 
 
 def _append_hook_lines(prefs: dict, raw_text: str) -> tuple[int, int]:
@@ -866,8 +884,10 @@ async def _enqueue_render_plan(
             )
             size_mb = mp4_path.stat().st_size / (1024 * 1024)
             reroll_id = await asyncio.to_thread(_cache_reroll_job, user_id, src_path, plan) if not plan.get("commentary_audio") else ""
-            spoken_parts = [x for x in (plan.get("voice_text", "").strip(), plan.get("commentary", "").strip()) if x]
-            spoken_full = " ".join(spoken_parts).strip()
+            spoken_hook = "" if plan.get("skip_hook_voice") else plan.get("voice_text", "")
+            spoken_full = "" if plan.get("commentary_audio") else " ".join(
+                part.strip() for part in (spoken_hook, plan.get("commentary", "")) if part
+            ).strip()
             hashtags = _build_tiktok_hashtags(plan)
             caption_lines = [f"🏷️ Thẻ: {plan.get('hook_text', '')}"]
             if spoken_full:
@@ -1281,7 +1301,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 if prefs["overlay_mode"] == "off":
                     prefs["overlay_mode"] = "hook_3s"
                 await query.edit_message_text("Đang phân tích & dựng Hook 3s tự động...")
-                plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), "", False)
+                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), "")
                 await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True)
             elif action == "ai_review":
                 MANUAL_SESSIONS.pop(user.id, None)
@@ -1289,7 +1309,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     prefs["overlay_mode"] = "hook_3s"
                 prefs["commentary_mode"] = "review5"
                 await query.edit_message_text("AI đang xem video & viết kịch bản Review 5 nhịp để bạn duyệt...")
-                plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), "", True, "review5")
+                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), "", "review5")
                 await _send_review_prompt(query.message, user.id, src_path, plan)
             elif action == "ai_rewrite":
                 MANUAL_SESSIONS.pop(user.id, None)
@@ -1297,23 +1317,13 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     prefs["overlay_mode"] = "hook_3s"
                 prefs["commentary_mode"] = "rewrite"
                 await query.edit_message_text("AI đang nghe thoại gốc & viết lại nhẹ giữ nguyên cấu trúc để bạn duyệt...")
-                plan = await asyncio.to_thread(analyze_video, src_path, sess.get("hint", ""), "", True, "rewrite")
+                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), "", "rewrite")
                 await _send_review_prompt(query.message, user.id, src_path, plan)
             elif action == "color_only":
                 MANUAL_SESSIONS.pop(user.id, None)
-                job_prefs = dict(prefs)
-                job_prefs["overlay_mode"] = "off"
                 await query.edit_message_text("Đang xử lý đổi màu reup (không phủ)...")
-                plan = {
-                    "hook_start": 0.0,
-                    "main_start": 0.0,
-                    "main_end": 0.0,
-                    "hook_text": "(Chỉ đổi màu - không phủ)",
-                    "voice_text": "",
-                    "commentary": "",
-                    "title_slug": _clean_color_only_slug(sess.get("hint", "")),
-                }
-                await _enqueue_render_plan(query.message, user.id, src_path, plan, cleanup_src=True, prefs_snapshot=job_prefs)
+                paths = [src_path, *(Path(p) for p in sess.get("extra_paths", []))]
+                await _render_color_only(query.message, user.id, paths, sess.get("hint", ""), cleanup_src=True)
             elif action == "manual":
                 sess["step"] = "wait_title"
                 markup = InlineKeyboardMarkup([
@@ -1456,9 +1466,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text("🤖 AI đang xem video và viết lời bình để bạn duyệt...")
                 st = prefs.get("script_style", "story")
                 c_style = st if prefs["commentary_mode"] in {"story", "review5", "funny", "news"} else "funny"
-                plan = await asyncio.to_thread(
-                    analyze_video, src_path, "", sess.get("custom_hook", ""), True, c_style
-                )
+                plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), sess.get("custom_hook", ""), c_style)
                 if sess.get("manual_start") is not None:
                     plan["hook_start"] = sess["manual_start"]
                 await _send_review_prompt(query.message, user.id, src_path, plan)
@@ -1481,7 +1489,7 @@ async def _finish_manual_no_comm(reply_target, user_id: int, src_path: Path, ses
             "title_slug": "custom_hook_video",
         }
     else:
-        plan = await asyncio.to_thread(analyze_video, src_path, "", custom_hook, False)
+        plan = await _analyze_draft(user_id, src_path, sess.get("hint", ""), custom_hook)
         if manual_start is not None:
             plan["hook_start"] = manual_start
     await _enqueue_render_plan(reply_target, user_id, src_path, plan, cleanup_src=True)
@@ -1710,7 +1718,7 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 "title_slug": "custom_commentary_video",
             }
         else:
-            plan = await asyncio.to_thread(analyze_video, src_path, "", custom_hook, False)
+            plan = await _analyze_draft(user.id, src_path, sess.get("hint", ""), custom_hook)
             if manual_start is not None:
                 plan["hook_start"] = manual_start
             plan["commentary"] = txt
@@ -1778,7 +1786,7 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
         }
     else:
         await dl_msg.edit_text("🤖 Đang phân tích điểm cao trào & tiêu đề Hook để ghép cùng giọng của bạn...")
-        plan = await asyncio.to_thread(analyze_videos, all_paths, sess.get("hint", ""), custom_hook, False)
+        plan = await _analyze_draft(user.id, all_paths, sess.get("hint", ""), custom_hook)
         if manual_start is not None:
             plan["hook_start"] = manual_start
         plan["commentary_audio"] = str(audio_path)
@@ -1812,7 +1820,7 @@ async def _run_ai_pipeline(
     st = job_prefs.get("script_style", "story")
     if st not in {"story", "review5", "funny", "news"}:
         st = "story"
-    c_style = "rewrite" if run_mode == "ai_rewrite" else (st if is_comm else "funny")
+    c_style = "rewrite" if run_mode == "ai_rewrite" else st
     job_prefs["commentary_mode"] = c_style if is_comm else "hook"
     if job_prefs["overlay_mode"] == "off":
         job_prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
@@ -1840,7 +1848,10 @@ async def _run_ai_pipeline(
             saved_vh = "" if exact_script else _next_saved_hook_opener(user_id)
             l_mode = "split_2" if run_mode == "split_2" else "single"
             plan = await asyncio.wait_for(
-                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev, saved_vh, l_mode),
+                asyncio.to_thread(
+                    analyze_videos, paths, hint, custom_hook, is_comm and not exact_script, c_style, cancel_ev, saved_vh, l_mode,
+                    history_scope=_history_scope(user_id, job_prefs),
+                ),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )
         if exact_script:
@@ -1996,70 +2007,29 @@ async def _process_media_group_after_delay(group_id: str) -> None:
             )
         return
 
-    if run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "hook_auto", "split_2"} and not custom_hook and manual_start is None:
-        if run_mode == "split_2":
-            _clear_split2_waiting(user_id)
-        if _is_ask_sp_enabled(prefs) and not str(buf.get("cap_hint", "")).strip():
-            await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
-        else:
-            await _run_ai_pipeline(msg, user_id, paths, hint, custom_hook, manual_start)
+    if run_mode == "color_only":
+        await _render_color_only(msg, user_id, paths, hint, cleanup_src=True)
         return
-
-    job_prefs = dict(prefs)
-    st = job_prefs.get("script_style", "story")
-    if st not in {"story", "review5", "funny", "news"}:
-        st = "story"
-    c_style = "rewrite" if run_mode == "ai_rewrite" else (st if job_prefs["commentary_mode"] in {"story", "review5", "full"} or run_mode == "ai_review" else "funny")
-    is_comm = (run_mode in {"ai_review", "ai_rewrite"}) or (job_prefs["commentary_mode"] in {"full", "story", "review5"})
-    exact_script = _extract_exact_script(hint)
-    ticket, ahead = _claim_task_ticket()
-    if ahead > 0:
-        dl_msg = await msg.reply_text(f"⏳ Đang trong hàng chờ (còn {ahead} video đang xử lý phía trước)...")
+    if run_mode == "split_2":
+        _clear_split2_waiting(user_id)
+    has_directive = bool(custom_hook or manual_start is not None or str(buf.get("cap_hint", "")).strip())
+    if not has_directive and _is_ask_sp_enabled(prefs):
+        await _ask_product_info(msg, user_id, paths, hint, custom_hook, manual_start)
     else:
-        dl_msg = await msg.reply_text(f"🤖 Đang phân tích & cắt ghép {len(paths)} video...")
-    cancel_ev = threading.Event()
-    try:
-        async with ANALYSIS_LOCK:
-            if ahead > 0:
-                try:
-                    await dl_msg.edit_text(f"🤖 Đến lượt xử lý! Đang phân tích Album {len(paths)} video...")
-                except Exception:
-                    pass
-            saved_vh = "" if exact_script else _next_saved_hook_opener(user_id)
-            l_mode = "split_2" if run_mode == "split_2" else "single"
-            plan = await asyncio.wait_for(
-                asyncio.to_thread(analyze_videos, paths, hint, custom_hook, is_comm, c_style, cancel_ev, saved_vh, l_mode),
-                timeout=ANALYSIS_TIMEOUT_BASE + 60 * len(paths),
-            )
-        if exact_script:
-            plan["commentary"] = exact_script
-            plan["skip_hook_voice"] = True
-        if manual_start is not None:
-            plan["hook_start"] = manual_start
-        if len(paths) > 1:
-            plan["extra_paths"] = [str(p) for p in paths[1:]]
-        await _enqueue_render_plan(
-            msg, user_id, paths[0], plan,
-            cleanup_src=True, ticket=ticket, status_msg=dl_msg, prefs_snapshot=job_prefs,
-        )
-    except asyncio.TimeoutError:
-        cancel_ev.set()
-        _record_stat(False)
-        print(f"[ERROR] Timeout phân tích AI (Album {len(paths)} video)", flush=True)
-        for p in paths:
-            p.unlink(missing_ok=True)
-        await dl_msg.edit_text("❌ Lỗi: Quá thời gian phân tích AI (Gemini quá tải ở cả key chính lẫn key dự phòng), đã tự hủy để không treo hàng chờ. Gửi lại video sau ít phút giúp mình nhé.")
-    except Exception as exc:
-        cancel_ev.set()
-        _record_stat(False)
-        print(f"[ERROR] Lỗi xử lý Album {len(paths)} video: {exc}", flush=True)
-        traceback.print_exc()
-        for p in paths:
-            p.unlink(missing_ok=True)
-        await dl_msg.edit_text(f"❌ Lỗi xử lý Album {len(paths)} video: {exc}")
-    finally:
-        cancel_ev.set()
-        _release_task_ticket()
+        await _run_ai_pipeline(msg, user_id, paths, hint, custom_hook, manual_start)
+
+
+async def _render_color_only(msg, user_id: int, paths: list[Path], hint: str, *, cleanup_src: bool) -> None:
+    """Skip analysis and speech for both single videos and albums."""
+    plan = {
+        "hook_text": "(Chỉ đổi màu - không phủ)",
+        "title_slug": _clean_color_only_slug(hint),
+        "extra_paths": [str(path) for path in paths[1:]],
+    }
+    await _enqueue_render_plan(
+        msg, user_id, paths[0], plan, cleanup_src=cleanup_src,
+        prefs_snapshot={**_get_prefs(user_id), "overlay_mode": "off"},
+    )
 
 
 async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2129,6 +2099,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 MEDIA_GROUP_BUFFERS[gid]["hint"] = hint
             if cap_hint and not MEDIA_GROUP_BUFFERS[gid].get("cap_hint"):
                 MEDIA_GROUP_BUFFERS[gid]["cap_hint"] = cap_hint
+                MEDIA_GROUP_BUFFERS[gid]["hint"] = hint
             if custom_hook and not MEDIA_GROUP_BUFFERS[gid]["custom_hook"]:
                 MEDIA_GROUP_BUFFERS[gid]["custom_hook"] = custom_hook
             if manual_start is not None and MEDIA_GROUP_BUFFERS[gid]["manual_start"] is None:
@@ -2139,7 +2110,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     # Run directly using configured run_mode in /menu (default: ai_review)
     run_mode = prefs.get("run_mode", "ai_review")
-    if not custom_hook and manual_start is None:
+    if run_mode == "color_only" or (not custom_hook and manual_start is None):
         if run_mode == "manual":
             _clear_manual_session(user.id)
             dl_msg = await msg.reply_text("📥 Đang tải video để nhập tiêu đề / giọng riêng...")
@@ -2223,16 +2194,8 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 except BadRequest as exc:
                     await msg.reply_text(f"Không tải được video: {exc}")
                     return
-                job_prefs = dict(prefs)
-                job_prefs["overlay_mode"] = "off"
-                plan = {
-                    "hook_start": 0.0, "main_start": 0.0, "main_end": 0.0,
-                    "hook_text": "(Chỉ đổi màu - không phủ)", "voice_text": "", "commentary": "",
-                    "title_slug": _clean_color_only_slug(hint),
-                }
-                await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False, prefs_snapshot=job_prefs)
+                await _render_color_only(msg, user.id, [src_path], hint, cleanup_src=False)
             return
-        # run_mode == "hook_auto" falls through to Standard Auto mode below!
 
     # 2. Custom Voice/Audio mode (even in Auto workflow) -> stage video and ask for Voice Note / Audio
     if prefs["commentary_mode"] == "voice":
@@ -2269,7 +2232,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             await tg_file.download_to_drive(custom_path=str(src_path))
             st = prefs.get("script_style", "story")
             c_style = st if prefs["commentary_mode"] in {"story", "review5"} else "funny"
-            plan = await asyncio.to_thread(analyze_video, src_path, hint, custom_hook, True, c_style)
+            plan = await _analyze_draft(user.id, src_path, hint, custom_hook, c_style)
             if manual_start is not None:
                 plan["hook_start"] = manual_start
             await dl_msg.delete()
@@ -2290,16 +2253,9 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             return
 
         if prefs["overlay_mode"] == "off":
-            plan = {
-                "hook_start": 0.0,
-                "main_start": 0.0,
-                "main_end": 0.0,
-                "hook_text": "(Không chèn lớp phủ - chỉ đổi màu)",
-                "voice_text": "",
-                "commentary": "",
-                "title_slug": _clean_color_only_slug(hint),
-            }
-        elif manual_start is not None and custom_hook:
+            await _render_color_only(msg, user.id, [src_path], hint, cleanup_src=False)
+            return
+        if manual_start is not None and custom_hook:
             plan = {
                 "hook_start": manual_start,
                 "main_start": 0.0,
@@ -2310,7 +2266,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 "title_slug": "custom_hook_video",
             }
         else:
-            plan = await asyncio.to_thread(analyze_video, src_path, hint, custom_hook, False)
+            plan = await _analyze_draft(user.id, src_path, hint, custom_hook)
 
         await _enqueue_render_plan(msg, user.id, src_path, plan, cleanup_src=False)
 

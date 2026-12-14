@@ -6,3 +6,5 @@ capcut_tts_api_repo/
 temp_*
 bot/user_prefs.json
 bot/.env
+# Local secrets written by `elevenlabs onboard`
+/.env

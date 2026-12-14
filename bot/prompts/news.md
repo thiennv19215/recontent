@@ -1,0 +1,1 @@
+Viết bản tin ngắn. Tiêu đề và câu mở nêu thẳng sự việc nổi bật. Tường thuật khách quan theo trình tự, không suy đoán động cơ. Nếu có lời bình, kết bằng một nhận định có căn cứ hoặc câu hỏi mở. Không quảng cáo, bán hàng hay nhắc giỏ hàng.

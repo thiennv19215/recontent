@@ -1,0 +1,1 @@
+Nếu nghe rõ lời gốc, giữ mạch ý, giọng kể và nhịp câu. Chỉ đổi nhẹ khoảng 20–30% cách diễn đạt. Giữ ý kết gốc nếu có. Nếu chỉ có ảnh hoặc không nghe rõ, mô tả đúng diễn biến quan sát được và khép bằng kết quả trên hình.

@@ -37,7 +37,7 @@ class CutRhythmTests(unittest.TestCase):
 
     def test_hook_to_body_transition_is_short_and_consistent(self):
         duration = getattr(auto_hook_editor, "HOOK_TRANSITION_DURATION", None)
-        self.assertEqual(duration, 0.35)
+        self.assertEqual(duration, 0.60)
 
 
 if __name__ == "__main__":
