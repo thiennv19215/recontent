@@ -275,11 +275,11 @@ _CARD_PATTERNS: list[tuple[str, str]] = [
 ]
 
 _CTA_PATTERNS: list[tuple[str, str]] = [
-    ("tribe_need", "Chốt 1 câu ngắn tự nhiên nhắc người có đúng nhu cầu bấm giỏ góc trái xem thêm — tự đổi câu chữ mới, KHÔNG lặp khuôn cũ."),
-    ("tribe_grab", "Chốt gọn nhẹ kiểu người quen rủ bấm thử giỏ góc trái, KHÔNG nhắc giá và KHÔNG lặp mẫu cũ."),
-    ("variant_pick", "Nhắc chọn đúng màu/cỡ/phân loại hợp nhà mình ở góc trái màn hình bằng giọng nói chuyện tự nhiên."),
-    ("situational_nudge", "Gắn câu chốt trực tiếp vào tình huống vừa kể ở phần thân rồi chỉ ngắn sang giỏ góc trái."),
-    ("comment_engage", "Kết 1 câu tự nhiên hỏi trải nghiệm người xem ('Ai dùng qua mẫu này rồi cho xin ít nhận xét bên dưới nhé') — KHÔNG gộp thêm câu rủ bấm giỏ vào cùng câu này."),
+    ("tribe_need", "Chốt 1 câu mở tự nhiên, không hô hào (vd: 'Ai gặp đúng cảnh này có thể tự tham khảo thêm ở góc trái nhé'), tuyệt đối không giục mua."),
+    ("tribe_grab", "Kết nhẹ như người trải nghiệm thật chia sẻ lại ('Thấy ổn thì mọi người cứ lưu lại hoặc ngó qua góc trái khi cần nhé')."),
+    ("variant_pick", "Nhắc chọn đúng phân loại/cỡ hợp nhu cầu ở góc trái bằng giọng điềm tĩnh, không giục giã."),
+    ("situational_nudge", "Gắn câu kết trực tiếp vào tình huống thực tế vừa nói, gợi ý nhẹ bên dưới/góc trái cho ai thật sự cần."),
+    ("comment_engage", "Kết 1 câu tự nhiên hỏi trải nghiệm người xem ('Ai dùng qua kiểu này rồi cho xin đánh giá thật bên dưới nhé') — KHÔNG gộp thêm câu rủ bấm giỏ."),
 ]
 
 # Anti-repeat opener/addressing pool so consecutive videos never repeat "các bác ơi" or one sentence template
@@ -592,9 +592,9 @@ def _build_system_instruction(hint: str = "", commentary_style: str = "story") -
         )
     elif commentary_style == "review5":
         base = (
-            "Bạn là biên tập viên kênh review sản phẩm theo đúng phong cách Đánh Giá Thực Tế trên TikTok: "
-            "nói giọng bản tin khách quan (ngôi thứ 3, KHÔNG xưng mình/em/anh em/các bác), đi thẳng vào vấn đề, không rào đón. "
-            "Mở đầu kiểu thông báo/khám phá → tả thực chất liệu, thiết kế, công năng đang cầm trên tay → chốt 1 câu hỏi bình luận hoặc chỉ giỏ góc trái. "
+            "Bạn là người review trải nghiệm thật theo phong cách khách quan, điềm tĩnh như Theanh28 / Reviewer uy tín: "
+            "TUYỆT ĐỐI KHÔNG viết kiểu quảng cáo rẻ tiền khen 1 chiều từ đầu tới cuối. "
+            "Luôn đi theo mạch chân thực: hoài nghi ban đầu hoặc sự cố đời thường → cầm lên test thật trên hình → nêu rõ ưu điểm thấy được kèm 1 giới hạn/điểm trừ nhẹ hợp lý để tạo độ tin cậy → kết mở tự nhiên không hô hào mua hàng. "
             "Luôn trả về đúng 1 JSON hợp lệ và sạch chính sách TikTok Shop (không giá tiền, không khuyến mãi, không hỗ trợ ship, không từ tuyệt đối)."
         )
     else:
@@ -778,9 +778,9 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         voice_rule = (
-            '  "voice_text": "<1 câu HOOK mở kiểu Đánh Giá Thực Tế (9-15 từ, đọc ~2.5-3.2s đầu): '
-            'xoay vòng tự nhiên giữa các kiểu mở bản tin đi thẳng vào sản phẩm như: Chính thức..., Chia buồn cho ai..., Khám phá ngay..., Lưu ý..., Thực tế trên tay..., Đừng bỏ qua.... '
-            'Dùng giọng bản tin khách quan (KHÔNG xưng mình/em/các bác, KHÔNG chào hỏi, KHÔNG nói giá/ship), 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
+            '  "voice_text": "<1 câu HOOK chặn lướt 9-15 từ (đọc ~2.5-3.2s đầu) KHÔNG lộ mùi quảng cáo: '
+            'mở bằng một sự hoài nghi, lầm tưởng cũ hoặc sự cố đời thường khiến người xem đồng cảm (vd Cứ nghĩ..., Lúc đầu nhìn tưởng..., Đừng vội tin nếu chưa test...). '
+            'KHÔNG khen lố sản phẩm ngay câu đầu, KHÔNG chào hỏi, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     else:
         voice_rule = (
@@ -810,11 +810,11 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         comm_rule = (
-            f'  "commentary": "<Phần thân review kiểu Đánh Giá Thực Tế nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, GỌN 65-{max_words} từ, nhịp ~22-30s tổng clip). '
-            'Giữ giọng bản tin khách quan ngôi thứ 3 (KHÔNG xưng mình/em/anh em/các bác): '
-            'nói bằng văn nói tự nhiên về chất liệu, thiết kế, độ tiện dụng và công năng đang cầm/test trên hình (100% tiếng Việt thuần Việt, KHÔNG chèn từ tiếng Anh như Type-C/Lightning/LED/USB). '
-            f'Chốt DUY NHẤT 1 câu ngắn theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]} (không gộp 2 lời kêu gọi vào cùng 1 câu). '
-            'CẤM TUYỆT ĐỐI văn viết/dịch thuật máy móc (Thiết bị..., Điểm đáng chú ý là..., Thêm vào đó..., cho phép..., nạp năng lượng, một cách thuận tiện, sở hữu thiết kế..., chân ái, siêu phẩm, không thể thiếu), '
+            f'  "commentary": "<Phần test thật & nhận xét khách quan nối tiếp NGAY SAU voice_text (~{body_sec:.1f}s, GỌN 65-{max_words} từ, nhịp ~22-30s tổng clip). '
+            'BẮT BUỘC đi theo mạch chân thực không mùi quảng cáo: (1) nói thẳng cảm giác hoài nghi hoặc kiểm chứng khi cầm trên tay cảnh đang chiếu, '
+            '(2) chỉ rõ 1-2 điểm làm được thật việc thấy trên hình, (3) chèn 1 giới hạn/điểm trừ nhẹ thực tế để tạo độ tin cậy (vd không bằng đồ chuyên dụng cỡ lớn, dùng cần giữ kỹ...). '
+            f'Chốt DUY NHẤT 1 câu mở tự nhiên theo kiểu [{brief["cta_pattern_id"]}]: {brief["cta_pattern_desc"]} (không gộp 2 lời kêu gọi, không hô hào mua). '
+            '100% tiếng Việt thuần Việt (KHÔNG Type-C/Lightning/LED/USB), CẤM văn viết máy móc (Thiết bị, Thêm vào đó, nạp năng lượng, một cách thuận tiện, đáng tiền nhất, chân ái, siêu phẩm), '
             'KHÔNG lặp lại ý voice_text, KHÔNG nói giá/ship/khuyến mãi, không dấu {}, không dấu ||>",\n'
         )
     elif commentary_mode and commentary_style == "funny":
