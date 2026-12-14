@@ -648,7 +648,7 @@ def _render_hook_video_impl(
                 shot_bounds += [hook_start, hook_end_src]
             shot_bounds = sorted({round(b, 3) for b in shot_bounds if main_start <= b <= effective_end})
             max_static_out = 2.2
-            target_sub_out = 2.0
+            target_sub_out = 1.7
             punch_zoom = min(1.22, round(base_zoom + 0.08, 3))
             shot_groups: list[list[tuple[float, float, float]]] = []
             for idx_b in range(len(shot_bounds) - 1):

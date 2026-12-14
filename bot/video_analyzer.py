@@ -321,7 +321,7 @@ def _build_prompt(
         "can_reorder": "true khi các cảnh độc lập, false khi cần giữ thứ tự thao tác",
         "main_start": "Số giây từ đầu nguồn #0 sau khi bỏ phần thừa",
         "main_end": f"Số giây kết thúc ở nguồn #0, tối đa {dur_list[0]:.2f}",
-        "cut_points": ["Các số giây tăng dần trong nguồn #0, cách nhau ít nhất 1.4s, tránh cắt ngang thao tác"],
+        "cut_points": ["Các số giây tăng dần trong nguồn #0, mỗi đoạn khoảng 1.7–2.8s trên nguồn (ra 1.3–2.2s/cảnh), cắt đúng lúc đổi góc hoặc xong thao tác"],
         "hook_text": custom_hook.strip() or (
             "Chỉ tiêu đề IN HOA, khoảng 5–9 từ. Nhấn đúng một cụm 2–4 từ trong {...}. "
             + ("Nêu tên ngắn sản phẩm và điểm đáng xem." if sales else "Nêu tình huống chính.")
@@ -356,8 +356,8 @@ def _build_prompt(
             fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": False, "y_pct": 0.5}]
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn cho segments nếu đủ cảnh, "
-                f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, "
-                "ưu tiên mỗi đoạn ~2.0s (1.6–2.3s), không trùng nhau hay trùng đoạn mở."
+                f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Tự đưa thông số start/end/hflip/y_pct chuẩn xác cho từng đoạn: "
+                "ưu tiên mỗi đoạn ra 1.3–2.2s (tức 1.7–2.8s trên video nguồn), xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, không trùng nhau hay trùng đoạn mở."
             )
     if commentary_mode:
         fields["commentary"] = (
