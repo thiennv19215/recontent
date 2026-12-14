@@ -242,6 +242,11 @@ _STORY_ANGLES: list[tuple[str, str, str]] = [
         "Giọng 'Đánh giá thực tế' nói thẳng không nể nang: chỉ thẳng lỗi hay gặp ở đồ cũ rồi quay xe sang trải nghiệm thật trên tay (KHÔNG nói giá rẻ/đắt hay khuyến mãi).",
         "Phong cách kiểu: 'Nhìn ngoài tưởng bình thường, ai dè cầm test thử mới thấy đồ cũ ở nhà thua xa.'",
     ),
+    (
+        "kham_pha_brand",
+        "Mở đầu kiểu khám phá thương hiệu kênh: đánh thẳng vào điểm bất ngờ hoặc sự thật vừa test trên tay (KHÔNG khen lố, KHÔNG nói giá/ship).",
+        "Phong cách kiểu: 'Khám phá ngay món đồ nhỏ xíu nhưng giải quyết gọn đúng chỗ ai cũng bực này.'",
+    ),
 ]
 
 _PERSONAS: list[tuple[str, str]] = [
@@ -778,9 +783,12 @@ def _build_prompt(
         )
     elif commentary_mode and commentary_style == "review5":
         voice_rule = (
-            '  "voice_text": "<1 câu HOOK thương hiệu kênh kiểu KHÁM PHÁ (9-15 từ, đọc ~2.5-3.2s đầu) để nhận diện thương hiệu riêng: '
-            'luôn mở đầu bằng cụm thương hiệu Khám phá ngay..., Cùng khám phá..., hoặc Khám phá thử... gắn thẳng vào điểm bất ngờ/đáng tiền của sản phẩm đang cầm trên tay (KHÔNG dùng Chính thức/Chia buồn, KHÔNG khen lố quá đà, KHÔNG nói giá/ship). '
-            '100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
+            '  "voice_text": "<1 câu HOOK giật tít giữ chân cực gắt (9-15 từ, đọc ~2.5-3.2s đầu) để chặn lướt ngay lập tức: '
+            f'bám sát hướng [{brief["angle_id"]}] và PHẢI đổi kiểu mở đầu linh hoạt so với các video trước (xoay vòng giữa: '
+            'thương hiệu Khám phá ngay / Cùng khám phá / Khám phá thử..., cảnh báo chặn thói quen cũ Vứt ngay / Đừng dại..., '
+            'lật sự thật Hóa ra lâu nay / Tưởng bình thường ai dè..., test thật gây tò mò Test thẳng trên tay / Nhìn kỹ khúc này..., '
+            'hoặc bắt trend Đang rần rần mấy hôm nay...). '
+            'KHÔNG dùng Chính thức/Chia buồn, KHÔNG khen lố quảng cáo, KHÔNG nói giá/ship, 100% tiếng Việt thuần Việt, không dấu {}, không dấu ||>",\n'
         )
     else:
         voice_rule = (
