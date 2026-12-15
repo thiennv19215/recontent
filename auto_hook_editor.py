@@ -590,22 +590,26 @@ def _render_hook_video_impl(
             f"crop=1080:1500:x='{base_x}+{amp_x}*sin({t_expr}*1.1)':y='{shift_y}+{amp_y}*cos({t_expr}*0.9)',pad=1080:1920:0:0,"
         )
 
+    noise_lvl = random.choice((3, 4, 5))
+    vig_div = random.choice((11, 12, 13))
+    unsharp_la = random.choice(("0.45", "0.50", "0.55"))
+
     visual_grade_full = (
-        "scale=1134:2016:force_original_aspect_ratio=increase:flags=lanczos,crop=1134:2016,"
-        f"crop=1080:1920:x='27+24*sin(t*0.8)':y='48+38*cos(t*0.6)',{main_flip}"
+        "scale=1166:2074:force_original_aspect_ratio=increase:flags=lanczos,crop=1166:2074,"
+        f"crop=1080:1920:x='43+24*sin(t*0.8)':y='77+38*cos(t*0.6)',{main_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
+        f"unsharp=lx=3:ly=3:la={unsharp_la},vignette=PI/{vig_div}"
     )
     # Smart Reframe when overlay is visible so product/subject sits cleanly above Y=1310 fixed card
     visual_grade_shifted = (
         f"{_build_shifted_crop(eff_hook_y, base_zoom)}{hook_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
+        f"unsharp=lx=3:ly=3:la={unsharp_la},vignette=PI/{vig_div}"
     )
     visual_grade_shifted_main = (
         f"{_build_shifted_crop(base_y_pct, base_zoom, seg_idx=1)}{main_flip}"
         f"{color_filter},"
-        "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
+        f"unsharp=lx=3:ly=3:la={unsharp_la},vignette=PI/{vig_div}"
     )
 
     # Two-step frame-accurate seek for hook stream so VFR/sparse-keyframe clips never drop hook duration below trans_offset
@@ -620,12 +624,15 @@ def _render_hook_video_impl(
         "-loop", "1", "-i", str(overlay_png),
     ]
 
-    lofi_active = use_lofi and LOFI_PATH.exists()
+    music_dir = ROOT / "assets" / "music"
+    music_pool = sorted(music_dir.glob("*.mp3")) if music_dir.exists() else []
+    bg_music_path = random.choice(music_pool) if music_pool else LOFI_PATH
+    lofi_active = use_lofi and bg_music_path.exists()
     next_idx = 4
     lofi_idx = None
     comm_idx = None
     if lofi_active:
-        cmd.extend(["-stream_loop", "-1", "-i", str(LOFI_PATH)])
+        cmd.extend(["-stream_loop", "-1", "-ss", str(random.randint(0, 25)), "-i", str(bg_music_path)])
         lofi_idx = next_idx
         next_idx += 1
     if commentary_mp3 and commentary_mp3.exists():
@@ -733,13 +740,15 @@ def _render_hook_video_impl(
                 if shifted:
                     return (
                         f"{_build_shifted_crop(y_pct, zoom, t_offset=t_offset, seg_idx=seg_idx)}{flip_part}"
-                        f"{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
+                        f"{color_filter},unsharp=lx=3:ly=3:la={unsharp_la},vignette=PI/{vig_div}"
                     )
                 t_expr = f"(t+{t_offset:.3f})" if t_offset > 0.0 else "t"
+                xb = 18 if (seg_idx % 2 == 1) else -18
+                yb = 14 if (seg_idx % 2 == 1) else -14
                 return (
-                    "scale=1134:2016:force_original_aspect_ratio=increase:flags=lanczos,crop=1134:2016,"
-                    f"crop=1080:1920:x='27+24*sin({t_expr}*0.8)':y='48+38*cos({t_expr}*0.6)',{flip_part}"
-                    f"{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
+                    "scale=1166:2074:force_original_aspect_ratio=increase:flags=lanczos,crop=1166:2074,"
+                    f"crop=1080:1920:x='{43 + xb}+22*sin({t_expr}*0.8)':y='{77 + yb}+34*cos({t_expr}*0.6)',{flip_part}"
+                    f"{color_filter},unsharp=lx=3:ly=3:la={unsharp_la},vignette=PI/{vig_div}"
                 )
 
             if segments_spec:
@@ -785,7 +794,7 @@ def _render_hook_video_impl(
             covered = sum(length / tempo for _, _, length, tempo, _, _, _ in segs)
             if 0 < covered < main_out_dur:
                 factor = covered / main_out_dur
-                segs = [(path, start, length, tempo * factor, flip, y, zoom)
+                segs = [(path, start, length, max(1.0, tempo * factor), flip, y, zoom)
                         for path, start, length, tempo, flip, y, zoom in segs]
 
             is_shifted_main = (overlay_mode == "full")
@@ -803,7 +812,7 @@ def _render_hook_video_impl(
                 seg_cmd = [
                     "ffmpeg", "-y", "-threads", "2",
                     "-ss", f"{coarse_ss:.3f}", "-t", f"{read_cap:.3f}", "-i", str(s_clip),
-                    "-vf", f"trim=start={fine_ss:.3f}:duration={s_len:.3f},setpts=(PTS-STARTPTS)/{s_tempo:.4f},fps=30,{grade},noise=alls=4:allf=t+u,setsar=1,format=yuv420p",
+                    "-vf", f"trim=start={fine_ss:.3f}:duration={s_len:.3f},setpts=(PTS-STARTPTS)/{s_tempo:.4f},fps=30,{grade},noise=alls={noise_lvl}:allf=t+u,setsar=1,format=yuv420p",
                     "-avoid_negative_ts", "make_zero",
                     "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                     str(seg_file),
@@ -822,7 +831,7 @@ def _render_hook_video_impl(
         def _build_main_vm_filters(base_grade: str) -> list[str]:
             if not seg_input_indices:
                 return [
-                    f"[1:v]setpts=(PTS-STARTPTS)/{v_tempo:.4f},fps=30,{base_grade},noise=alls=4:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vm];"
+                    f"[1:v]setpts=(PTS-STARTPTS)/{v_tempo:.4f},fps=30,{base_grade},noise=alls={noise_lvl}:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vm];"
                 ]
 
             vm_filters: list[str] = []
@@ -859,7 +868,7 @@ def _render_hook_video_impl(
         hook_trim_v = f"trim=start={hook_fine:.3f}:duration={actual_hook_dur:.3f},setpts=PTS-STARTPTS,fps=30"
         if overlay_mode == "full":
             filters = [
-                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls={noise_lvl}:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vh_raw];",
             ] + _build_main_vm_filters(visual_grade_shifted_main)
             if use_xfade:
                 filters.append(f"[vh_raw][vm]xfade=transition={transition}:duration={trans_dur:.2f}:offset={trans_offset:.3f},settb=AVTB[v_concat];")
@@ -871,7 +880,7 @@ def _render_hook_video_impl(
             ])
         else:
             filters = [
-                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls=4:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vh_raw];",
+                f"[0:v]{hook_trim_v},{visual_grade_shifted},noise=alls={noise_lvl}:allf=t+u,setsar=1,format=yuv420p,settb=AVTB[vh_raw];",
                 f"[3:v]fps=30,format=rgba,fade=t=out:st={fade_start:.2f}:d=0.50:alpha=1,settb=AVTB[ov_fade];",
                 "[vh_raw][ov_fade]overlay=0:0:eof_action=repeat:shortest=1,format=yuv420p,settb=AVTB[vh];",
             ] + _build_main_vm_filters(visual_grade_full)
