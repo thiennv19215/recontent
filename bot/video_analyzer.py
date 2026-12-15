@@ -361,8 +361,8 @@ def _build_prompt(
             )
     if commentary_mode:
         fields["commentary"] = (
-            f"Phần thân và câu kết tối đa {plan['max_words']} từ trong {plan['body_sec']:.1f}s, "
-            "không tính câu mở. Kể liền mạch theo hình, thay đổi độ dài câu theo nhịp nói."
+            f"Phần thân và câu kết khoảng {plan['min_words']}–{plan['max_words']} từ để khớp {plan['body_sec']:.1f}s "
+            "(tự căn độ dài tự nhiên theo số cảnh thực tế, không tính câu mở). Kể liền mạch theo hình, thay đổi độ dài câu theo nhịp nói."
         )
     elif not hook.script:
         lines.append("Chỉ viết lời mở, bỏ phần thân và câu kết.")

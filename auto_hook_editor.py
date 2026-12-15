@@ -535,12 +535,12 @@ def _render_hook_video_impl(
         comm_tempo = max(1.0, min(max_comm_tempo, c_dur / avail))
         comm_end = comm_delay + c_dur / comm_tempo
         min_floor = (
-            min(total_out_dur, 15.0)
+            min(total_out_dur, max(15.0, round(total_out_dur * 0.78, 2)))
             if (spec_src_dur + actual_hook_dur - trans_dur) >= 15.0
             else (actual_hook_dur + 1.0)
         )
-        if total_out_dur - comm_end > 1.2:
-            total_out_dur = max(min_floor, comm_end + 0.8)
+        if total_out_dur - comm_end > 1.8:
+            total_out_dur = max(min_floor, comm_end + 1.2)
             main_out_dur = total_out_dur - actual_hook_dur + trans_dur
     fade_start = max(0.1, actual_hook_dur - 0.5)
 
