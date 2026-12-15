@@ -845,6 +845,12 @@ def analyze_videos(
             except (TypeError, ValueError):
                 continue
 
+    if layout_mode != "split_2":
+        if len(durations) > 1 and not segments:
+            raise RuntimeError("AI không trả về danh sách cảnh cắt (segments) cho nhiều video. Đã dừng để tránh hỏng video.")
+        if len(durations) == 1 and durations[0] >= 10.0 and not segments and not cut_points:
+            raise RuntimeError("AI không trả về thông số cắt cảnh (segments/cut_points). Đã dừng để tránh hỏng video.")
+
     if (len(durations) > 1 or segments) and layout_mode != "split_2":
         # Ensure edit list fills the planned source budget instead of collapsing to ~10-12s.
         planned_total = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["target_total"]
