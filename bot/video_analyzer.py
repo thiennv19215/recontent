@@ -371,7 +371,7 @@ def _build_prompt(
         fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.4, "hflip": False, "y_pct": 0.5}]
         cut_rhythm_rule = (
             "mỗi đoạn ra khoảng 1.7–2.5s (tức ~2.2–3.2s trên video nguồn), độ dài các nhát cắt thay đổi tự nhiên/ngẫu nhiên theo từng cảnh "
-            "(xen kẽ cảnh chuyển 1.7–1.9s với cảnh thao tác 2.1–2.5s đúng lúc đổi góc hoặc xong thao tác — KHÔNG cắt quá vụn dưới 1.5s, KHÔNG cắt đều tăm tắp cùng một số giây, KHÔNG cắt bừa giữa chừng thao tác)"
+            "(xen kẽ cảnh chuyển 1.7–1.9s với cảnh thao tác 2.1–2.5s đúng lúc đổi góc hoặc xong thao tác, cảnh test công dụng giữ đủ nhịp thấy rõ kết quả trước khi cắt — KHÔNG cắt quá vụn dưới 1.5s, KHÔNG cắt đều tăm tắp cùng một số giây, KHÔNG cắt bừa giữa chừng thao tác)"
             if fast_cut else
             "mỗi đoạn ra khoảng 2.5–4.5s (tức ~3.2–5.8s trên video nguồn), giữ trọn mạch thao tác tự nhiên theo cảnh, không cắt vụn"
         )
