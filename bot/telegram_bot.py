@@ -282,6 +282,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "channel_presets": {},
         "active_preset": "",
         "ask_sp": True,  # ask per video: user script / product info / AI writes
+        "reorder_scenes": True,  # allow AI / shot-pair scene reordering
     })
 
 
@@ -641,7 +642,7 @@ def _render_from_plan_sync(
         cmd.extend(["--cn-sub-y-pct", str(plan["cn_sub_y_pct"])])
     if plan.get("has_top_watermark"):
         cmd.append("--has-top-watermark")
-    if plan.get("can_reorder") is False:
+    if not bool(prefs.get("reorder_scenes", True)) or plan.get("can_reorder") is False:
         cmd.append("--no-reorder-scenes")
     if plan.get("segments"):
         cmd.extend(["--segments-json", json.dumps(plan["segments"], ensure_ascii=False)])
@@ -1199,6 +1200,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 return
             if action == "adv_lofi":
                 prefs["with_lofi"] = not bool(prefs.get("with_lofi", False))
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="adv")
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "adv_reorder":
+                prefs["reorder_scenes"] = not bool(prefs.get("reorder_scenes", True))
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
@@ -1893,6 +1900,7 @@ async def _run_ai_pipeline(
                     commentary_style=c_style, cancel_event=cancel_ev, layout_mode=l_mode,
                     history_scope=scope, hook=hook,
                     card_template=job_prefs.get("template", "mau_1_xanh"),
+                    reorder_scenes=bool(job_prefs.get("reorder_scenes", True)),
                 ),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )

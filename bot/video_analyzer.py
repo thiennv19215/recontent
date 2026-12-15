@@ -234,6 +234,7 @@ def _build_prompt(
     layout_mode: str = "single",
     hook: HookInput | None = None,
     card_template: str = "mau_1_xanh",
+    reorder_scenes: bool = True,
 ) -> str:
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
@@ -361,11 +362,17 @@ def _build_prompt(
                 "ưu tiên mỗi đoạn ra 1.3–2.2s (tức 1.7–2.8s trên video nguồn), xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, không trùng nhau hay trùng đoạn mở."
             )
         else:
+            reorder_rule = (
+                "đảo thứ tự các cảnh độc lập hợp lý và xen kẽ hflip để tránh giống video gốc"
+                if reorder_scenes else "giữ nguyên thứ tự cảnh gốc, KHÔNG đảo vị trí các đoạn"
+            )
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn đắt giá nhất vào segments (bỏ đoạn thừa/nhàm), "
                 f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Tự đưa thông số start/end/hflip/y_pct chuẩn xác cho từng đoạn: "
-                "mỗi đoạn ra 1.3–2.2s (1.7–2.8s trên nguồn), đảo thứ tự các cảnh độc lập hợp lý và xen kẽ hflip để tránh giống video gốc, không trùng nhau hay trùng đoạn mở."
+                f"mỗi đoạn ra 1.3–2.2s (1.7–2.8s trên nguồn), {reorder_rule}, không trùng nhau hay trùng đoạn mở."
             )
+    if not reorder_scenes:
+        lines.append("Đang TẮT đảo cảnh: giữ đúng trình tự thời gian gốc của video nguồn.")
     if commentary_mode:
         fields["commentary"] = (
             f"Phần thân và câu kết khoảng {plan['min_words']}–{plan['max_words']} từ để khớp {plan['body_sec']:.1f}s "
@@ -520,6 +527,7 @@ def analyze_videos(
     history_scope: str = "default",
     hook: HookInput | None = None,
     card_template: str = "mau_1_xanh",
+    reorder_scenes: bool = True,
 ) -> dict:
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
@@ -634,6 +642,7 @@ def analyze_videos(
                     commentary_mode=commentary_mode, commentary_style=commentary_style,
                     is_contact_sheet=False, durations=durations, brief=brief,
                     hook=hook, layout_mode=layout_mode, card_template=card_template,
+                    reorder_scenes=reorder_scenes,
                 )
                 parts.append({"text": prompt})
                 sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
@@ -698,6 +707,7 @@ def analyze_videos(
             commentary_mode=commentary_mode, commentary_style=commentary_style,
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
             hook=hook, layout_mode=layout_mode, card_template=card_template,
+            reorder_scenes=reorder_scenes,
         )
         sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
         temp_val = 0.78 if hint.strip() else 0.95
@@ -984,7 +994,7 @@ def analyze_videos(
         "frame_zoom": frame_zoom,
         "cn_sub_y_pct": cn_sub_y_pct,
         "has_top_watermark": has_top_watermark,
-        "can_reorder": not (commentary_mode or bool(hook.script)) and bool(data.get("can_reorder", True)),
+        "can_reorder": reorder_scenes and (not commentary_mode or bool(hook.script)) and bool(data.get("can_reorder", True)),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,
