@@ -550,11 +550,11 @@ def _render_hook_video_impl(
     main_flip = _flip_filter(flip_mode, is_hook=False)
     base_y_pct = max(0.25, min(0.85, float(subject_y_pct)))
     eff_hook_y = max(0.25, min(0.85, float(hook_y_pct if hook_y_pct is not None else base_y_pct)))
-    base_zoom = max(1.0, min(1.20, float(frame_zoom)))
+    base_zoom = max(1.08, min(1.20, float(frame_zoom)))
 
-    def _build_shifted_crop(y_pct: float, zoom: float, t_offset: float = 0.0) -> str:
-        """Smart Reframe: center subject around Y=600 (clean for both Kênh 1 Y=1160 & Kênh 2 Y=1320), cut top watermark, hide CN subs."""
-        z = max(1.0, min(1.22, float(zoom)))
+    def _build_shifted_crop(y_pct: float, zoom: float, t_offset: float = 0.0, seg_idx: int = 0) -> str:
+        """Smart Reframe: center subject around Y=600, offset X/Y per scene to break pixel alignment, hide CN subs."""
+        z = max(1.08, min(1.22, float(zoom)))
         yp = max(0.25, min(0.85, float(y_pct)))
         cn_y = max(0.70, min(1.0, float(cn_sub_y_pct)))
         # Auto-zoom up to 1.22x if needed so shift_y neither reveals black borders nor lifts CN subs above card
@@ -573,17 +573,21 @@ def _render_hook_video_impl(
         if scale_h % 2:
             scale_h += 1
         margin_x = max(2, (scale_w - 1080) // 2)
-        amp_x = min(18, max(0, margin_x - 2))
+        amp_x = min(22, max(0, margin_x - 30))
+        max_x_bias = max(0, margin_x - amp_x - 2)
+        x_bias = min(28, max_x_bias) * (1 if (seg_idx % 2 == 1) else -1)
+        base_x = margin_x + x_bias
         amp_y = 15
         min_y = max(amp_y, int(round(0.06 * scale_h)) if has_top_watermark else amp_y)
         max_border = max(min_y, scale_h - 1500 - amp_y)
         max_cn = int(round(cn_y * scale_h - 1220.0)) if cn_y < 0.96 else max_border
         upper_y = max(min_y, min(max_border, max_cn))
-        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 600.0))))
+        y_bias = 12 if (seg_idx % 2 == 1) else -12
+        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 600.0 + y_bias))))
         t_expr = f"(t+{t_offset:.3f})" if t_offset > 0.0 else "t"
         return (
             f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={scale_w}:{scale_h},"
-            f"crop=1080:1500:x='{margin_x}+{amp_x}*sin({t_expr}*1.1)':y='{shift_y}+{amp_y}*cos({t_expr}*0.9)',pad=1080:1920:0:0,"
+            f"crop=1080:1500:x='{base_x}+{amp_x}*sin({t_expr}*1.1)':y='{shift_y}+{amp_y}*cos({t_expr}*0.9)',pad=1080:1920:0:0,"
         )
 
     visual_grade_full = (
@@ -599,7 +603,7 @@ def _render_hook_video_impl(
         "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
     visual_grade_shifted_main = (
-        f"{_build_shifted_crop(base_y_pct, base_zoom)}{main_flip}"
+        f"{_build_shifted_crop(base_y_pct, base_zoom, seg_idx=1)}{main_flip}"
         f"{color_filter},"
         "unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
@@ -724,11 +728,11 @@ def _render_hook_video_impl(
                 )
 
         if segments_spec or valid_cuts or exclude_hook or has_static_cuts or reordered_shots:
-            def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom, t_offset: float = 0.0) -> str:
+            def _seg_grade(do_flip: bool, shifted: bool, y_pct: float = base_y_pct, zoom: float = base_zoom, t_offset: float = 0.0, seg_idx: int = 0) -> str:
                 flip_part = "hflip," if (do_flip or flip_mode == "hflip") else ""
                 if shifted:
                     return (
-                        f"{_build_shifted_crop(y_pct, zoom, t_offset=t_offset)}{flip_part}"
+                        f"{_build_shifted_crop(y_pct, zoom, t_offset=t_offset, seg_idx=seg_idx)}{flip_part}"
                         f"{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
                     )
                 t_expr = f"(t+{t_offset:.3f})" if t_offset > 0.0 else "t"
@@ -790,7 +794,7 @@ def _render_hook_video_impl(
             for idx_s, (s_clip, s_start, s_len, s_tempo, do_flip, seg_yp, seg_zm) in enumerate(segs):
                 print(f"[PROGRESS] Chuẩn bị cảnh {idx_s + 1}/{len(segs)}...", flush=True)
                 seg_file = seg_tmp_path / f"seg_{idx_s}.mp4"
-                grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm, t_offset=cum_out_t)
+                grade = _seg_grade(do_flip, is_shifted_main, y_pct=seg_yp, zoom=seg_zm, t_offset=cum_out_t, seg_idx=idx_s)
                 # CRITICAL: trim in SOURCE timestamps BEFORE setpts scales time!
                 # (Output -t after setpts=PTS/tempo would read s_len*tempo of source video and repeat ~0.7s at every cut!)
                 coarse_ss = max(0.0, s_start - 1.5)
