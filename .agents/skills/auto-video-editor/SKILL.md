@@ -19,7 +19,7 @@ description: >-
 
 ## 2. Viết lời theo hình
 
-Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ngày để đổi góc kể, cách xưng hô, thẻ và câu kết. Với lời tự viết, dùng giọng kể đời thường kiểu Bim Beauty và rà theo [khung chống văn AI](references/khung-viet-tu-nhien.md).
+Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ngày để đổi góc kể, cách xưng hô, thẻ và câu kết. Với lời tự viết, dùng giọng kể đời thường kiểu Bim Beauty (mở theo góc nhìn người mua tò mò/nghi ngờ đi test thử rồi bất ngờ vì kết quả, dẫn chứng liền mạch `trước khi dùng → thao tác → kết quả rõ rệt`, nói tự nhiên như người thật chia sẻ — cảnh chuyển/cầm sản phẩm lướt `1.2–2.3s`, cảnh thử giữ đủ nhịp thấy kết quả rồi mới cắt) và rà theo [khung chống văn AI](references/khung-viet-tu-nhien.md).
 
 | Phần | Cách viết |
 |---|---|
