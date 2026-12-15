@@ -38,11 +38,11 @@
     6,
     255
   ],
-  "card_top": 1140,
+  "card_top": 1100,
   "card_height": 260,
   "card_left": 68,
   "card_right": 1012,
-  "card_bottom_max": 1450,
+  "card_bottom_max": 1410,
   "text_align": "single_block",
   "font_file": "Anton-Regular.ttf",
   "title_size": 58,
