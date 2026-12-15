@@ -459,6 +459,7 @@ def _render_hook_video_impl(
     cn_sub_y_pct: float = 1.0,
     has_top_watermark: bool = False,
     reorder_scenes: bool = True,
+    fast_cut: bool = True,
 ) -> bool:
     """Render final 1080x1920 video with 3.2s Hook + transition + AI-cut/remixed main video."""
     is_random_trans = (transition == "random")
@@ -632,16 +633,15 @@ def _render_hook_video_impl(
         seg_input_indices: list[int] = []
         segs: list[tuple[Path, float, float, float, bool, float, float]] = []
 
-        # Adaptive scene-aware cutting for single-video input:
-        # - Videos that already cut frequently (shots <= 3.0s output) keep their natural cuts.
-        # - Static/long shots (> 3.0s output) are subdivided every ~2.4-2.8s with gentle +8% punch-in
-        #   so no shot stays static longer than 3s.
+        # Adaptive scene-aware cutting for single-video input (when fast_cut=True):
+        # - Videos that already cut frequently (shots <= 2.2s output) keep their natural cuts.
+        # - Static/long shots (> 2.2s output) are subdivided into <= 2.2s pieces with gentle +8% punch-in.
         # - When >= 4 distinct real scenes exist and reorder_scenes=True (showcase/B-roll clip),
         #   gently reorder atomic shot groups to break TikTok temporal fingerprint without breaking motion.
         adaptive_pieces: list[tuple[float, float, float]] = []  # (s0, s1, zoom)
         has_static_cuts = False
         reordered_shots = False
-        if not segments_spec:
+        if not segments_spec and fast_cut:
             real_scenes = detect_scene_changes(src_video)
             real_in_main = [t for t in real_scenes if main_start + 0.6 <= t <= effective_end - 0.6]
             shot_bounds = [main_start] + real_in_main + [effective_end]
@@ -752,7 +752,7 @@ def _render_hook_video_impl(
                         elif flip_mode == "hflip":
                             do_f = True
                         else:
-                            do_f = bool(sp.get("hflip", False)) or (idx_sp % 2 == 1)
+                            do_f = (idx_sp % 2 == 1)
                         seg_yp = float(sp.get("y_pct", base_y_pct))
                         seg_zm = float(sp.get("zoom", base_zoom))
                         segs.append((c_path, s0, s1 - s0, v_tempo, do_f, seg_yp, seg_zm))
@@ -995,6 +995,7 @@ def main() -> int:
     parser.add_argument("--no-lofi", action="store_true", help="Tắt nhạc nền Lo-fi (mặc định đã tắt)")
     parser.add_argument("--with-lofi", action="store_true", help="Bật nhạc nền Lo-fi (mặc định tắt để người dùng tự thêm nhạc sau)")
     parser.add_argument("--no-reorder-scenes", action="store_true", help="Giữ nguyên thứ tự cảnh gốc (dùng khi video có trình tự bước làm / trước-sau)")
+    parser.add_argument("--no-fast-cut", action="store_true", help="Tắt cắt nhanh <=2.2s/cảnh, giữ nhịp cảnh gốc")
     parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
     args = parser.parse_args()
 
@@ -1129,6 +1130,7 @@ def main() -> int:
                 cn_sub_y_pct=args.cn_sub_y_pct,
                 has_top_watermark=args.has_top_watermark,
                 reorder_scenes=not args.no_reorder_scenes,
+                fast_cut=not args.no_fast_cut,
             )
         if not ok:
             print("[ERROR] Render video thất bại.", file=sys.stderr)

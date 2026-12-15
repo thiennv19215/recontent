@@ -11,6 +11,7 @@ except ImportError:
 import json
 import math
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -235,12 +236,17 @@ def _build_prompt(
     hook: HookInput | None = None,
     card_template: str = "mau_1_xanh",
     reorder_scenes: bool = True,
+    fast_cut: bool = True,
+    no_cut: bool = False,
 ) -> str:
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
+    no_cut = bool(re.search(r"\b(?:không|ko|k)\s+(?:cần\s+)?cắt\b", hint or "", re.IGNORECASE))
+    if no_cut:
+        fast_cut = False
     fixed = bool(hook.voice or hook.template or hook.script or hook.card or hook.bank)
     dur_list = durations or [duration]
-    plan = _plan_durations(dur_list, layout_mode=layout_mode, commentary_style=commentary_style)
+    plan = _plan_durations(dur_list, layout_mode=layout_mode, commentary_style=commentary_style, fast_cut=fast_cut)
     if brief is None:
         brief = _pick_creative_brief(_load_script_history(), commentary_style)
     sales = commentary_style not in {"funny", "news"}
@@ -322,7 +328,11 @@ def _build_prompt(
         "can_reorder": "true khi các cảnh độc lập, false khi cần giữ thứ tự thao tác",
         "main_start": "Số giây từ đầu nguồn #0 sau khi bỏ phần thừa",
         "main_end": f"Số giây kết thúc ở nguồn #0, tối đa {dur_list[0]:.2f}",
-        "cut_points": ["Các số giây tăng dần trong nguồn #0, mỗi đoạn khoảng 1.7–2.8s trên nguồn (ra 1.3–2.2s/cảnh), cắt đúng lúc đổi góc hoặc xong thao tác"],
+        "cut_points": [
+            "Các số giây tăng dần trong nguồn #0, mỗi đoạn ra khoảng 1.2–2.3s (tức ~1.5–3.0s trên nguồn), xen kẽ nhịp nhanh 1.2–1.4s với nhịp vừa 1.8–2.3s tự nhiên theo lúc đổi góc hoặc xong thao tác (không cắt đều tăm tắp, không cắt giữa chừng thao tác)"
+            if fast_cut else
+            "Các số giây tăng dần trong nguồn #0, mỗi đoạn ra khoảng 2.5–4.5s (tức ~3.2–5.8s trên nguồn), giữ trọn mạch thao tác tự nhiên, cắt lúc chuyển hẳn ý hoặc góc quay"
+        ],
         "hook_text": custom_hook.strip() or (
             "Chỉ tiêu đề IN HOA, khoảng 5–9 từ. Nhấn đúng một cụm 2–4 từ trong {...}. "
             + ("Nêu tên ngắn sản phẩm và điểm đáng xem." if sales else "Nêu tình huống chính.")
@@ -333,7 +343,7 @@ def _build_prompt(
     if not hook.card and card_template == "mau_1_xanh":
         fields["hook_text"] = (
             "Một câu tự nhiên ngắn gọn 5–8 từ đúng trọng tâm (không viết in hoa cả câu, "
-            "nằm gọn 1–2 dòng chữ đều nhau trên thẻ, đặt {...} quanh 2–3 từ khóa đinh để tô màu nhấn, không dùng ||). "
+            "nằm gọn 1–2 dòng chữ đều nhau trên thẻ, không dùng {...} hay ||). "
             + (
                 "Đi thẳng vào tên ngắn của sản phẩm trong product_analysis.product (ưu tiên tên người dùng cung cấp) "
                 "và 1 công dụng chính thấy rõ nhất trên hình — không vòng vo, không nói giá."
@@ -353,13 +363,23 @@ def _build_prompt(
         if len(dur_list) > 1:
             fields["segments"] = []
             lines.append("Giữ segments trống khi phát song song.")
+    elif no_cut and len(dur_list) == 1:
+        fields["segments"] = []
+        fields["cut_points"] = []
+        lines.append("Người dùng yêu cầu KHÔNG CẮT: giữ nguyên mạch video gốc, để segments=[] và cut_points=[].")
     elif len(dur_list) > 1 or dur_list[0] >= 10.0:
-        fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": False, "y_pct": 0.5}]
+        fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.4, "hflip": False, "y_pct": 0.5}]
+        cut_rhythm_rule = (
+            "mỗi đoạn ra khoảng 1.2–2.3s (tức ~1.5–3.0s trên video nguồn), độ dài các nhát cắt thay đổi tự nhiên/ngẫu nhiên theo từng cảnh "
+            "(xen kẽ cảnh chuyển nhanh 1.2–1.4s với cảnh thao tác 1.8–2.3s đúng lúc đổi góc hoặc xong thao tác — KHÔNG cắt đều tăm tắp cùng một số giây, KHÔNG cắt bừa giữa chừng thao tác)"
+            if fast_cut else
+            "mỗi đoạn ra khoảng 2.5–4.5s (tức ~3.2–5.8s trên video nguồn), giữ trọn mạch thao tác tự nhiên theo cảnh, không cắt vụn"
+        )
         if len(dur_list) > 1:
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn cho segments nếu đủ cảnh, "
                 f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Tự đưa thông số start/end/hflip/y_pct chuẩn xác cho từng đoạn: "
-                "ưu tiên mỗi đoạn ra 1.3–2.2s (tức 1.7–2.8s trên video nguồn), xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, không trùng nhau hay trùng đoạn mở."
+                f"{cut_rhythm_rule}, xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, không trùng nhau hay trùng đoạn mở."
             )
         else:
             reorder_rule = (
@@ -369,7 +389,7 @@ def _build_prompt(
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn đắt giá nhất vào segments (bỏ đoạn thừa/nhàm), "
                 f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Tự đưa thông số start/end/hflip/y_pct chuẩn xác cho từng đoạn: "
-                f"mỗi đoạn ra 1.3–2.2s (1.7–2.8s trên nguồn), {reorder_rule}, không trùng nhau hay trùng đoạn mở."
+                f"{cut_rhythm_rule}, {reorder_rule}, không trùng nhau hay trùng đoạn mở."
             )
     if not reorder_scenes:
         lines.append("Đang TẮT đảo cảnh: giữ đúng trình tự thời gian gốc của video nguồn.")
@@ -528,9 +548,13 @@ def analyze_videos(
     hook: HookInput | None = None,
     card_template: str = "mau_1_xanh",
     reorder_scenes: bool = True,
+    fast_cut: bool = True,
 ) -> dict:
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
+    no_cut = bool(re.search(r"\b(?:không|ko|k)\s+(?:cần\s+)?cắt\b", hint or "", re.IGNORECASE))
+    if no_cut:
+        fast_cut = False
     if hook.script:
         commentary_mode = False
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
@@ -557,7 +581,7 @@ def analyze_videos(
 
     data: dict | None = None
     text = ""
-    budget_w = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["max_words"]
+    budget_w = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style, fast_cut=fast_cut)["max_words"]
     backup_key = os.getenv("GEMINI_BACKUP_API_KEY", "").strip()
     extra_keys = [k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip()]
     use_full_video = bool(gemini_key) and not gemini_key.startswith("AQ.") and not (vision_base and vision_key)
@@ -642,7 +666,7 @@ def analyze_videos(
                     commentary_mode=commentary_mode, commentary_style=commentary_style,
                     is_contact_sheet=False, durations=durations, brief=brief,
                     hook=hook, layout_mode=layout_mode, card_template=card_template,
-                    reorder_scenes=reorder_scenes,
+                    reorder_scenes=reorder_scenes, fast_cut=fast_cut, no_cut=no_cut,
                 )
                 parts.append({"text": prompt})
                 sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
@@ -707,7 +731,7 @@ def analyze_videos(
             commentary_mode=commentary_mode, commentary_style=commentary_style,
             is_contact_sheet=True, step=step, tiles=tiles, durations=durations, brief=brief,
             hook=hook, layout_mode=layout_mode, card_template=card_template,
-            reorder_scenes=reorder_scenes,
+            reorder_scenes=reorder_scenes, fast_cut=fast_cut, no_cut=no_cut,
         )
         sys_inst = _build_system_instruction(hint, commentary_style=commentary_style)
         temp_val = 0.78 if hint.strip() else 0.95
@@ -848,12 +872,12 @@ def analyze_videos(
     if layout_mode != "split_2":
         if len(durations) > 1 and not segments:
             raise RuntimeError("AI không trả về danh sách cảnh cắt (segments) cho nhiều video. Đã dừng để tránh hỏng video.")
-        if len(durations) == 1 and durations[0] >= 10.0 and not segments and not cut_points:
+        if not no_cut and len(durations) == 1 and durations[0] >= 10.0 and not segments and not cut_points:
             raise RuntimeError("AI không trả về thông số cắt cảnh (segments/cut_points). Đã dừng để tránh hỏng video.")
 
-    if (len(durations) > 1 or segments) and layout_mode != "split_2":
+    if not no_cut and (len(durations) > 1 or segments) and layout_mode != "split_2":
         # Ensure edit list fills the planned source budget instead of collapsing to ~10-12s.
-        planned_total = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["target_total"]
+        planned_total = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style, fast_cut=fast_cut)["target_total"]
         target_body_src = max(14.0, (planned_total - 3.2 + 0.6) * 1.25)
         cur_src = sum(s["end"] - s["start"] for s in segments)
         if not segments or cur_src < target_body_src * 0.75:
@@ -875,9 +899,11 @@ def analyze_videos(
                 for f0, f1 in free_spans:
                     p = f0
                     while p + 1.2 <= f1:
-                        end_p = min(f1, p + 2.4)
+                        step = round(random.uniform(1.6, 2.8) if fast_cut else random.uniform(3.2, 5.0), 2)
+                        end_p = min(f1, p + step)
                         if f1 - end_p < 1.0:
-                            end_p = f1
+                            cap = 3.0 if fast_cut else 5.5
+                            end_p = f1 if (f1 - p) <= cap else round((p + f1) / 2, 2)
                         chunks.append({
                             "video_index": idx,
                             "start": round(p, 2),
@@ -961,7 +987,7 @@ def analyze_videos(
                 overlap = (max(0.0, min(main_end, hook_start + 3.2) - max(main_start, hook_start))
                            if hook_video_index == 0 else 0.0)
                 selected = main_end - main_start - overlap
-            selected_plan = _plan_durations([selected + 3.2], commentary_style=commentary_style)
+            selected_plan = _plan_durations([selected + 3.2], commentary_style=commentary_style, fast_cut=fast_cut)
             word_budget = min(word_budget, selected_plan["max_words"])
         commentary_str = _fit_commentary(commentary_str, word_budget, commentary_style)
         after = len(commentary_str.split())
@@ -1005,6 +1031,7 @@ def analyze_videos(
         "main_end": round(main_end, 2),
         "cut_points": cut_points,
         "segments": segments,
+        "no_cut": no_cut,
         "hook_text": hook_text,
         "voice_text": voice_text,
         "commentary": commentary_str,

@@ -13,7 +13,7 @@
 
 1. Xem toàn bộ video trước khi dựng. Tự xử lý khi thiếu mô tả. Chỉ hỏi **Nhập thông tin sản phẩm** hay **Bỏ qua** khi người dùng bật chế độ hỏi.
 2. Lấy tên, chất liệu, công dụng và không gian sử dụng từ thông tin người dùng cung cấp. Nếu có kịch bản sẵn, giữ đúng lời và ý đồ, điều chỉnh nhịp dựng theo kịch bản. Đừng thêm một câu mở đầu khác.
-3. Ưu tiên cảnh chứng minh công dụng. Cắt thân linh hoạt `1.3–2.2s`/cảnh (tự chọn theo nhịp thao tác thật), xen kẽ nguồn, đảo cặp cảnh và lật ngang (`hflip`) xen kẽ từng cảnh (khi không phụ thuộc thứ tự thao tác); giữ mạch thao tác và kết quả, không lặp cảnh để đạt chỉ tiêu thời lượng.
+3. Ưu tiên cảnh chứng minh công dụng. **Mặc định là có cắt nhanh** phần thân linh hoạt `1.2–2.3s`/cảnh (tự chọn biến thiên tự nhiên: xen kẽ cảnh chuyển nhanh `1.2–1.4s` với cảnh thao tác `1.8–2.3s` theo lúc đổi góc/xong thao tác — không cắt đều tăm tắp, không cắt bừa giữa thao tác). Nếu người dùng bảo **không cần cắt** (hoặc tắt cắt nhanh), giữ nguyên cảnh gốc không cắt vụn (hoặc nhịp tự nhiên `2.5–4.5s`/cảnh nếu chỉ giảm nhịp); xen kẽ nguồn, đảo cặp cảnh và lật ngang (`hflip`) xen kẽ từng cảnh (khi không phụ thuộc thứ tự thao tác và người dùng không yêu cầu giữ nguyên); giữ mạch thao tác và kết quả, không lặp cảnh để đạt chỉ tiêu thời lượng.
 4. Khi tự viết lời bán hàng, chọn một điều người mua muốn biết mà hình đủ sức trả lời. Mở bằng chi tiết cụ thể, dùng cảnh thử để giải thích nó có ý nghĩa gì trong lúc dùng. Kể chuyện thì khép ở tình huống đời thường. Review trực diện thì nêu điều cần cân nhắc trước khi chọn và chốt ngắn. Nếu chỉ thấy sản phẩm, giới hạn nhận xét ở chi tiết nhìn thấy. Không nhận đã dùng thử thay người quay.
 
 ## Bàn giao và dọn dẹp

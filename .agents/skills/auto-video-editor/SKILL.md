@@ -14,12 +14,12 @@ description: >-
 - Xem trực tiếp hoặc xem ảnh trích 1 khung hình mỗi giây phủ hết từng nguồn. Đánh dấu mốc thao tác rõ, phản ứng, chi tiết sản phẩm và kết quả. Cắt nhẹ phần rung, mờ, lặp, khoảng lặng hoặc động tác thừa.
 - Lấy 3,2 giây đắt giá ở giữa hoặc cuối làm hook, tránh lấy từ giây 0. Loại đoạn đã dùng khỏi phần thân. Chuyển sang góc khác bằng `zoomin` dài 0,6 giây, bắt đầu ở giây 2,6 và kết thúc ở giây 3,2. Khi cộng thời lượng, trừ phần chồng hình một lần.
 - Ưu tiên 2–3 nguồn khác cảnh cho video 18–25 giây. Với video bán hàng, nhắm tối thiểu 15 giây khi đủ hình. Một nguồn khoảng 10 giây thì giữ độ dài tự nhiên, thường 10–14 giây hoặc ngắn hơn nếu cần. Rút lời cho vừa cảnh, kể cả ở chế độ review.
-- Giữ thứ tự các bước và cảnh trước–sau. Có thể đổi từng cặp khi có từ 4 cảnh độc lập. Cắt thẳng ở phần thân. Giữ nhịp gốc nếu cảnh đã ngắn. Với góc tĩnh trên 3 giây, chia nhịp 2,4–2,8 giây và xen phóng nhẹ 8%, tối đa 1,22×. Không cắt ngang thao tác, phóng sát mặt hoặc tạo rung.
+- Giữ thứ tự các bước và cảnh trước–sau. Có thể đổi từng cặp khi có từ 4 cảnh độc lập. **Mặc định là có cắt nhanh** ở phần thân theo nhịp `1.2–2.3` giây/cảnh (biến thiên tự nhiên: xen kẽ chuyển cảnh `1.2–1.4` giây với thao tác `1.8–2.3` giây đúng lúc đổi góc/xong thao tác, không cắt đều tăm tắp). Nếu người dùng bảo **không cần cắt** thì giữ nguyên cảnh gốc không cắt nhỏ; nếu chỉ tắt cắt nhanh thì giữ nhịp tự nhiên `2.5–4.5` giây/cảnh. Với góc tĩnh dài (khi đang bật cắt), chia nhịp và xen phóng nhẹ 8%, tối đa 1,22×. Không cắt ngang thao tác, phóng sát mặt hoặc tạo rung.
 - Tốc độ mục tiêu cho phần thân có thoại và giọng đọc là 1,3×. Có thể hạ tốc độ hình về 1,04–1,25× để giữ thao tác. Video thường không thoại dùng 1,2×. Đo thời lượng sau chuyển cảnh và chỉnh tốc độ trước khi chốt số từ.
 
 ## 2. Viết lời theo hình
 
-Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ngày để đổi góc kể, cách xưng hô, thẻ và câu kết. Với lời tự viết, dùng giọng kể đời thường kiểu Bim Beauty.
+Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ngày để đổi góc kể, cách xưng hô, thẻ và câu kết. Với lời tự viết, dùng giọng kể đời thường kiểu Bim Beauty và rà theo [khung chống văn AI](references/khung-viet-tu-nhien.md).
 
 | Phần | Cách viết |
 |---|---|

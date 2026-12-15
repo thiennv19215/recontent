@@ -52,7 +52,7 @@ RANDOM_VOICE_POOL = ("the_anh_28", "hoat_ngon", "nam_tiktok", "review_phim", "ba
 CHANNEL_PRESET_KEYS = (
     "run_mode", "script_style", "template", "color_preset", "overlay_mode",
     "voice", "with_lofi", "flip_mode", "transition",
-    "saved_hook_opener", "use_hook_bank", "ask_sp", "reorder_scenes",
+    "saved_hook_opener", "use_hook_bank", "ask_sp", "reorder_scenes", "fast_cut",
 )
 
 RM_NAMES = {
@@ -139,7 +139,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         rm = "ai_review"
     ov = prefs["overlay_mode"]
     col = prefs["color_preset"]
-    flip = prefs.get("flip_mode", "off")
+    flip = prefs.get("flip_mode", "split_flip")
     trans = prefs.get("transition", "zoomin")
     tpl = prefs.get("template", "mau_1_xanh")
     tpl_items = list_templates(root)
@@ -430,7 +430,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     voice_label = VOICE_LABELS.get(cur_voice, cur_voice)
     voice_btn_val = "Mặc định" if cur_voice == "the_anh_28" else voice_label
     voice_line = f"{voice_label} (Mặc định)" if cur_voice == "the_anh_28" else voice_label
-    lofi_on = bool(prefs.get("with_lofi", False))
+    lofi_on = bool(prefs.get("with_lofi", True))
     lofi_btn = "🎵 Nhạc: Lo-fi" if lofi_on else "🎵 Nhạc: Tắt"
     lofi_line = "Lo-fi nhẹ" if lofi_on else "Tắt"
     preset_btn = f"🗂 Preset ({len(preset_names)})" if preset_names else "🗂 Preset kênh"
@@ -441,6 +441,9 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     reorder_on = bool(prefs.get("reorder_scenes", True))
     reorder_btn = "🔀 Đảo cảnh: Bật" if reorder_on else "🔀 Đảo cảnh: Tắt"
     reorder_line = "Bật" if reorder_on else "Tắt"
+    fast_cut_on = bool(prefs.get("fast_cut", True))
+    fast_cut_btn = "⚡ Cắt nhanh: Bật" if fast_cut_on else "⚡ Cắt nhanh: Tắt"
+    fast_cut_line = "Bật (1.2–2.3s)" if fast_cut_on else "Tắt (tự nhiên)"
 
     if submenu == "keys":
         keys = _gemini_keys_list()
@@ -478,9 +481,9 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             "⚙️ CÀI ĐẶT NÂNG CAO\n\n"
             f"• Khung phủ: {OV_NAMES.get(ov, ov)} | Màu: {COL_NAMES.get(col, col)}\n"
             f"• Chuyển cảnh: {TRANS_NAMES.get(trans, trans)} | Lật hình: {FLIP_NAMES.get(flip, flip)}\n"
-            f"• Đảo cảnh: {reorder_line} | Nhạc nền: {lofi_line}\n"
+            f"• Đảo cảnh: {reorder_line} | Cắt nhanh: {fast_cut_line}\n"
+            f"• Nhạc nền: {lofi_line} | Hỏi mỗi video: {ask_line}\n"
             f"{hook_line}"
-            f"• Hỏi mỗi video: {ask_line}\n"
             f"• Key Gemini: {_gemini_keys_summary()}"
         )
         keyboard = [
@@ -494,13 +497,16 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             ],
             [
                 InlineKeyboardButton(reorder_btn, callback_data="vid:adv_reorder"),
+                InlineKeyboardButton(fast_cut_btn, callback_data="vid:adv_fast_cut"),
+            ],
+            [
                 InlineKeyboardButton(lofi_btn, callback_data="vid:adv_lofi"),
+                InlineKeyboardButton(ask_btn, callback_data="vid:adv_ask_sp"),
             ],
             [
                 InlineKeyboardButton(hook_btn, callback_data="vid:sub:hook_opener"),
-                InlineKeyboardButton(ask_btn, callback_data="vid:adv_ask_sp"),
+                InlineKeyboardButton(key_btn, callback_data="vid:sub:keys"),
             ],
-            [InlineKeyboardButton(key_btn, callback_data="vid:sub:keys")],
             [
                 InlineKeyboardButton("♻️ Đặt lại mặc định", callback_data="act:reset"),
                 InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:settings"),
@@ -520,7 +526,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         f"• Nội dung: {style_line}\n"
         f"• Mẫu khung: {tpl_full} | Giọng: {voice_line}\n"
         f"{sp_line}"
-        f"• Nâng cao: Phủ {OV_NAMES.get(ov, ov)} · {COL_NAMES.get(col, col)} · Đảo cảnh {reorder_line}\n"
+        f"• Nâng cao: Phủ {OV_NAMES.get(ov, ov)} · {COL_NAMES.get(col, col)} · Đảo cảnh {reorder_line} · Cắt nhanh {fast_cut_line}\n"
         f"• Key Gemini: {_gemini_keys_summary()}"
     )
     keyboard = [

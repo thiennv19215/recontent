@@ -273,7 +273,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "with_lofi": True,
         "overlay_mode": os.getenv("DEFAULT_OVERLAY_MODE", "full"),
         "mute_orig": os.getenv("DEFAULT_MUTE_ORIG", "true").strip().lower() in {"1", "true", "yes"},
-        "flip_mode": os.getenv("DEFAULT_FLIP_MODE", "off"),
+        "flip_mode": os.getenv("DEFAULT_FLIP_MODE", "split_flip"),
         "transition": os.getenv("DEFAULT_TRANSITION", "zoomin"),
         "pending_hook": "",
         "product_info": "",
@@ -283,6 +283,7 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "active_preset": "",
         "ask_sp": True,  # ask per video: user script / product info / AI writes
         "reorder_scenes": True,  # allow AI / shot-pair scene reordering
+        "fast_cut": True,  # brisk 1.2-2.3s AI-driven cuts vs relaxed natural cuts
     })
 
 
@@ -306,6 +307,8 @@ async def _analyze_draft(
         analyze_videos, paths, hint=hint, commentary_mode=bool(style),
         commentary_style=style or "story", history_scope=scope, hook=hook,
         card_template=prefs.get("template", "mau_1_xanh"),
+        reorder_scenes=bool(prefs.get("reorder_scenes", True)),
+        fast_cut=bool(prefs.get("fast_cut", True)),
     )
     plan.update(_hint=hint, _custom_hook=custom_hook, _manual_start=manual_start,
                 _bank_scope=scope, extra_paths=[str(p) for p in paths[1:]])
@@ -622,7 +625,7 @@ def _render_from_plan_sync(
         "--color-preset", prefs["color_preset"],
         "--overlay-mode", prefs["overlay_mode"],
         "--layout-mode", "split_2" if prefs.get("run_mode") == "split_2" else "single",
-        "--flip-mode", prefs.get("flip_mode", "off"),
+        "--flip-mode", prefs.get("flip_mode", "split_flip"),
         "--transition", prefs.get("transition", "zoomin"),
     ]
     if prefs.get("with_lofi"):
@@ -644,6 +647,8 @@ def _render_from_plan_sync(
         cmd.append("--has-top-watermark")
     if not bool(prefs.get("reorder_scenes", True)) or plan.get("can_reorder") is False:
         cmd.append("--no-reorder-scenes")
+    if not bool(prefs.get("fast_cut", True)) or plan.get("no_cut"):
+        cmd.append("--no-fast-cut")
     if plan.get("segments"):
         cmd.extend(["--segments-json", json.dumps(plan["segments"], ensure_ascii=False)])
     if plan.get("cut_points"):
@@ -1146,7 +1151,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 return
             if action == "add_news_hooks":
                 news_pack = "\n".join([
-                    "Chia buồn cho ai còn đang loay hoay cách cũ, giờ người ta chuyển hết sang [sp] này rồi.",
+                    "Đừng dùng [sp] theo cách cũ nữa, đổi sang kiểu này xem khác hẳn.",
                     "Vứt ngay đồ cũ lỉnh kỉnh đi, thử đúng một lần [sp] này là thấy nhàn hơn hẳn.",
                     "Khó tin thật sự, nhìn nhỏ gọn vậy mà [sp] này xử lý gọn băng trong vài giây.",
                     "Đổi gấp sang [sp] này đi mọi người, chứ dùng kiểu cũ vừa tốn công vừa bực mình.",
@@ -1199,13 +1204,19 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action == "adv_lofi":
-                prefs["with_lofi"] = not bool(prefs.get("with_lofi", False))
+                prefs["with_lofi"] = not bool(prefs.get("with_lofi", True))
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action == "adv_reorder":
                 prefs["reorder_scenes"] = not bool(prefs.get("reorder_scenes", True))
+                _save_prefs()
+                t, m = _build_video_settings_card(prefs, submenu="adv")
+                await query.edit_message_text(t, reply_markup=m)
+                return
+            if action == "adv_fast_cut":
+                prefs["fast_cut"] = not bool(prefs.get("fast_cut", True))
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs, submenu="adv")
                 await query.edit_message_text(t, reply_markup=m)
@@ -1239,7 +1250,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text(t, reply_markup=m)
                 return
             if action == "toggle_lofi":
-                prefs["with_lofi"] = not bool(prefs.get("with_lofi", False))
+                prefs["with_lofi"] = not bool(prefs.get("with_lofi", True))
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
@@ -1901,6 +1912,7 @@ async def _run_ai_pipeline(
                     history_scope=scope, hook=hook,
                     card_template=job_prefs.get("template", "mau_1_xanh"),
                     reorder_scenes=bool(job_prefs.get("reorder_scenes", True)),
+                    fast_cut=bool(job_prefs.get("fast_cut", True)),
                 ),
                 timeout=ANALYSIS_TIMEOUT_BASE + 60 * n,
             )
