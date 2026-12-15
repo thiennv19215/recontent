@@ -66,9 +66,9 @@ RM_NAMES = {
 COL_NAMES = {"natural_warm": "Sáng tự nhiên", "dark_matte": "Đen mờ"}
 OV_NAMES = {"full": "Full video", "hook_3s": "3.2s đầu", "off": "Không phủ"}
 FLIP_NAMES = {
-    "off": "Giữ nguyên",
-    "hflip": "Lật ngang",
-    "split_flip": "Lật luân phiên",
+    "off": "Không lật",
+    "hflip": "Lật cả video",
+    "split_flip": "Lật xen kẽ",
     "random": "🎲 Ngẫu nhiên",
 }
 TRANS_NAMES = {
@@ -226,20 +226,20 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
 
     if submenu == "flip":
         text = (
-            "🔄 CHỌN CHẾ ĐỘ ĐỔI GÓC QUAY\n"
+            "🪞 LẬT HÌNH TRÁI ↔ PHẢI\n"
             f"Đang dùng: {FLIP_NAMES.get(flip, flip)}\n\n"
-            "• Giữ nguyên: không lật bất kỳ cảnh nào\n"
-            "• Lật ngang: lật toàn bộ video\n"
-            "• Lật luân phiên: đổi góc trái ↔ phải theo từng cảnh\n"
-            "• 🎲 Ngẫu nhiên: mỗi video tự chọn 1 kiểu đổi góc"
+            "• Không lật: giữ nguyên chiều trái/phải như video gốc\n"
+            "• Lật cả video: lật gương trái ↔ phải toàn bộ video\n"
+            "• Lật xen kẽ: cứ 1 cảnh giữ nguyên lại 1 cảnh lật trái ↔ phải\n"
+            "• 🎲 Ngẫu nhiên: mỗi video tự chọn ngẫu nhiên 1 kiểu lật"
         )
         keyboard = [
             [
-                InlineKeyboardButton(_p(flip == "off", "Giữ nguyên"), callback_data="vid:set_flip:off"),
-                InlineKeyboardButton(_p(flip == "hflip", "Lật ngang"), callback_data="vid:set_flip:hflip"),
+                InlineKeyboardButton(_p(flip == "off", "Không lật"), callback_data="vid:set_flip:off"),
+                InlineKeyboardButton(_p(flip == "hflip", "Lật cả video"), callback_data="vid:set_flip:hflip"),
             ],
             [
-                InlineKeyboardButton(_p(flip == "split_flip", "Lật luân phiên"), callback_data="vid:set_flip:split_flip"),
+                InlineKeyboardButton(_p(flip == "split_flip", "Lật xen kẽ"), callback_data="vid:set_flip:split_flip"),
                 InlineKeyboardButton(_p(flip == "random", "🎲 Ngẫu nhiên"), callback_data="vid:set_flip:random"),
             ],
             [InlineKeyboardButton("⬅️ Quay lại", callback_data="vid:sub:adv")],
@@ -477,7 +477,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         text = (
             "⚙️ CÀI ĐẶT NÂNG CAO\n\n"
             f"• Khung phủ: {OV_NAMES.get(ov, ov)} | Màu: {COL_NAMES.get(col, col)}\n"
-            f"• Chuyển cảnh: {TRANS_NAMES.get(trans, trans)} | Góc quay: {FLIP_NAMES.get(flip, flip)}\n"
+            f"• Chuyển cảnh: {TRANS_NAMES.get(trans, trans)} | Lật hình: {FLIP_NAMES.get(flip, flip)}\n"
             f"• Đảo cảnh: {reorder_line} | Nhạc nền: {lofi_line}\n"
             f"{hook_line}"
             f"• Hỏi mỗi video: {ask_line}\n"
@@ -490,7 +490,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             ],
             [
                 InlineKeyboardButton(f"✨ Chuyển: {TRANS_NAMES.get(trans, trans)}", callback_data="vid:sub:trans"),
-                InlineKeyboardButton(f"🔄 Góc: {FLIP_NAMES.get(flip, flip)}", callback_data="vid:sub:flip"),
+                InlineKeyboardButton(f"🪞 Lật hình: {FLIP_NAMES.get(flip, flip)}", callback_data="vid:sub:flip"),
             ],
             [
                 InlineKeyboardButton(reorder_btn, callback_data="vid:adv_reorder"),
