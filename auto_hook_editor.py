@@ -560,9 +560,9 @@ def _render_hook_video_impl(
         # Auto-zoom up to 1.22x if needed so shift_y neither reveals black borders nor lifts CN subs above card
         for _ in range(8):
             scale_h = int(round(1991 * z))
-            desired_shift = yp * scale_h - 540.0
-            max_border = scale_h - 1340 - 15
-            max_cn = int(round(cn_y * scale_h - 1060.0)) if cn_y < 0.96 else max_border
+            desired_shift = yp * scale_h - 520.0
+            max_border = scale_h - 1300 - 15
+            max_cn = int(round(cn_y * scale_h - 1020.0)) if cn_y < 0.96 else max_border
             if desired_shift <= min(max_border, max_cn) or z >= 1.22:
                 break
             z = min(1.22, z + 0.04)
@@ -579,15 +579,15 @@ def _render_hook_video_impl(
         base_x = margin_x + x_bias
         amp_y = 15
         min_y = max(amp_y, int(round(0.06 * scale_h)) if has_top_watermark else amp_y)
-        max_border = max(min_y, scale_h - 1340 - amp_y)
-        max_cn = int(round(cn_y * scale_h - 1060.0)) if cn_y < 0.96 else max_border
+        max_border = max(min_y, scale_h - 1300 - amp_y)
+        max_cn = int(round(cn_y * scale_h - 1020.0)) if cn_y < 0.96 else max_border
         upper_y = max(min_y, min(max_border, max_cn))
         y_bias = 12 if (seg_idx % 2 == 1) else -12
-        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 540.0 + y_bias))))
+        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 520.0 + y_bias))))
         t_expr = f"(t+{t_offset:.3f})" if t_offset > 0.0 else "t"
         return (
             f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={scale_w}:{scale_h},"
-            f"crop=1080:1340:x='{base_x}+{amp_x}*sin({t_expr}*1.1)':y='{shift_y}+{amp_y}*cos({t_expr}*0.9)',pad=1080:1920:0:0,"
+            f"crop=1080:1300:x='{base_x}+{amp_x}*sin({t_expr}*1.1)':y='{shift_y}+{amp_y}*cos({t_expr}*0.9)',pad=1080:1920:0:0,"
         )
 
     noise_lvl = random.choice((3, 4, 5))
