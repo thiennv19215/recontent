@@ -984,7 +984,7 @@ def analyze_videos(
         "frame_zoom": frame_zoom,
         "cn_sub_y_pct": cn_sub_y_pct,
         "has_top_watermark": has_top_watermark,
-        "can_reorder": not commentary_mode and bool(data.get("can_reorder", True)),
+        "can_reorder": not (commentary_mode or bool(hook.script)) and bool(data.get("can_reorder", True)),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,

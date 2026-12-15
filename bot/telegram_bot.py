@@ -1327,10 +1327,13 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             elif action == "ai_review":
                 MANUAL_SESSIONS.pop(user.id, None)
                 if prefs["overlay_mode"] == "off":
-                    prefs["overlay_mode"] = "hook_3s"
-                prefs["commentary_mode"] = "review5"
-                await query.edit_message_text("AI đang xem video & viết kịch bản Review 5 nhịp để bạn duyệt...")
-                plan = await _analyze_draft(**draft_args, style="review5")
+                    prefs["overlay_mode"] = "full"
+                st_cur = prefs.get("script_style", "story")
+                if st_cur not in {"story", "review5", "funny", "news"}:
+                    st_cur = "story"
+                prefs["commentary_mode"] = st_cur
+                await query.edit_message_text("AI đang xem video & viết kịch bản để bạn duyệt...")
+                plan = await _analyze_draft(**draft_args, style=st_cur)
                 await _send_review_prompt(query.message, user.id, src_path, plan)
             elif action == "ai_rewrite":
                 MANUAL_SESSIONS.pop(user.id, None)
@@ -1860,8 +1863,10 @@ async def _run_ai_pipeline(
         st = "story"
     c_style = "rewrite" if run_mode == "ai_rewrite" else st
     job_prefs["commentary_mode"] = c_style if is_comm else "hook"
-    if job_prefs["overlay_mode"] == "off":
-        job_prefs["overlay_mode"] = "full" if is_comm else "hook_3s"
+    if not is_comm:
+        job_prefs["overlay_mode"] = "hook_3s"
+    elif job_prefs["overlay_mode"] == "off":
+        job_prefs["overlay_mode"] = "full"
     exact_script = script.strip() or _extract_exact_script(hint)
     n = len(paths)
     label = f"Album {n} video" if n > 1 else "video"

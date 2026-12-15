@@ -747,7 +747,9 @@ def _render_hook_video_impl(
                     s0 = max(0.0, float(sp.get("start", 0.0)))
                     s1 = min(c_dur_sp, float(sp.get("end", c_dur_sp)))
                     if s1 - s0 >= 0.6:
-                        if flip_mode == "hflip":
+                        if flip_mode == "off":
+                            do_f = False
+                        elif flip_mode == "hflip":
                             do_f = True
                         else:
                             do_f = bool(sp.get("hflip", False)) or (idx_sp % 2 == 1)
@@ -756,7 +758,7 @@ def _render_hook_video_impl(
                         segs.append((c_path, s0, s1 - s0, v_tempo, do_f, seg_yp, seg_zm))
             elif adaptive_pieces:
                 for piece_idx, (s0, s1, seg_zm) in enumerate(adaptive_pieces):
-                    do_f = True if flip_mode == "hflip" else (piece_idx % 2 == 1)
+                    do_f = False if flip_mode == "off" else (True if flip_mode == "hflip" else (piece_idx % 2 == 1))
                     segs.append((src_video, s0, s1 - s0, v_tempo, do_f, base_y_pct, seg_zm))
             else:
                 raw_bounds = [main_start] + valid_cuts + [effective_end]
@@ -769,7 +771,7 @@ def _render_hook_video_impl(
                     if exclude_hook and s0 >= hook_start - 0.01 and s1 <= hook_end_src + 0.01:
                         continue  # already shown in the hook
                     if s1 - s0 >= 0.6:
-                        do_f = True if flip_mode == "hflip" else (piece_idx % 2 == 1)
+                        do_f = False if flip_mode == "off" else (True if flip_mode == "hflip" else (piece_idx % 2 == 1))
                         segs.append((src_video, s0, s1 - s0, v_tempo, do_f, base_y_pct, base_zoom))
                         piece_idx += 1
 
