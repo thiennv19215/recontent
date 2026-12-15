@@ -33,7 +33,10 @@ def parse_caption(caption: str, pending_hook: str = "", is_forwarded: bool = Fal
     if product:
         text = pending
     elif not re.match(r"^(?:hook|tieude|tiêu đề)\s*:", text, re.I):
-        if is_forwarded or not (_TIME.match(text) or "||" in text or ("{" in text and "}" in text)):
+        if is_forwarded:
+            text = pending
+        elif not (_TIME.match(text) or "||" in text or ("{" in text and "}" in text)):
+            hint = text
             text = pending
     text = re.sub(r"^hook\s*:\s*", "", text, flags=re.I)
     timed = _TIME.match(text)
