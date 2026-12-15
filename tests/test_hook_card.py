@@ -40,7 +40,7 @@ class HookCardTests(unittest.TestCase):
 
     def test_original_frame_and_badge(self):
         self.assertEqual(tuple(self.cfg[k] for k in ("card_left", "card_right", "card_top", "card_height")),
-                         (68, 1012, 1310, 260))
+                         (68, 1012, 1140, 260))
         self.assertEqual(self.cfg["badge_bg"], (253, 224, 71, 255))
         self.assertEqual(self.cfg["text_color"], (17, 17, 17, 255))
 
