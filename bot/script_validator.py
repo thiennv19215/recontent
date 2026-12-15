@@ -14,7 +14,7 @@ _PRICE_RE = re.compile(
     r"|\b(?:giá|chỉ|còn|mua|bán|giảm)\s+(?:2|4|8|16)k\b"
     r"|\b(?!(?:2|4|8|16)k\b)\d+(?:[.,]\d+)*\s*k\b"
     r"|\b\d{1,3}(?:[.,]\d{3})+\b(?!\s*(?:mAh|W|Wh|ml|g|kg|mm|cm|m|GB|MB|vòng)\b)"
-    r"|\b\d[\d.,]*\s*₫|\b(?:chỉ bằng|chưa bằng|nhẹ ví hơn)\s+(?:một\s+)?(?:bữa sáng|bát phở|cốc cà phê)\b",
+    r"|\b\d[\d.,]*\s*₫",
     re.IGNORECASE,
 )
 

@@ -5,4 +5,4 @@ Viết lời đọc tiếng Việt như đang nói với một người. Trả v
 - Nối thân vào câu mở bằng ý mới. Xen câu ngắn với câu dài vừa hơi. Dùng dấu phẩy cho hai vế liền ý, dấu chấm khi chuyển ý. Không biến mỗi đặc điểm thành một câu rời. Không thêm câu để lấp thời lượng.
 - Lời đọc dùng khẩu ngữ, viết rõ đơn vị và từ viết tắt. Tránh tiếng Anh, “các bạn”, “bạn nào”, các câu sáo như “siêu phẩm”, “chân ái”, “dùng khá tiện”. Ký hiệu {...} và || chỉ dùng trên thẻ.
 - Không bịa trải nghiệm, thông số, hiệu quả hay lời gốc. Không suy đoán thời gian giữ nhiệt, độ bền, chống tràn hoặc tốc độ sạc chỉ từ ngoại hình. Không gọi tên bộ phận bị khuất nếu chưa có căn cứ.
-- Thẻ và lời đọc đều bỏ giá, ví von chi phí, khuyến mãi, khan hiếm giả, khẳng định tuyệt đối, tuyên bố chữa bệnh và liên hệ ngoài nền tảng.
+- Thẻ và lời đọc đều bỏ con số giá cụ thể, khuyến mãi, khan hiếm giả, khẳng định tuyệt đối, tuyên bố chữa bệnh và liên hệ ngoài nền tảng. Có thể dùng cách ví nhẹ như "bằng bát phở" hoặc "bằng bữa sáng" khi phù hợp.
