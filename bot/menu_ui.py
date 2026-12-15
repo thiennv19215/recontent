@@ -443,7 +443,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
     reorder_line = "Bật" if reorder_on else "Tắt"
     fast_cut_on = bool(prefs.get("fast_cut", True))
     fast_cut_btn = "⚡ Cắt nhanh: Bật" if fast_cut_on else "⚡ Cắt nhanh: Tắt"
-    fast_cut_line = "Bật (1.2–2.3s)" if fast_cut_on else "Tắt (tự nhiên)"
+    fast_cut_line = "Bật (1.7–2.5s)" if fast_cut_on else "Tắt (tự nhiên)"
 
     if submenu == "keys":
         keys = _gemini_keys_list()

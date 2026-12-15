@@ -47,8 +47,8 @@ def _budget_for_total(est_total: float, commentary_style: str, fast_cut: bool = 
         max_words = min(85, max_words)
     min_words = min(max_words, int(body_sec * 2.8))
     if fast_cut:
-        n_segs_min = max(1, min(28, int(math.ceil(body_sec / 2.2)))) if body_sec > 0 else 1
-        n_segs_max = min(40, max(n_segs_min + 1, int(body_sec / 1.2)))
+        n_segs_min = max(1, min(22, int(math.ceil(body_sec / 2.6)))) if body_sec > 0 else 1
+        n_segs_max = min(30, max(n_segs_min + 1, int(body_sec / 1.7)))
     else:
         n_segs_min = max(1, min(12, int(body_sec / 4.5)))
         n_segs_max = min(20, max(n_segs_min + 1, int(body_sec / 2.5)))

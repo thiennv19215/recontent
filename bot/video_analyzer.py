@@ -329,7 +329,7 @@ def _build_prompt(
         "main_start": "Số giây từ đầu nguồn #0 sau khi bỏ phần thừa",
         "main_end": f"Số giây kết thúc ở nguồn #0, tối đa {dur_list[0]:.2f}",
         "cut_points": [
-            "Các số giây tăng dần trong nguồn #0, mỗi đoạn ra khoảng 1.2–2.3s (tức ~1.5–3.0s trên nguồn), xen kẽ nhịp nhanh 1.2–1.4s với nhịp vừa 1.8–2.3s tự nhiên theo lúc đổi góc hoặc xong thao tác (không cắt đều tăm tắp, không cắt giữa chừng thao tác)"
+            "Các số giây tăng dần trong nguồn #0, mỗi đoạn ra khoảng 1.7–2.5s (tức ~2.2–3.2s trên nguồn), xen kẽ nhịp vừa 1.7–1.9s với nhịp thao tác 2.1–2.5s tự nhiên theo lúc đổi góc hoặc xong thao tác (không cắt quá vụn dưới 1.5s, không cắt đều tăm tắp, không cắt giữa chừng thao tác)"
             if fast_cut else
             "Các số giây tăng dần trong nguồn #0, mỗi đoạn ra khoảng 2.5–4.5s (tức ~3.2–5.8s trên nguồn), giữ trọn mạch thao tác tự nhiên, cắt lúc chuyển hẳn ý hoặc góc quay"
         ],
@@ -370,8 +370,8 @@ def _build_prompt(
     elif len(dur_list) > 1 or dur_list[0] >= 10.0:
         fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.4, "hflip": False, "y_pct": 0.5}]
         cut_rhythm_rule = (
-            "mỗi đoạn ra khoảng 1.2–2.3s (tức ~1.5–3.0s trên video nguồn), độ dài các nhát cắt thay đổi tự nhiên/ngẫu nhiên theo từng cảnh "
-            "(xen kẽ cảnh chuyển nhanh 1.2–1.4s với cảnh thao tác 1.8–2.3s đúng lúc đổi góc hoặc xong thao tác — KHÔNG cắt đều tăm tắp cùng một số giây, KHÔNG cắt bừa giữa chừng thao tác)"
+            "mỗi đoạn ra khoảng 1.7–2.5s (tức ~2.2–3.2s trên video nguồn), độ dài các nhát cắt thay đổi tự nhiên/ngẫu nhiên theo từng cảnh "
+            "(xen kẽ cảnh chuyển 1.7–1.9s với cảnh thao tác 2.1–2.5s đúng lúc đổi góc hoặc xong thao tác — KHÔNG cắt quá vụn dưới 1.5s, KHÔNG cắt đều tăm tắp cùng một số giây, KHÔNG cắt bừa giữa chừng thao tác)"
             if fast_cut else
             "mỗi đoạn ra khoảng 2.5–4.5s (tức ~3.2–5.8s trên video nguồn), giữ trọn mạch thao tác tự nhiên theo cảnh, không cắt vụn"
         )
@@ -899,10 +899,10 @@ def analyze_videos(
                 for f0, f1 in free_spans:
                     p = f0
                     while p + 1.2 <= f1:
-                        step = round(random.uniform(1.6, 2.8) if fast_cut else random.uniform(3.2, 5.0), 2)
+                        step = round(random.uniform(2.2, 3.1) if fast_cut else random.uniform(3.2, 5.0), 2)
                         end_p = min(f1, p + step)
                         if f1 - end_p < 1.0:
-                            cap = 3.0 if fast_cut else 5.5
+                            cap = 3.3 if fast_cut else 5.5
                             end_p = f1 if (f1 - p) <= cap else round((p + f1) / 2, 2)
                         chunks.append({
                             "video_index": idx,
