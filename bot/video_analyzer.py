@@ -348,16 +348,23 @@ def _build_prompt(
         fields["hook_choice"] = f"Số nguyên 0..{len(hook.bank)} theo mẫu đã chọn"
     if hook.start is not None:
         fields.update(hook_video_index=0, hook_start=hook.start)
-    if len(dur_list) > 1:
-        if split:
+    if split:
+        if len(dur_list) > 1:
             fields["segments"] = []
             lines.append("Giữ segments trống khi phát song song.")
-        else:
-            fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": False, "y_pct": 0.5}]
+    elif len(dur_list) > 1 or dur_list[0] >= 10.0:
+        fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.2, "hflip": False, "y_pct": 0.5}]
+        if len(dur_list) > 1:
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn cho segments nếu đủ cảnh, "
                 f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Tự đưa thông số start/end/hflip/y_pct chuẩn xác cho từng đoạn: "
                 "ưu tiên mỗi đoạn ra 1.3–2.2s (tức 1.7–2.8s trên video nguồn), xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, không trùng nhau hay trùng đoạn mở."
+            )
+        else:
+            lines.append(
+                f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn đắt giá nhất vào segments (bỏ đoạn thừa/nhàm), "
+                f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Tự đưa thông số start/end/hflip/y_pct chuẩn xác cho từng đoạn: "
+                "mỗi đoạn ra 1.3–2.2s (1.7–2.8s trên nguồn), đảo thứ tự các cảnh độc lập hợp lý và xen kẽ hflip để tránh giống video gốc, không trùng nhau hay trùng đoạn mở."
             )
     if commentary_mode:
         fields["commentary"] = (
@@ -828,8 +835,8 @@ def analyze_videos(
             except (TypeError, ValueError):
                 continue
 
-    if len(durations) > 1 and layout_mode != "split_2":
-        # Ensure multi-video edit list fills the planned source budget instead of collapsing to ~10-12s.
+    if (len(durations) > 1 or segments) and layout_mode != "split_2":
+        # Ensure edit list fills the planned source budget instead of collapsing to ~10-12s.
         planned_total = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style)["target_total"]
         target_body_src = max(14.0, (planned_total - 3.2 + 0.6) * 1.25)
         cur_src = sum(s["end"] - s["start"] for s in segments)
