@@ -20,6 +20,7 @@ FONT_BOLD = ROOT / "assets" / "fonts" / "BeVietnamPro-Bold.ttf"
 TEMPLATES_DIR = ROOT / "assets" / "templates"
 DEFAULT_TEMPLATE = "mau_1_xanh"
 CARD_TOP = 1160
+FADE_START_Y = 925
 CARD_HEIGHT = 430
 CARD_BOTTOM = CARD_TOP + CARD_HEIGHT
 DEFAULT_MAP_BG = TEMPLATES_DIR / DEFAULT_TEMPLATE / "bg_overlay.png"
@@ -377,10 +378,12 @@ def make_card_overlay(
         image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
     if bg_path is None and template in {"mau_1_xanh", "mau_4_vang_kem"} and 140 <= top_y <= height:
-        # Fade into the channel background at the card edge, not the old artwork cutoff.
+        # Keep the fade aligned with the card when a custom top is supplied.
+        fade_height = min(top_y, CARD_TOP - FADE_START_Y)
+        fade_start = top_y - fade_height
         alpha = image.getchannel("A")
-        alpha.paste(0, (0, 0, width, top_y - 140))
-        alpha.paste(Image.linear_gradient("L").resize((width, 140)), (0, top_y - 140))
+        alpha.paste(0, (0, 0, width, fade_start))
+        alpha.paste(Image.linear_gradient("L").resize((width, fade_height)), (0, fade_start))
         image.putalpha(alpha)
 
     draw = ImageDraw.Draw(image)
