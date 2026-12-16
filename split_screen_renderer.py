@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from bot.duration_planner import hook_tempo, split_target
+from create_hook_overlay import CARD_TOP
 
 
 def _panel_filter(
@@ -38,11 +39,13 @@ def _panel_filter(
     max_y = max(min_y, scale_h - panel_h - amp_y)
     max_cn = int(round(cn_y * scale_h - panel_h)) if cn_y < 0.96 else max_y
     upper_y = max(min_y, min(max_y, max_cn))
-    shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - (panel_h * 0.5)))))
+    # Keep the 1310 px panel behind the fade, but center on the visible area.
+    center_y = min(panel_h / 2, CARD_TOP / 2 + 20)
+    shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - center_y))))
     flip_part = "hflip," if do_hflip else ""
     return (
         f"scale={panel_w + 40}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,"
-        f"crop={panel_w}:1310:x='(iw-{panel_w})/2+{amp_x}*sin(t*1.0)':y='{shift_y}+{amp_y}*cos(t*0.8)',"
+        f"crop={panel_w}:{panel_h}:x='(iw-{panel_w})/2+{amp_x}*sin(t*1.0)':y='{shift_y}+{amp_y}*cos(t*0.8)',"
         f"{flip_part}{color_filter},unsharp=lx=3:ly=3:la=0.50,vignette=PI/12"
     )
 

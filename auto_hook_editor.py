@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from bot.duration_planner import TRANSITION_SECONDS, body_target, hook_tempo
-from create_hook_overlay import DEFAULT_TEMPLATE, make_card_overlay
+from create_hook_overlay import CARD_TOP, DEFAULT_TEMPLATE, make_card_overlay
 from tts_service import generate_speech
 
 if sys.platform == "win32":
@@ -557,12 +557,15 @@ def _render_hook_video_impl(
         z = max(1.08, min(1.22, float(zoom)))
         yp = max(0.25, min(0.85, float(y_pct)))
         cn_y = max(0.70, min(1.0, float(cn_sub_y_pct)))
-        # Auto-zoom up to 1.22x if needed so shift_y neither reveals black borders nor lifts CN subs above card
+        # Keep the subject centered above the card and allow for vertical motion.
+        target_y = CARD_TOP / 2 + 20
+        amp_y = 15
+        subtitle_floor = CARD_TOP + 60 + amp_y
         for _ in range(8):
             scale_h = int(round(1991 * z))
-            desired_shift = yp * scale_h - 520.0
-            max_border = scale_h - 1300 - 15
-            max_cn = int(round(cn_y * scale_h - 1020.0)) if cn_y < 0.96 else max_border
+            desired_shift = yp * scale_h - target_y
+            max_border = scale_h - 1300 - amp_y
+            max_cn = int(round(cn_y * scale_h - subtitle_floor)) if cn_y < 0.96 else max_border
             if desired_shift <= min(max_border, max_cn) or z >= 1.22:
                 break
             z = min(1.22, z + 0.04)
@@ -577,13 +580,12 @@ def _render_hook_video_impl(
         max_x_bias = max(0, margin_x - amp_x - 2)
         x_bias = min(28, max_x_bias) * (1 if (seg_idx % 2 == 1) else -1)
         base_x = margin_x + x_bias
-        amp_y = 15
         min_y = max(amp_y, int(round(0.06 * scale_h)) if has_top_watermark else amp_y)
         max_border = max(min_y, scale_h - 1300 - amp_y)
-        max_cn = int(round(cn_y * scale_h - 1020.0)) if cn_y < 0.96 else max_border
+        max_cn = int(round(cn_y * scale_h - subtitle_floor)) if cn_y < 0.96 else max_border
         upper_y = max(min_y, min(max_border, max_cn))
         y_bias = 12 if (seg_idx % 2 == 1) else -12
-        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - 520.0 + y_bias))))
+        shift_y = int(round(max(min_y, min(upper_y, yp * scale_h - target_y + y_bias))))
         t_expr = f"(t+{t_offset:.3f})" if t_offset > 0.0 else "t"
         return (
             f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={scale_w}:{scale_h},"
@@ -600,7 +602,7 @@ def _render_hook_video_impl(
         f"{color_filter},"
         f"unsharp=lx=3:ly=3:la={unsharp_la},vignette=PI/{vig_div}"
     )
-    # Smart Reframe when overlay is visible so product/subject sits cleanly above Y=1310 fixed card
+    # Center the subject above the shared review card.
     visual_grade_shifted = (
         f"{_build_shifted_crop(eff_hook_y, base_zoom)}{hook_flip}"
         f"{color_filter},"
@@ -966,6 +968,18 @@ def extract_thumbnail(video_mp4: Path, thumb_jpg: Path, timestamp: float = 1.8) 
     return ok and thumb_jpg.exists()
 
 
+def product_commentary(text: str, cta: str) -> str:
+    """Append a single closing invitation before TTS and duration planning."""
+    text, cta = text.strip(), cta.strip()
+    if not text or not cta or text.casefold().endswith(cta.casefold()):
+        return text
+    if re.search(r"\b(?:giỏ\s+hàng|đặt\s+(?:mua|hàng)|mua\s+ngay|chốt\s+đơn|"
+                 r"(?:bấm|nhấn|ấn|click)\s+(?:vào\s+)?(?:giỏ|link|mua))\b", text, re.I):
+        return text
+    separator = " " if text.endswith((".", "!", "?", "…")) else ". "
+    return text.rstrip(",;:") + separator + cta
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Auto Hook Editor - Mẫu 1 Màu Xanh & Lách Content ID")
     parser.add_argument("-i", "--input", default="input_videos", help="Thư mục hoặc file video nguồn")
@@ -984,7 +998,7 @@ def main() -> int:
     parser.add_argument("--subject-y-pct", type=float, default=0.45, help="Tâm dọc chủ thể 0.25..0.85 để tự căn khung trên thẻ trắng (mặc định: 0.45)")
     parser.add_argument("--hook-y-pct", type=float, default=None, help="Tâm dọc chủ thể riêng cho đoạn Hook 3.2s (mặc định theo --subject-y-pct)")
     parser.add_argument("--frame-zoom", type=float, default=1.0, help="Zoom nhẹ khung hình 1.0..1.22 để đẩy chủ thể thấp lên không hở viền (mặc định: 1.0)")
-    parser.add_argument("--cn-sub-y-pct", type=float, default=1.0, help="Mép trên phụ đề chữ Trung 0.70..1.0 để giữ khuất sau thẻ trắng Y=1310 (1.0 = không có)")
+    parser.add_argument("--cn-sub-y-pct", type=float, default=1.0, help=f"Mép trên phụ đề chữ Trung 0.70..1.0 để giữ khuất sau thẻ trắng Y={CARD_TOP} (1.0 = không có)")
     parser.add_argument("--has-top-watermark", action="store_true", help="Cắt bỏ dải logo/watermark ở mép trên cùng 0..6%%")
     parser.add_argument("--main-start", type=float, default=0.0, help="Giây bắt đầu phần video chính")
     parser.add_argument("--main-end", type=float, default=0.0, help="Giây kết thúc phần video chính (0 = hết clip)")
@@ -1001,6 +1015,11 @@ def main() -> int:
     parser.add_argument("--remix", action="store_true", help="Canh nhịp video theo lời bình, không lặp cảnh để kéo dài")
     parser.add_argument("--cut-points", default="", help="Các mốc giây chuyển cảnh trong phần chính (cách nhau dấu phẩy, vd: 5.5,10.2,15.0)")
     parser.add_argument("--commentary", default="", help="Lời bình luận xuyên suốt từ đầu tới hết video (tùy chọn)")
+    parser.add_argument("--content-mode", choices=("product", "news"), default="product",
+                        help="Lời sản phẩm có CTA mặc định. Tin tức giữ nguyên lời.")
+    closing = parser.add_mutually_exclusive_group()
+    closing.add_argument("--cta-text", help="Câu kết riêng cho --commentary sản phẩm")
+    closing.add_argument("--no-cta", action="store_true", help="Giữ nguyên lời, không tự thêm CTA")
     parser.add_argument("--commentary-audio", default="", help="Đường dẫn file thu âm / voice note bình luận riêng (bỏ qua TTS bình luận)")
     parser.add_argument("--skip-hook-voice", action="store_true", help="Bỏ qua giọng hook 3s đầu (dùng khi file audio riêng đã có sẵn tiếng từ 0.0s)")
     parser.add_argument("--commentary-orig-vol", type=float, default=0.18, help="Âm lượng tiếng gốc nền khi có bình luận (mặc định: 0.18)")
@@ -1011,6 +1030,14 @@ def main() -> int:
     parser.add_argument("--no-fast-cut", action="store_true", help="Tắt cắt nhanh <=2.2s/cảnh, giữ nhịp cảnh gốc")
     parser.add_argument("--keep-source", action="store_true", help="Giữ lại file nguồn trong input_videos/")
     args = parser.parse_args()
+    can_append = (args.content_mode == "product" and args.commentary.strip()
+                  and not args.commentary_audio.strip())
+    if args.cta_text is not None and (not can_append or not args.cta_text.strip()):
+        parser.error("--cta-text cần câu kết có nội dung và --commentary sản phẩm, không dùng với tin tức hoặc file thu sẵn.")
+    if can_append and not args.no_cta:
+        args.commentary = product_commentary(
+            args.commentary, args.cta_text or "Bấm giỏ hàng góc trái để xem sản phẩm nhé!"
+        )
 
     clips = collect_clips(Path(args.input))
     for extra in (args.extra_inputs or []):

@@ -15,8 +15,14 @@
 2. Lấy tên, chất liệu, công dụng và không gian sử dụng từ thông tin người dùng cung cấp. Nếu có kịch bản sẵn, giữ đúng lời và ý đồ, điều chỉnh nhịp dựng theo kịch bản. Đừng thêm một câu mở đầu khác.
 3. Ưu tiên cảnh chứng minh công dụng. **Mặc định là có cắt nhanh** phần thân linh hoạt `1.2–2.3s`/cảnh (tự chọn biến thiên tự nhiên: xen kẽ cảnh chuyển nhanh `1.2–1.4s` với cảnh thao tác `1.8–2.3s` theo lúc đổi góc/xong thao tác — không cắt đều tăm tắp, không cắt bừa giữa thao tác). Nếu người dùng bảo **không cần cắt** (hoặc tắt cắt nhanh), giữ nguyên cảnh gốc không cắt vụn (hoặc nhịp tự nhiên `2.5–4.5s`/cảnh nếu chỉ giảm nhịp); xen kẽ nguồn, đảo cặp cảnh và lật ngang (`hflip`) xen kẽ từng cảnh (khi không phụ thuộc thứ tự thao tác và người dùng không yêu cầu giữ nguyên); giữ mạch thao tác và kết quả, không lặp cảnh để đạt chỉ tiêu thời lượng.
 4. Khi tự viết lời, chọn một trong hai phong cách theo yêu cầu.
-   - **Review sản phẩm** là mặc định. Dẫn như bản tin giải trí ngắn. Mở bằng nét khác lạ của món đồ hoặc thói quen của người sẽ thích nó. Bình một câu có góc nhìn riêng ngay cảnh đáng xem nhất. Giữ đủ cảnh thử để thấy kết quả. Không tự nhận đã thử hoặc bịa độ phổ biến. Dành liên tưởng bất ngờ nhất cho câu cuối, trêu nhẹ nếu hợp cảnh rồi dừng. Chỉ gợi xem giỏ hàng khi người dùng yêu cầu.
+   - **Review sản phẩm và quảng cáo** là mặc định. Dẫn như bản tin giải trí ngắn. Mở thẳng vào nét khác lạ của món đồ hoặc nhu cầu của người mua. Bình một câu có góc nhìn riêng ngay cảnh đáng xem nhất. Giữ đủ cảnh thử để thấy kết quả. Không tự nhận đã thử hoặc bịa độ phổ biến.
+   - **CTA mặc định cho cả hai kênh**. Khi tự viết lời bán hàng, kết bằng đúng một câu mời bấm giỏ hàng góc trái, gắn với lợi ích hoặc phân loại vừa giới thiệu. Ví dụ “Thích hương chanh dây thì bấm giỏ hàng góc trái, thử ngay Bubble Fresh nhé!” Dành khoảng 2–4 giây cuối cho câu này, giữ sản phẩm rõ trên hình và nghe lại để tránh mất chữ cuối. Nếu thiếu thời lượng, rút câu thân trước khi thu. Không thêm lần nữa khi đã có CTA, khi người dùng yêu cầu bỏ CTA hoặc khi phải giữ nguyên kịch bản hay bản thu có sẵn.
+   - Với `auto_hook_editor.py`, lời tự soạn qua `--commentary` mặc định có CTA. Dùng `--cta-text` để chọn câu riêng, `--no-cta` để giữ nguyên lời hoặc `--content-mode news` cho tin tức. File `--commentary-audio` phải có sẵn phần kết mong muốn.
    - **Tin tức** nêu sự việc chính ngay đầu, tường thuật đúng diễn biến, chỉ dùng chi tiết có căn cứ. Giữ thứ tự sự việc, không thêm lời bán hàng hoặc nhắc giỏ hàng.
+
+## Chuẩn thẻ chung
+
+Lấy bảng xanh Thien Review làm chuẩn trên khung 1080×1920. Thẻ sản phẩm và CTA của cả hai kênh, kể cả khi chia đôi, có mép trái 68, phải 1012, trên 1160, dưới 1590 px (rộng 944, cao 430 px, chưa tính bóng). Giữ cùng vị trí khi đổi chữ. Thu Review giữ nền, màu và hai chibi của biến thể đã chọn suốt video. Dùng cấu hình hiện hành thay cho ảnh mẫu cũ.
 
 ## Bàn giao và dọn dẹp
 

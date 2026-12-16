@@ -37,12 +37,12 @@ Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ng�
 
 ## 3. Căn hình và thẻ
 
-Dùng `config.json`, `bg_overlay.png`, `blank_card.png` và `reference_layout.jpg` trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Giữ thẻ cố định suốt video, căn giữa và dàn dòng cân đối, chỉ giảm nhẹ cỡ chữ nếu cần. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 2,7 đến 3,2.
+Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Lấy bảng xanh làm chuẩn chung cho thẻ sản phẩm và CTA của cả hai kênh trên khung 1080×1920. Giữ thẻ tại x=68–1012, y=1160–1590 (944×430 px chưa tính bóng), chuyển dần sang nền từ y=1020 đến y=1160. Giữ thẻ cố định khi thay chữ, căn giữa và dàn dòng cân đối. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 2,7 đến 3,2.
 
 - **Thien Review** mặc định dùng `mau_1_xanh/`. Thẻ trắng x=68–1012, y=1160–1590, viền đen 4 px, bóng xanh `#0CA866`, nhãn vàng THIEN REVIEW và thanh nhấn góc phải. Tầng 1 ghi tên ngắn sản phẩm IN HOA, Anton Regular 58 px, đặt 2–4 từ khóa hook trong `{...}` để tô xanh `#06804C`. Sau `||`, tầng 2 dùng Be Vietnam Pro Bold 34 px `#111111`, bổ sung chi tiết mới.
-- **Thu Review** dùng `mau_4_vang_kem/`. Bốc ngẫu nhiên (random) 1 trong 5 nền `bg_variants` trong `config.json` (`bg_overlay_4_aura_blur.png`, `bg_overlay_1_silk_waves.png`, `bg_overlay_3_grid_notebook.png`, `bg_overlay_6_terrazzo.png`, `bg_overlay_9_soft_clouds.png`) cùng bộ màu thẻ tương ứng của biến thể đó. Giữ nguyên kích thước thẻ `1055–1430`, nhãn `THU REVIEW` và hai chibi; đặt nội dung thành một khối 3–4 dòng căn giữa trong thẻ.
+- **Thu Review** dùng `mau_4_vang_kem/`. Chọn ngẫu nhiên một trong 5 nền `bg_variants` trong `config.json` cùng bộ màu tương ứng một lần cho mỗi video. Giữ nền đã chọn, thẻ chuẩn chung, nhãn `THU REVIEW` và hai chibi khi chuyển sang CTA. Đặt nội dung thành một khối 3–4 dòng căn giữa trong thẻ.
 - **28 Entertainment** chỉ khi được yêu cầu. Theo `assets/templates/reference_layout_28_entertainment.md`, thay nội dung mẫu bằng nội dung video.
-- **Chia đôi** khi được yêu cầu (`split_2`). Hai ô 539×1310, rãnh 2 px `#0B0E14`, thẻ trắng riêng y=1310–1690 hoặc giữ thẻ kem có sẵn. Đặt hai clip trái và phải. Nếu chỉ có một clip, dùng hai nửa khác nhau, lật ngang nửa phải. Dùng màu `natural_warm`.
+- **Chia đôi** khi được yêu cầu (`split_2`). Hai ô 539×1310, rãnh 2 px `#0B0E14`. Giữ thẻ chuẩn chung y=1160–1590, phần cuối hai ô nằm sau nền. Căn nội dung chính mỗi bên gần y=600. Nếu chỉ có một clip, dùng hai nửa khác nhau, lật ngang nửa phải. Dùng màu `natural_warm`.
 
 Đưa tâm sản phẩm về gần y=600. Với khung cơ sở 1120×1992, cắt 1080×1500 rồi đệm thành 1080×1920. Dịch dọc 20–100 px khi chủ thể ở cao, 160–320 px khi ở giữa, 420–680 px khi ở thấp. Tăng tỷ lệ 1,12–1,22× nếu cần để không hở viền. Với chữ Trung phía dưới thẻ xanh, giữ `cn_sub_y_pct * scale_h - shift_y >= 1220`. Nếu có logo ở mép trên, dịch ít nhất 6% chiều cao đã co giãn. Kiểm tra thực tế để giữ trọn chủ thể và che chữ theo đúng mẫu. Trước khi phủ thẻ có thể giữ nguyên, lật ngang hoặc lật luân phiên mỗi 4 giây.
 

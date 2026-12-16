@@ -19,6 +19,9 @@ FONT_TITLE = ROOT / "assets" / "fonts" / "Anton-Regular.ttf"
 FONT_BOLD = ROOT / "assets" / "fonts" / "BeVietnamPro-Bold.ttf"
 TEMPLATES_DIR = ROOT / "assets" / "templates"
 DEFAULT_TEMPLATE = "mau_1_xanh"
+CARD_TOP = 1160
+CARD_HEIGHT = 430
+CARD_BOTTOM = CARD_TOP + CARD_HEIGHT
 DEFAULT_MAP_BG = TEMPLATES_DIR / DEFAULT_TEMPLATE / "bg_overlay.png"
 
 
@@ -127,11 +130,11 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "highlight_text": tuple(data.get("highlight_text", [6, 128, 76, 255])),
                 "text_color": tuple(data.get("text_color", [17, 17, 17, 255])),
                 "border_color": tuple(data.get("border_color", [15, 15, 15, 255])),
-                "card_top": int(data.get("card_top", 1140)),
-                "card_height": int(data.get("card_height", 380)),
+                "card_top": int(data.get("card_top", CARD_TOP)),
+                "card_height": int(data.get("card_height", CARD_HEIGHT)),
                 "card_left": int(data.get("card_left", 68)),
                 "card_right": int(data.get("card_right", 1012)),
-                "card_bottom_max": int(data.get("card_bottom_max", 1730)),
+                "card_bottom_max": int(data.get("card_bottom_max", CARD_BOTTOM)),
                 "text_align": str(data.get("text_align", "center_2tier")),
                 "prebuilt_card": bool(data.get("prebuilt_card", False)),
                 "font_file": str(data.get("font_file", "")).strip(),
@@ -148,9 +151,9 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                 "chibi_right": (tpl_dir / data["chibi_right"]) if data.get("chibi_right") else None,
             }
     cfg = dict(THEMES[theme])
-    cfg["card_top"] = 1310
-    cfg["card_height"] = 380
-    cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, 1730
+    cfg["card_top"] = CARD_TOP
+    cfg["card_height"] = CARD_HEIGHT
+    cfg["card_left"], cfg["card_right"], cfg["card_bottom_max"] = 68, 1012, CARD_BOTTOM
     cfg["text_align"] = "center_2tier"
     cfg["prebuilt_card"] = False
     cfg["font_file"] = ""
@@ -367,6 +370,12 @@ def make_card_overlay(
     cfg = resolve_template_config(template, theme)
     template_path = bg_path if bg_path is not None else cfg["bg_template"]
     top_y = card_top if card_top is not None else cfg["card_top"]
+    if bg_path is None and template in {"mau_1_xanh", "mau_4_vang_kem"} and 140 <= top_y <= height:
+        # Fade into the channel background at the card edge, not the old artwork cutoff.
+        alpha = image.getchannel("A")
+        alpha.paste(0, (0, 0, width, top_y - 140))
+        alpha.paste(Image.linear_gradient("L").resize((width, 140)), (0, top_y - 140))
+        image.putalpha(alpha)
 
     if template_path.exists():
         image = Image.open(template_path).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
@@ -383,7 +392,7 @@ def make_card_overlay(
     text_align = cfg.get("text_align", "center_2tier")
 
     # Fixed card geometry: never resize or shift the white card; auto-fit & vertically center text inside it
-    fixed_card_h = int(cfg.get("card_height", 380))
+    fixed_card_h = int(cfg.get("card_height", CARD_HEIGHT))
     card_bottom = top_y + fixed_card_h
     prebuilt_card = bool(cfg.get("prebuilt_card", False))
     inner_top = top_y + (48 if prebuilt_card else 76)
