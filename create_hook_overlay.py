@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -115,6 +116,11 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
         cfg_path = tpl_dir / "config.json"
         if cfg_path.exists():
             data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            variants = data.get("bg_variants")
+            if isinstance(variants, list) and variants:
+                valid = [v for v in variants if isinstance(v, dict) and v.get("bg_overlay") and (tpl_dir / v["bg_overlay"]).exists()]
+                if valid:
+                    data = {**data, **random.choice(valid)}
             return {
                 "bg_template": tpl_dir / data.get("bg_overlay", "bg_overlay.png"),
                 "accent_fill": tuple(data.get("accent_fill", [12, 168, 102, 255])),

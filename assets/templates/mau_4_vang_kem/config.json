@@ -1,43 +1,70 @@
 {
   "id": "mau_4_vang_kem",
-  "name": "Kênh 2 - Thu Review (Vàng Kem)",
+  "name": "Kênh 2 - Thu Review (Đa nền)",
   "layout": "card",
   "prebuilt_card": false,
-  "bg_overlay": "bg_overlay.png",
+  "bg_overlay": "bg_overlay_4_aura_blur.png",
+  "bg_variants": [
+    {
+      "name": "Aura Blur (Tím Hồng Khói)",
+      "bg_overlay": "bg_overlay_4_aura_blur.png",
+      "accent_fill": [178, 125, 198, 255],
+      "highlight_text": [132, 62, 162, 255],
+      "text_color": [55, 25, 68, 255],
+      "border_color": [105, 52, 128, 255],
+      "badge_bg": [242, 226, 250, 255],
+      "badge_text_color": [88, 38, 112, 255]
+    },
+    {
+      "name": "Lụa Mềm (Kem Bơ)",
+      "bg_overlay": "bg_overlay_1_silk_waves.png",
+      "accent_fill": [225, 185, 118, 255],
+      "highlight_text": [175, 108, 25, 255],
+      "text_color": [58, 42, 24, 255],
+      "border_color": [120, 88, 48, 255],
+      "badge_bg": [252, 240, 212, 255],
+      "badge_text_color": [110, 72, 22, 255]
+    },
+    {
+      "name": "Sổ Tay Kẻ Ô (Xanh Bơ)",
+      "bg_overlay": "bg_overlay_3_grid_notebook.png",
+      "accent_fill": [138, 188, 122, 255],
+      "highlight_text": [42, 128, 56, 255],
+      "text_color": [32, 54, 34, 255],
+      "border_color": [68, 105, 64, 255],
+      "badge_bg": [232, 246, 224, 255],
+      "badge_text_color": [38, 86, 42, 255]
+    },
+    {
+      "name": "Vân Đá Terrazzo (Kem Sữa)",
+      "bg_overlay": "bg_overlay_6_terrazzo.png",
+      "accent_fill": [212, 158, 124, 255],
+      "highlight_text": [172, 82, 42, 255],
+      "text_color": [54, 38, 28, 255],
+      "border_color": [115, 76, 52, 255],
+      "badge_bg": [250, 236, 224, 255],
+      "badge_text_color": [102, 56, 32, 255]
+    },
+    {
+      "name": "Mây Mềm & Sao (Xanh Trời Nhạt)",
+      "bg_overlay": "bg_overlay_9_soft_clouds.png",
+      "accent_fill": [118, 178, 228, 255],
+      "highlight_text": [28, 102, 178, 255],
+      "text_color": [24, 48, 72, 255],
+      "border_color": [48, 92, 142, 255],
+      "badge_bg": [226, 242, 255, 255],
+      "badge_text_color": [28, 72, 122, 255]
+    }
+  ],
   "blank_card": "",
   "chibi_left": "chibi_left.png",
   "chibi_right": "chibi_right.png",
   "reference_layout": "reference_layout.jpg",
-  "card_bg": [
-    255,
-    255,
-    255,
-    255
-  ],
-  "accent_fill": [
-    245,
-    197,
-    24,
-    255
-  ],
-  "highlight_text": [
-    194,
-    65,
-    12,
-    255
-  ],
-  "text_color": [
-    224,
-    118,
-    0,
-    255
-  ],
-  "border_color": [
-    217,
-    119,
-    6,
-    255
-  ],
+  "card_bg": [255, 255, 255, 255],
+  "accent_fill": [178, 125, 198, 255],
+  "highlight_text": [132, 62, 162, 255],
+  "text_color": [55, 25, 68, 255],
+  "border_color": [105, 52, 128, 255],
   "card_top": 1055,
   "card_height": 375,
   "card_left": 68,
@@ -48,16 +75,6 @@
   "title_size": 58,
   "sub_size": 40,
   "badge_text": "THU REVIEW",
-  "badge_bg": [
-    254,
-    240,
-    138,
-    255
-  ],
-  "badge_text_color": [
-    180,
-    83,
-    9,
-    255
-  ]
+  "badge_bg": [242, 226, 250, 255],
+  "badge_text_color": [88, 38, 112, 255]
 }

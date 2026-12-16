@@ -40,7 +40,7 @@ Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ng�
 Dùng `config.json`, `bg_overlay.png`, `blank_card.png` và `reference_layout.jpg` trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Giữ thẻ cố định suốt video, căn giữa và dàn dòng cân đối, chỉ giảm nhẹ cỡ chữ nếu cần. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 2,7 đến 3,2.
 
 - **Thien Review** mặc định dùng `mau_1_xanh/`. Thẻ trắng x=68–1012, y=1160–1590, viền đen 4 px, bóng xanh `#0CA866`, nhãn vàng THIEN REVIEW và thanh nhấn góc phải. Tầng 1 ghi tên ngắn sản phẩm IN HOA, Anton Regular 58 px, đặt 2–4 từ khóa hook trong `{...}` để tô xanh `#06804C`. Sau `||`, tầng 2 dùng Be Vietnam Pro Bold 34 px `#111111`, bổ sung chi tiết mới.
-- **Thu Review** dùng `mau_4_vang_kem/`. Giữ thẻ có sẵn, nhãn và hai chibi. Đặt tên sản phẩm cùng nội dung thành một khối 3–4 dòng Anton Regular 58 px `#E07600` trong x=140–940, y=1320–1735.
+- **Thu Review** dùng `mau_4_vang_kem/`. Bốc ngẫu nhiên (random) 1 trong 5 nền `bg_variants` trong `config.json` (`bg_overlay_4_aura_blur.png`, `bg_overlay_1_silk_waves.png`, `bg_overlay_3_grid_notebook.png`, `bg_overlay_6_terrazzo.png`, `bg_overlay_9_soft_clouds.png`) cùng bộ màu thẻ tương ứng của biến thể đó. Giữ nguyên kích thước thẻ `1055–1430`, nhãn `THU REVIEW` và hai chibi; đặt nội dung thành một khối 3–4 dòng căn giữa trong thẻ.
 - **28 Entertainment** chỉ khi được yêu cầu. Theo `assets/templates/reference_layout_28_entertainment.md`, thay nội dung mẫu bằng nội dung video.
 - **Chia đôi** khi được yêu cầu (`split_2`). Hai ô 539×1310, rãnh 2 px `#0B0E14`, thẻ trắng riêng y=1310–1690 hoặc giữ thẻ kem có sẵn. Đặt hai clip trái và phải. Nếu chỉ có một clip, dùng hai nửa khác nhau, lật ngang nửa phải. Dùng màu `natural_warm`.
 
