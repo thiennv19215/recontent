@@ -1,32 +1,64 @@
 {
   "id": "mau_1_xanh",
-  "name": "Kênh 1 - Thien Review (Xanh)",
+  "name": "Kênh 1 - Thien Review (Đa nền)",
   "layout": "card",
-  "bg_overlay": "bg_overlay.png",
+  "bg_overlay": "bg_overlay_1_ice_mint_aura.png",
+  "bg_variants": [
+    {
+      "name": "Ice & Mint Aura (Xanh Băng – Bạc Hà)",
+      "bg_overlay": "bg_overlay_1_ice_mint_aura.png",
+      "accent_fill": [14, 165, 130, 255],
+      "highlight_text": [8, 120, 96, 255],
+      "text_color": [17, 24, 39, 255],
+      "border_color": [15, 23, 42, 255],
+      "badge_bg": [253, 224, 71, 255],
+      "badge_text_color": [15, 23, 42, 255]
+    },
+    {
+      "name": "Magazine Micro-Dot (Tạp Chí Cobalt)",
+      "bg_overlay": "bg_overlay_4_magazine_dots.png",
+      "accent_fill": [37, 99, 235, 255],
+      "highlight_text": [29, 78, 216, 255],
+      "text_color": [15, 23, 42, 255],
+      "border_color": [15, 23, 42, 255],
+      "badge_bg": [253, 224, 71, 255],
+      "badge_text_color": [15, 23, 42, 255]
+    },
+    {
+      "name": "Lavender Sky (Xanh Tím Khói)",
+      "bg_overlay": "bg_overlay_5_lavender_sky.png",
+      "accent_fill": [79, 70, 229, 255],
+      "highlight_text": [67, 56, 202, 255],
+      "text_color": [24, 24, 48, 255],
+      "border_color": [30, 27, 75, 255],
+      "badge_bg": [253, 224, 71, 255],
+      "badge_text_color": [15, 15, 15, 255]
+    }
+  ],
   "blank_card": "",
   "reference_layout": "reference_layout.jpg",
   "accent_fill": [
-    12,
-    168,
-    102,
+    14,
+    165,
+    130,
     255
   ],
   "highlight_text": [
-    6,
-    128,
-    76,
+    8,
+    120,
+    96,
     255
   ],
   "text_color": [
     17,
-    17,
-    17,
+    24,
+    39,
     255
   ],
   "border_color": [
     15,
-    15,
-    15,
+    23,
+    42,
     255
   ],
   "card_top": 1160,
@@ -48,8 +80,8 @@
   ],
   "badge_text_color": [
     15,
-    15,
-    15,
+    23,
+    42,
     255
   ]
 }

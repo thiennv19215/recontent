@@ -370,17 +370,18 @@ def make_card_overlay(
     cfg = resolve_template_config(template, theme)
     template_path = bg_path if bg_path is not None else cfg["bg_template"]
     top_y = card_top if card_top is not None else cfg["card_top"]
+
+    if template_path.exists():
+        image = Image.open(template_path).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
+    else:
+        image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+
     if bg_path is None and template in {"mau_1_xanh", "mau_4_vang_kem"} and 140 <= top_y <= height:
         # Fade into the channel background at the card edge, not the old artwork cutoff.
         alpha = image.getchannel("A")
         alpha.paste(0, (0, 0, width, top_y - 140))
         alpha.paste(Image.linear_gradient("L").resize((width, 140)), (0, top_y - 140))
         image.putalpha(alpha)
-
-    if template_path.exists():
-        image = Image.open(template_path).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
-    else:
-        image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
     draw = ImageDraw.Draw(image)
 
