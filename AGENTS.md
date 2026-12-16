@@ -28,4 +28,4 @@ Lưu trong `output_videos/<YYYY-MM-DD>/<tên_video>/` theo ngày làm việc.
 | `<tên_video>_audio.mp3` | Âm thanh thành phẩm đồng bộ với video |
 | `thumbnail.jpg` | Ảnh bìa 9:16 trích tại giây 1,8 |
 
-Khi được yêu cầu gửi lên Drive, dùng công cụ Drive trực tiếp và gửi cả MP4 lẫn MP3. Sau khi kiểm tra đủ thành phẩm và hoàn tất việc gửi nếu có, tự động xóa đúng video nguồn đã xử lý trong `input_videos/` và tệp tạm của lượt dựng. Giữ nguồn nếu tác vụ chưa hoàn tất.
+Khi được yêu cầu gửi lên Drive, dùng công cụ Drive trực tiếp và gửi video MP4 (chỉ gửi kèm MP3 khi được yêu cầu). Sau khi kiểm tra đủ thành phẩm và hoàn tất việc gửi nếu có, tự động xóa đúng video nguồn đã xử lý trong `input_videos/` và tệp tạm của lượt dựng. Giữ nguồn nếu tác vụ chưa hoàn tất.
