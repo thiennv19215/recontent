@@ -23,18 +23,17 @@ class ScriptRulesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_hook("CAMERA 4K", "Giá chỉ 99k")
 
-    def test_review_keeps_one_invitation_after_demo(self):
+    def test_review_only_keeps_requested_invitation_after_demo(self):
         text = "Dạo này mình hay đi xa. Kéo dây ra. Mua ngay! Xem giỏ hàng nhé."
-        self.assertEqual(_fit_commentary(text, 7, "review5"), "Kéo dây ra. Xem giỏ hàng nhé.")
-        self.assertEqual(_fit_commentary(text, 3, "review5"), "Kéo dây ra.")
+        self.assertEqual(_fit_commentary(text, 7, "review5", allow_cart=True), "Kéo dây ra. Xem giỏ hàng nhé.")
+        self.assertEqual(_fit_commentary(text, 3, "review5", allow_cart=True), "Kéo dây ra.")
         self.assertEqual(_fit_commentary("Kéo dây ra. Mua ngay 99k!", 9, "review5"),
-                         "Kéo dây ra. Xem giỏ hàng góc trái nhé.")
+                         "Kéo dây ra.")
 
     def test_rewrite_and_non_sales_endings(self):
         text = "Mở hộp ra. Đặt lên trên mặt bàn. Vừa khít luôn."
         self.assertEqual(_fit_commentary(text, 6, "rewrite"), "Mở hộp ra. Vừa khít luôn.")
-        for mode in ("funny", "news"):
-            self.assertEqual(_fit_commentary("Mở hộp ra. Bấm giỏ hàng nhé.", 20, mode), "Mở hộp ra.")
+        self.assertEqual(_fit_commentary("Mở hộp ra. Bấm giỏ hàng nhé.", 20, "news"), "Mở hộp ra.")
 
     def test_short_review_does_not_force_long_narration(self):
         plan = _plan_durations([10], commentary_style="review5")
@@ -67,14 +66,16 @@ class ScriptRulesTests(unittest.TestCase):
         self.assertEqual(len({_history_file(key) for key in scopes}), 3)
 
     def test_modes_have_distinct_prompts(self):
-        modes = ["story", "review5", "rewrite", "news", "funny"]
-        self.assertEqual(len({_build_system_instruction("", m) for m in modes}), 5)
+        modes = ["review5", "news", "rewrite"]
+        self.assertEqual(len({_build_system_instruction("", m) for m in modes}), len(modes))
+        self.assertEqual(_build_system_instruction(), _build_system_instruction("", "review5"))
         for mode in modes:
             brief = _pick_creative_brief([], mode)
             prompt = _build_prompt(10, commentary_mode=True, commentary_style=mode, brief=brief)
             self.assertIn('"commentary"', prompt)
-            if mode in ("funny", "news"):
+            if mode == "news":
                 self.assertNotIn("giỏ hàng", prompt)
+                self.assertNotIn('"key_sentence"', prompt)
 
     def test_shortening_keeps_budget_without_sales_instructions(self):
         data = {"commentary": "Cả nhà đang đứng nhìn con mèo."}

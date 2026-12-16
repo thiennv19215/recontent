@@ -50,6 +50,7 @@ from menu_ui import (
 )
 from video_analyzer import analyze_videos, load_dotenv
 from script_validator import validate_hook
+from script_styles import SCRIPT_STYLE_NAMES, analysis_style, content_style
 from hook_rules import (
     bank_candidates, extract_exact_script as _extract_exact_script,
     parse_caption as _parse_caption_or_hook, resolve_hook,
@@ -261,11 +262,15 @@ def _is_authorized(user_id: int | None) -> bool:
     return not allowed or (user_id is not None and user_id in allowed)
 
 
+def _set_content_style(prefs: dict, value: str | None) -> None:
+    prefs["script_style"] = content_style(value)
+    if prefs.get("commentary_mode") not in ("voice", "hook"):
+        prefs["commentary_mode"] = prefs["script_style"]
+
+
 def _get_prefs(user_id: int) -> dict[str, str]:
-    return USER_PREFS.setdefault(user_id, {
+    prefs = USER_PREFS.setdefault(user_id, {
         "workflow": "auto",        # auto | manual
-        "commentary_mode": "story", # hook | story | review5 | rewrite
-        "script_style": os.getenv("DEFAULT_SCRIPT_STYLE", "story"),  # story (Bim Beauty) | review5
         "run_mode": "ai_review",   # ai_review | ai_review_sp | hook_auto | ai_rewrite | manual | color_only
         "template": os.getenv("DEFAULT_TEMPLATE", "mau_1_xanh"),
         "color_preset": os.getenv("DEFAULT_COLOR_PRESET", "natural_warm"),
@@ -285,6 +290,8 @@ def _get_prefs(user_id: int) -> dict[str, str]:
         "reorder_scenes": True,  # allow AI / shot-pair scene reordering
         "fast_cut": True,  # brisk 1.2-2.3s AI-driven cuts vs relaxed natural cuts
     })
+    _set_content_style(prefs, prefs.get("script_style", os.getenv("DEFAULT_SCRIPT_STYLE")))
+    return prefs
 
 
 def _history_scope(user_id: int, prefs: dict) -> str:
@@ -301,16 +308,17 @@ async def _analyze_draft(
     prefs = _get_prefs(user_id)
     paths = source if isinstance(source, list) else [source]
     scope = _history_scope(user_id, prefs)
-    bank = _hook_bank(prefs, scope) if use_bank and style not in {"news", "funny", "rewrite"} else ()
+    draft_style = analysis_style(style or prefs["script_style"])
+    bank = _hook_bank(prefs, scope) if use_bank and draft_style == "review5" else ()
     hook = resolve_hook(custom_hook, manual_start, _extract_exact_script(hint), bank)
     plan = await asyncio.to_thread(
         analyze_videos, paths, hint=hint, commentary_mode=bool(style),
-        commentary_style=style or "story", history_scope=scope, hook=hook,
+        commentary_style=draft_style, history_scope=scope, hook=hook,
         card_template=prefs.get("template", "mau_1_xanh"),
         reorder_scenes=bool(prefs.get("reorder_scenes", True)),
         fast_cut=bool(prefs.get("fast_cut", True)),
     )
-    plan.update(_hint=hint, _custom_hook=custom_hook, _manual_start=manual_start,
+    plan.update(_style=draft_style, _hint=hint, _custom_hook=custom_hook, _manual_start=manual_start,
                 _bank_scope=scope, extra_paths=[str(p) for p in paths[1:]])
     return plan
 
@@ -645,7 +653,7 @@ def _render_from_plan_sync(
         cmd.extend(["--cn-sub-y-pct", str(plan["cn_sub_y_pct"])])
     if plan.get("has_top_watermark"):
         cmd.append("--has-top-watermark")
-    if not bool(prefs.get("reorder_scenes", True)) or plan.get("can_reorder") is False:
+    if plan.get("_style") == "news" or not bool(prefs.get("reorder_scenes", True)) or plan.get("can_reorder") is False:
         cmd.append("--no-reorder-scenes")
     if not bool(prefs.get("fast_cut", True)) or plan.get("no_cut"):
         cmd.append("--no-fast-cut")
@@ -788,7 +796,7 @@ def _clean_color_only_slug(hint: str = "") -> str:
 
 
 def _build_tiktok_hashtags(plan: dict) -> str:
-    tags = ["#giadungthongminh", "#meohaydoisong", "#reviewthat"]
+    tags = ["#tintuc"] if plan.get("_style") == "news" else ["#giadungthongminh", "#meohaydoisong", "#reviewthat"]
     slug = str(plan.get("title_slug", "")).strip()
     if slug and slug not in {"video_auto", "custom_hook_video", "voice_custom_video", "voice_clip_video"} and not slug.startswith("clip_"):
         clean_tag = re.sub(r"[^a-z0-9]", "", slug.lower())[:24]
@@ -809,6 +817,7 @@ async def _enqueue_render_plan(
 ) -> None:
     global QUEUED_COUNT
     prefs = dict(prefs_snapshot if prefs_snapshot is not None else _get_prefs(user_id))
+    plan.setdefault("_style", prefs["script_style"])
 
     if prefs.get("overlay_mode") != "off":
         try:
@@ -978,11 +987,7 @@ async def _send_review_prompt(reply_target, user_id: int, src_path: Path, plan: 
         ],
         [InlineKeyboardButton("❌ Hủy", callback_data="rev:cancel")],
     ])
-    style_label = {
-        "story": "Kể chuyện đời thường (Bim Beauty)",
-        "review5": "Review 5 nhịp tự nhiên",
-        "rewrite": "Viết lại nhẹ theo thoại gốc",
-    }.get(_get_prefs(user_id).get("commentary_mode", ""), "Bình luận tự nhiên")
+    style_label = SCRIPT_STYLE_NAMES.get(plan["_style"], "Viết lại thoại gốc")
     await reply_target.reply_text(
         f"🎙️ BẢN NHÁP LỜI BÌNH ({style_label})\n\n"
         f"• Hook: {plan['hook_start']}s\n"
@@ -1033,15 +1038,17 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if action_cb == "enter":
                 pend["waiting"] = "sp"
                 pend["waiting_since"] = time.time()
+                info = "bối cảnh sự việc" if prefs["script_style"] == "news" else "tên và mô tả sản phẩm"
                 await query.edit_message_text(
-                    f"📝 Video #{seq}: nhắn tên + mô tả sản phẩm vào đây, AI viết lời thoại bám đúng mô tả.\n"
+                    f"📝 Gửi {info} cho video #{seq}.\n"
                     "(Đang chờ nhiều video thì bấm Trả lời vào tin nhắn này rồi gửi mô tả.)",
                     reply_markup=InlineKeyboardMarkup([back_row]),
                 )
                 return
             if action_cb == "back":
                 pend["waiting"] = ""
-                await query.edit_message_text(f"📥 Video #{seq} — chọn cách làm lời thoại:", reply_markup=_ask_markup(pid))
+                await query.edit_message_text(f"📥 Video #{seq} — chọn cách làm lời thoại",
+                                              reply_markup=_ask_markup(pid, news=prefs["script_style"] == "news"))
                 return
             if action_cb in {"skip", "skip_off"}:
                 if action_cb == "skip_off":
@@ -1149,20 +1156,20 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 t, m = _build_video_settings_card(prefs, submenu="hook_opener")
                 await query.edit_message_text(t, reply_markup=m)
                 return
-            if action == "add_news_hooks":
-                news_pack = "\n".join([
-                    "Đừng dùng [sp] theo cách cũ nữa, đổi sang kiểu này xem khác hẳn.",
-                    "Vứt ngay đồ cũ lỉnh kỉnh đi, thử đúng một lần [sp] này là thấy nhàn hơn hẳn.",
-                    "Khó tin thật sự, nhìn nhỏ gọn vậy mà [sp] này xử lý gọn băng trong vài giây.",
-                    "Đổi gấp sang [sp] này đi mọi người, chứ dùng kiểu cũ vừa tốn công vừa bực mình.",
-                    "Hóa ra lâu nay mình toàn làm sai cách, dùng thử [sp] này mới thấy khác biệt hẳn.",
-                    "Đừng dại dùng kiểu cũ nữa, xem [sp] này xử lý ngay trên tay chỉ mất vài giây nè.",
-                    "Đang rần rần mấy hôm nay cũng có lý do cả, thử tận tay [sp] này mới hiểu vì sao.",
-                    "Tưởng mấy món nhỏ nhỏ này bình thường, ai dè [sp] làm được việc thật sự.",
-                    "Ít ai ngờ chỉ đổi sang [sp] này thôi mà sinh hoạt hằng ngày nhẹ đi bao nhiêu.",
-                    "Thẳng thắn đánh giá thực tế thì [sp] này ăn đứt mấy kiểu cũ lỉnh kỉnh trước đây.",
+            if action in {"add_review_hooks", "add_news_hooks"}:
+                review_pack = "\n".join([
+                    "Một tay đang bận thì mở [sp] thế nào?",
+                    "Nhìn chỗ gập của [sp] lúc cất đi này.",
+                    "Chọn [sp] nhớ nhìn kỹ hai đầu dây.",
+                    "Khe hẹp thế này, [sp] có luồn vào được không?",
+                    "Cái đáng xem ở [sp] là lúc tháo ra rửa.",
+                    "Để cạnh bàn tay mới rõ [sp] to cỡ nào.",
+                    "Mang [sp] đi làm thì xếp vào túi nào vừa?",
+                    "Hai cổng trên [sp] có vướng nhau khi cắm không?",
+                    "Nhìn mặt dưới của [sp] lúc đặt lên bàn này.",
+                    "Đoạn kéo khóa mới thấy [sp] chứa được bao nhiêu.",
                 ])
-                _append_hook_lines(prefs, news_pack)
+                _append_hook_lines(prefs, review_pack)
                 t, m = _build_video_settings_card(prefs, submenu="hook_opener")
                 await query.edit_message_text(t, reply_markup=m)
                 return
@@ -1255,18 +1262,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
                 return
-            if action.startswith("set_style:"):
-                val = action.split(":", 1)[1]
-                if val in {"story", "review5", "funny", "news"}:
-                    prefs["script_style"] = val
-                    _save_prefs()
-                t, m = _build_video_settings_card(prefs)
-                await query.edit_message_text(t, reply_markup=m)
-                return
-            if action == "toggle_script_style":
-                order = ("story", "review5", "funny", "news")
-                cur_st = prefs.get("script_style", "story")
-                prefs["script_style"] = order[(order.index(cur_st) + 1) % len(order)] if cur_st in order else "story"
+            if action.startswith("set_style:") or action == "toggle_script_style":
+                if action == "toggle_script_style":
+                    val = "review5" if prefs["script_style"] == "news" else "news"
+                else:
+                    val = action.split(":", 1)[1]
+                _set_content_style(prefs, val)
                 _save_prefs()
                 t, m = _build_video_settings_card(prefs)
                 await query.edit_message_text(t, reply_markup=m)
@@ -1299,6 +1300,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     for k in CHANNEL_PRESET_KEYS:
                         if k in snap:
                             prefs[k] = snap[k]
+                    _set_content_style(prefs, prefs["script_style"])
                     prefs["active_preset"] = pname
                     _save_prefs()
                 t, m = _build_video_settings_card(prefs)
@@ -1346,18 +1348,13 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 MANUAL_SESSIONS.pop(user.id, None)
                 if prefs["overlay_mode"] == "off":
                     prefs["overlay_mode"] = "full"
-                st_cur = prefs.get("script_style", "story")
-                if st_cur not in {"story", "review5", "funny", "news"}:
-                    st_cur = "story"
-                prefs["commentary_mode"] = st_cur
                 await query.edit_message_text("AI đang xem video & viết kịch bản để bạn duyệt...")
-                plan = await _analyze_draft(**draft_args, style=st_cur)
+                plan = await _analyze_draft(**draft_args, style=prefs["script_style"])
                 await _send_review_prompt(query.message, user.id, src_path, plan)
             elif action == "ai_rewrite":
                 MANUAL_SESSIONS.pop(user.id, None)
                 if prefs["overlay_mode"] == "off":
                     prefs["overlay_mode"] = "hook_3s"
-                prefs["commentary_mode"] = "rewrite"
                 await query.edit_message_text("AI đang nghe thoại gốc & viết lại nhẹ giữ nguyên cấu trúc để bạn duyệt...")
                 plan = await _analyze_draft(**draft_args, style="rewrite")
                 await _send_review_prompt(query.message, user.id, src_path, plan)
@@ -1478,7 +1475,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await query.edit_message_text("Phiên thủ công đã hết hạn, hãy gửi lại video.")
                 return
             sess["manual_start"] = 0.0 if data == "man:zero_start" else None
-            if prefs["commentary_mode"] in {"full", "story", "review5", "voice"}:
+            if prefs["commentary_mode"] != "hook":
                 sess["step"] = "wait_commentary"
                 markup = InlineKeyboardMarkup([
                     [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
@@ -1506,11 +1503,9 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await _finish_manual_no_comm(query.message, user.id, src_path, sess)
             else:
                 await query.edit_message_text("🤖 AI đang xem video và viết lời bình để bạn duyệt...")
-                st = prefs.get("script_style", "story")
-                c_style = st if prefs["commentary_mode"] in {"story", "review5", "funny", "news"} else "funny"
                 paths = [src_path, *(Path(p) for p in sess.get("extra_paths", []))]
                 plan = await _analyze_draft(user.id, paths, sess.get("hint", ""), sess.get("custom_hook", ""),
-                                            c_style, manual_start=sess.get("manual_start"))
+                                            prefs["script_style"], manual_start=sess.get("manual_start"))
                 await _send_review_prompt(query.message, user.id, src_path, plan)
     except BadRequest as exc:
         if "Message is not modified" not in str(exc):
@@ -1664,7 +1659,7 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         try:
             await pend["prompt_msg"].edit_text(
                 f"✅ Video #{pend['seq']}: đã nhận kịch bản, bot sẽ đọc nguyên văn." if is_script
-                else f"✅ Video #{pend['seq']}: đã nhận thông tin sản phẩm, AI sẽ bám đúng mô tả này."
+                else f"✅ Đã nhận thông tin cho video #{pend['seq']}."
             )
         except Exception:
             pass
@@ -1720,7 +1715,7 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if m_both:
             sess["manual_start"] = float(m_both.group(1))
             sess["custom_hook"] = m_both.group(2).strip()
-            if prefs["commentary_mode"] in {"full", "story", "review5", "voice"}:
+            if prefs["commentary_mode"] != "hook":
                 sess["step"] = "wait_commentary"
                 markup = InlineKeyboardMarkup([
                     [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
@@ -1759,7 +1754,7 @@ async def handle_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
             await update.message.reply_text("Vui lòng nhập một số giây hợp lệ (vd 10.8) hoặc bấm ✨ Để AI tự chọn giây.")
             return
         sess["manual_start"] = sec
-        if prefs["commentary_mode"] in {"full", "story", "review5", "voice"}:
+        if prefs["commentary_mode"] != "hook":
             sess["step"] = "wait_commentary"
             markup = InlineKeyboardMarkup([
                 [InlineKeyboardButton("✨ AI viết lời bình để duyệt", callback_data="man:ai_comm")],
@@ -1876,10 +1871,7 @@ async def _run_ai_pipeline(
     job_prefs = dict(_get_prefs(user_id))
     run_mode = job_prefs.get("run_mode", "ai_review")
     is_comm = run_mode in {"ai_review", "ai_review_sp", "ai_rewrite", "split_2"}
-    st = job_prefs.get("script_style", "story")
-    if st not in {"story", "review5", "funny", "news"}:
-        st = "story"
-    c_style = "rewrite" if run_mode == "ai_rewrite" else st
+    c_style = "rewrite" if run_mode == "ai_rewrite" else job_prefs["script_style"]
     job_prefs["commentary_mode"] = c_style if is_comm else "hook"
     if not is_comm:
         job_prefs["overlay_mode"] = "hook_3s"
@@ -1902,7 +1894,7 @@ async def _run_ai_pipeline(
                 except Exception:
                     pass
             scope = _history_scope(user_id, job_prefs)
-            bank = _hook_bank(job_prefs, scope) if c_style in {"story", "review5"} else ()
+            bank = _hook_bank(job_prefs, scope) if c_style == "review5" else ()
             hook = resolve_hook(custom_hook, manual_start, exact_script, bank)
             l_mode = "split_2" if run_mode == "split_2" else "single"
             plan = await asyncio.wait_for(
@@ -2004,7 +1996,7 @@ async def _ask_product_info(
     note = f"\n(Đang có thêm {others} video khác chờ bạn chọn — mỗi video xử lý riêng, lần lượt.)" if others else ""
     prompt_msg = await msg.reply_text(
         f"📥 Video #{seq} ({'Album ' + str(n) + ' video' if n > 1 else '1 video'}) — chọn cách viết thoại:{note}",
-        reply_markup=_ask_markup(pid),
+        reply_markup=_ask_markup(pid, news=_get_prefs(user_id)["script_style"] == "news"),
     )
     PENDING_SP[pid] = {
         "seq": seq,
@@ -2129,7 +2121,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     # Caption directive typed by the user for THIS video (sp:/thoại:) -> no need to ask again
     cap_hint = hint.strip()
     saved_sp = str(prefs.get("product_info", "")).strip()
-    if saved_sp and not _extract_exact_script(hint):
+    if saved_sp and prefs["script_style"] == "review5" and not _extract_exact_script(hint):
         hint = f"{saved_sp}\n{hint}".strip() if hint else saved_sp
     run_mode = prefs.get("run_mode", "ai_review")
     print(
@@ -2257,7 +2249,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             elif custom_hook and run_mode in {"ai_review", "ai_review_sp", "manual"} and not _extract_exact_script(hint):
                 try:
                     plan = await _analyze_draft(user.id, src_path, hint, custom_hook,
-                                                prefs.get("script_style", "story"), manual_start=manual_start)
+                                                prefs["script_style"], manual_start=manual_start)
                     await _send_review_prompt(msg, user.id, src_path, plan)
                 except Exception as exc:
                     await msg.reply_text(f"❌ Lỗi phân tích: {exc}")

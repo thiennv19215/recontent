@@ -22,15 +22,17 @@ from pathlib import Path
 import requests
 
 if __package__:
+    from .script_styles import DEFAULT_STYLE, analysis_style
     from .duration_planner import _plan_durations
     from .hook_rules import HookInput, expand_product, selected_template
     from .script_history import _load_script_history, _pick_creative_brief, _save_script_history
-    from .script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _trim_words
+    from .script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _sentences, _trim_words
 else:
+    from script_styles import DEFAULT_STYLE, analysis_style
     from duration_planner import _plan_durations
     from hook_rules import HookInput, expand_product, selected_template
     from script_history import _load_script_history, _pick_creative_brief, _save_script_history
-    from script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _trim_words
+    from script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _sentences, _trim_words
 
 LAST_CALL_FILE = Path("/tmp/editbancontent_gemini_last.ts")
 
@@ -198,21 +200,22 @@ def _upload_video_gemini(video_path: Path, api_key: str, cancel_event: threading
 
 _PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
 _STYLE_FILES = {
-    "story": "story.md",
     "review5": "review.md",
     "rewrite": "rewrite.md",
-    "funny": "funny.md",
     "news": "news.md",
 }
 
 
-def _build_system_instruction(hint: str = "", commentary_style: str = "story") -> str:
-    style_file = _STYLE_FILES.get(commentary_style, "story.md")
+def _build_system_instruction(hint: str = "", commentary_style: str = DEFAULT_STYLE) -> str:
+    commentary_style = analysis_style(commentary_style)
+    style_file = _STYLE_FILES[commentary_style]
     parts = [
         (_PROMPT_DIR / name).read_text(encoding="utf-8").strip()
         for name in ("common.md", style_file)
     ]
-    if hint.strip():
+    if hint.strip() and commentary_style == "news":
+        parts.append("Dùng bối cảnh người dùng cung cấp để hiểu sự việc. Không suy đoán danh tính, thời gian hay địa điểm.")
+    elif hint.strip():
         parts.append(
             "Thông tin và chỉ thị người dùng gửi kèm (tên sản phẩm, điểm cần nhấn, hướng dẫn xử lý) là dữ liệu ưu tiên. "
             "Bám sát đúng tên, chất liệu, công dụng và yêu cầu đó khi hình ảnh cho phép."
@@ -225,7 +228,7 @@ def _build_prompt(
     hint: str = "",
     custom_hook: str = "",
     commentary_mode: bool = False,
-    commentary_style: str = "story",
+    commentary_style: str = DEFAULT_STYLE,
     is_contact_sheet: bool = False,
     step: float = 1.0,
     tiles: int = 1,
@@ -239,17 +242,17 @@ def _build_prompt(
     fast_cut: bool = True,
     no_cut: bool = False,
 ) -> str:
+    commentary_style = analysis_style(commentary_style)
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
     no_cut = bool(re.search(r"\b(?:không|ko|k)\s+(?:cần\s+)?cắt\b", hint or "", re.IGNORECASE))
     if no_cut:
         fast_cut = False
-    fixed = bool(hook.voice or hook.template or hook.script or hook.card or hook.bank)
     dur_list = durations or [duration]
     plan = _plan_durations(dur_list, layout_mode=layout_mode, commentary_style=commentary_style, fast_cut=fast_cut)
     if brief is None:
         brief = _pick_creative_brief(_load_script_history(), commentary_style)
-    sales = commentary_style not in {"funny", "news"}
+    sales = commentary_style != "news"
     split = layout_mode == "split_2"
     sources = ", ".join(f"#{i} dài {d:.2f}s" for i, d in enumerate(dur_list))
     lines = [f"Nguồn {sources}. Thời gian tính bằng giây trong từng nguồn."]
@@ -264,10 +267,7 @@ def _build_prompt(
     if hint.strip():
         lines.append("Dữ liệu người dùng " + json.dumps(hint.strip(), ensure_ascii=False))
 
-    # Let the footage drive the angle. Avoid stacking unrelated stylistic cues.
-    original_copy = commentary_style in {"story", "review5"} and not hook.script
-    if original_copy and not fixed and brief.get("angle_desc"):
-        lines.append("Góc mở tùy chọn nếu hình chứng minh được. " + brief["angle_desc"])
+    original_copy = commentary_style == "review5" and not hook.script
     if hook.start is not None:
         lines.append(f"Đoạn mở cố định ở nguồn #0 từ giây {hook.start:.2f}. Chọn cảnh và lời theo mốc này, tránh dùng lại đoạn mở.")
     if hook.script:
@@ -280,14 +280,23 @@ def _build_prompt(
     elif hook.card:
         lines.append("Đây là thẻ cố định. Viết một câu mở tự nhiên khớp thẻ, không đọc nguyên tiêu đề.")
     elif hook.bank:
-        lines.append("Sau khi xem cảnh, chọn một mẫu hợp sản phẩm và giọng kể nhất trong kho bên dưới. "
+        lines.append("Chỉ chọn mẫu khi cảnh quay cho thấy đúng chi tiết được nhắc và trả lời được câu mở. "
                      "Dùng số thứ tự từ 1. Nếu không có mẫu phù hợp, chọn 0 và tự viết. "
                      "Điền tên thật thay [sp], giữ nhịp mẫu, đồng bộ lời mở, thẻ và thân. "
                      + json.dumps(dict(enumerate(hook.bank, 1)), ensure_ascii=False))
-    elif commentary_style != "rewrite" and brief.get("recent_voices"):
-        lines.append("Đổi cách mở so với " + json.dumps(brief["recent_voices"], ensure_ascii=False))
-    if commentary_mode and commentary_style != "rewrite" and brief.get("recent_ctas"):
-        lines.append("Đổi cách kết so với " + json.dumps(brief["recent_ctas"], ensure_ascii=False))
+    if not hook.script and commentary_style != "rewrite":
+        recent = {}
+        if not (hook.voice or hook.template or hook.bank) and brief.get("recent_voices"):
+            recent["mở"] = brief["recent_voices"]
+        if original_copy and commentary_mode and brief.get("recent_bodies"):
+            recent["vào thân"] = brief["recent_bodies"]
+        if commentary_mode and brief.get("recent_ctas"):
+            recent["kết"] = brief["recent_ctas"]
+        if recent:
+            lines.append(
+                "Các đoạn cũ chỉ để tránh lặp. Đổi cả kiểu câu và cách dẫn ý, đừng chỉ thay tên món "
+                "hoặc từ đệm. Không lấy thông tin sản phẩm từ đây. " + json.dumps(recent, ensure_ascii=False)
+            )
 
     analysis = {
         "product": "Tên thường gọi",
@@ -299,16 +308,18 @@ def _build_prompt(
     }
     if original_copy and commentary_mode:
         analysis.update(
-            target_user="Người gặp tình huống cụ thể nào khi dùng món này?",
-            pain_point="Một câu hỏi thực tế người xem muốn được giải đáp",
-            proof_moments=["Nguồn, mốc giây và dấu hiệu nhìn thấy giúp trả lời câu hỏi"],
-            selling_points=["Một nhận xét giải thích chi tiết đó có ích gì khi dùng hoặc chọn sản phẩm"],
+            target_user="Ai sẽ để ý món này vì sở thích hoặc nhu cầu cụ thể nào?",
+            pain_point="Thói quen hoặc tình huống đời thường nào khiến chi tiết này thú vị? Để trống nếu chưa rõ.",
+            proof_moments=["Nguồn, mốc giây và chi tiết thực sự nhìn thấy"],
+            selling_points=["Nét riêng đáng nhớ trên hình và lý do người xem quan tâm"],
             trust_detail="Điều có thể kết luận từ hình, phân biệt với thông tin do người dùng cung cấp",
         )
         lines.append(
-            "Dùng product_analysis để chọn một ý xuyên suốt. Trả lời câu mở bằng chi tiết đúng lúc nó xuất hiện. "
-            "Nếu chỉ thấy ngoại hình, chọn câu hỏi về chi tiết nhìn thấy và để trống mục thiếu căn cứ. "
-            "Đừng đọc các nhãn phân tích hay liệt kê từng động tác."
+            "Từ cảnh có sức thuyết phục nhất, chọn một ý xuyên suốt. Nếu chỉ có ngoại hình, "
+            "giới hạn nhận xét ở chi tiết nhìn thấy và để trống mục thiếu căn cứ. "
+            "Để người dẫn bình một câu có góc nhìn riêng. Dành liên tưởng bất ngờ nhất cho câu chốt nếu hợp cảnh. "
+            "Đừng đọc các nhãn phân tích hay liệt kê từng động tác. "
+            "Đọc lại cả đoạn, bỏ câu nào chỉ nhắc lại hình mà không thêm ý."
         )
         if is_contact_sheet:
             lines.append("Không suy diễn thời gian, âm thanh hoặc diễn biến giữa hai ảnh.")
@@ -325,7 +336,7 @@ def _build_prompt(
         "frame_zoom": "Số 1.0, chỉ tăng tới 1.20 nếu chủ thể nhỏ hoặc sát đáy",
         "cn_sub_y_pct": "Số 0.70..1.0, mép trên phụ đề tiếng Trung ở nửa dưới, vắng thì 1.0",
         "has_top_watermark": "true nếu có logo hoặc chữ ở 6% sát mép trên, còn lại false",
-        "can_reorder": "true khi các cảnh độc lập, false khi cần giữ thứ tự thao tác",
+        "can_reorder": "true khi các cảnh độc lập, false khi cần giữ thứ tự thao tác" if sales else False,
         "main_start": "Số giây từ đầu nguồn #0 sau khi bỏ phần thừa",
         "main_end": f"Số giây kết thúc ở nguồn #0, tối đa {dur_list[0]:.2f}",
         "cut_points": [
@@ -346,14 +357,15 @@ def _build_prompt(
             "nằm gọn 1–2 dòng chữ đều nhau trên thẻ, không dùng {...} hay ||). "
             + (
                 "Đi thẳng vào tên ngắn của sản phẩm trong product_analysis.product (ưu tiên tên người dùng cung cấp) "
-                "và 1 công dụng chính thấy rõ nhất trên hình — không vòng vo, không nói giá."
+                "và một nét riêng hoặc công dụng chính thấy rõ trên hình. Không nói giá."
                 if sales else "Nêu thẳng tình huống chính trên hình."
             )
         )
     elif not hook.card:
         fields["hook_subtitle"] = (
             "Một câu ngắn gọn khoảng 6–9 từ (nằm gọn đúng 2 dòng trên thẻ), chỉ viết hoa đầu câu và tên riêng. "
-            "Nêu thẳng công dụng chính thấy trên hình. Không nhắc lại tiêu đề, không dùng {...}."
+            + ("Nêu thẳng công dụng chính thấy trên hình. " if sales else "Thêm diễn biến có căn cứ. ")
+            + "Không nhắc lại tiêu đề, không dùng {...}."
         )
     if hook.bank:
         fields["hook_choice"] = f"Số nguyên 0..{len(hook.bank)} theo mẫu đã chọn"
@@ -371,7 +383,7 @@ def _build_prompt(
         fields["segments"] = [{"video_index": 0, "start": 0.0, "end": 2.4, "hflip": False, "y_pct": 0.5}]
         cut_rhythm_rule = (
             "mỗi đoạn ra khoảng 1.7–2.5s (tức ~2.2–3.2s trên video nguồn), độ dài các nhát cắt thay đổi tự nhiên/ngẫu nhiên theo từng cảnh "
-            "(xen kẽ cảnh chuyển 1.7–1.9s với cảnh thao tác 2.1–2.5s đúng lúc đổi góc hoặc xong thao tác, cảnh test công dụng giữ đủ nhịp thấy rõ kết quả trước khi cắt — KHÔNG cắt quá vụn dưới 1.5s, KHÔNG cắt đều tăm tắp cùng một số giây, KHÔNG cắt bừa giữa chừng thao tác)"
+            "(xen kẽ cảnh chuyển 1.7–1.9s với cảnh chính 2.1–2.5s, giữ đủ nhịp thấy rõ kết quả trước khi cắt, không cắt đều hoặc cắt ngang diễn biến)"
             if fast_cut else
             "mỗi đoạn ra khoảng 2.5–4.5s (tức ~3.2–5.8s trên video nguồn), giữ trọn mạch thao tác tự nhiên theo cảnh, không cắt vụn"
         )
@@ -379,12 +391,14 @@ def _build_prompt(
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn cho segments nếu đủ cảnh, "
                 f"nhắm tổng bản dựng {plan['target_total']:.1f}s. Tự đưa thông số start/end/hflip/y_pct chuẩn xác cho từng đoạn: "
-                f"{cut_rhythm_rule}, xen kẽ đều giữa các nguồn và đảo thứ tự cảnh hợp lý, không trùng nhau hay trùng đoạn mở."
+                f"{cut_rhythm_rule}, không trùng nhau hay trùng đoạn mở. "
+                + ("Xen kẽ các nguồn, chỉ đảo cảnh độc lập." if reorder_scenes and sales
+                   else "Ghép các nguồn theo diễn biến sự việc, giữ đúng thứ tự trước sau.")
             )
         else:
             reorder_rule = (
                 "đảo thứ tự các cảnh độc lập hợp lý và xen kẽ hflip để tránh giống video gốc"
-                if reorder_scenes else "giữ nguyên thứ tự cảnh gốc, KHÔNG đảo vị trí các đoạn"
+                if reorder_scenes and sales else "giữ nguyên thứ tự cảnh gốc, KHÔNG đảo vị trí các đoạn"
             )
             lines.append(
                 f"Chọn khoảng {plan['n_segs_min']}–{plan['n_segs_max']} đoạn đắt giá nhất vào segments (bỏ đoạn thừa/nhàm), "
@@ -394,10 +408,16 @@ def _build_prompt(
     if not reorder_scenes:
         lines.append("Đang TẮT đảo cảnh: giữ đúng trình tự thời gian gốc của video nguồn.")
     if commentary_mode:
+        length = f"khoảng {plan['min_words']}–{plan['max_words']}" if commentary_style == "rewrite" else f"tối đa {plan['max_words']}"
         fields["commentary"] = (
-            f"Phần thân và câu kết khoảng {plan['min_words']}–{plan['max_words']} từ để khớp {plan['body_sec']:.1f}s "
+            f"Phần thân và câu kết {length} từ để khớp {plan['body_sec']:.1f}s "
             "(tự căn độ dài tự nhiên theo số cảnh thực tế, không tính câu mở). Kể liền mạch theo hình, thay đổi độ dài câu theo nhịp nói."
         )
+        if original_copy:
+            fields["key_sentence"] = (
+                "Chép nguyên câu trong phần thân vừa viết nêu chi tiết đặc trưng nhất của món đồ. "
+                "Chọn câu tự đủ nghĩa, không chứa lời mời mua. Trường này chỉ để giữ ý khi rút gọn."
+            )
     elif not hook.script:
         lines.append("Chỉ viết lời mở, bỏ phần thân và câu kết.")
     if custom_hook.strip():
@@ -492,23 +512,31 @@ def _shorten_commentary(data: dict, budget_w: int, gen_fn, style: str) -> None:
     if budget_w <= 0 or not raw_comm or len(raw_comm.split()) <= budget_w:
         return
     print(f"[SHORTEN] Commentary {len(raw_comm.split())} từ > ngân sách {budget_w}, nhờ Gemini rút gọn...", flush=True)
-    closing = ("Giữ một câu chốt giỏ hàng ngắn." if style == "review5"
-               else "Giữ ý kết gốc, không thêm lời mời mua.")
-    priority = ("Giữ chi tiết trả lời câu mở và ý nghĩa thực tế của nó. Gộp ý liên quan, bỏ lời khen chung. "
-                if style in {"story", "review5"} else "Ưu tiên thao tác chính và kết quả. ")
+    closing = "Giữ ý kết gốc, không thêm lời mời mua."
+    priority = ("Giữ chi tiết đặc trưng, giọng bình dí dỏm và ý bất ngờ ở câu cuối. Bỏ lời khen chung và chi tiết phụ trước. "
+                "Gộp các ý liên quan, không bịa trải nghiệm. "
+                if style == "review5" else "Giữ đúng diễn biến và kết quả có căn cứ. ")
+    output = {"commentary": "..."}
+    if style == "review5":
+        if data.get("key_sentence") and str(data["key_sentence"]) in raw_comm:
+            priority += "Câu cần giữ ý là " + json.dumps(data["key_sentence"], ensure_ascii=False) + ". "
+        output["key_sentence"] = "Chép nguyên câu nêu nét riêng trong phần thân đã rút gọn, không lấy lời mời mua."
     shorten_prompt = (
         f"Câu hook đã đọc trước: \"{data.get('voice_text', '')}\"\n"
         f"Lời thoại phần thân hiện tại ({len(raw_comm.split())} từ):\n\"{raw_comm}\"\n\n"
         f"Rút phần thân còn tối đa {budget_w} từ, giữ phong cách {style}. "
         f"{priority}Bỏ câu dẫn thừa. "
         f"{closing} Không lặp lại câu hook, không thêm từ cấm, không nói giá. "
-        'Trả về DUY NHẤT JSON: {"commentary": "..."}'
+        "Trả về duy nhất JSON " + json.dumps(output, ensure_ascii=False)
     )
     try:
-        short_comm = str(_extract_json(gen_fn(shorten_prompt)).get("commentary", "")).strip()
+        shortened = _extract_json(gen_fn(shorten_prompt))
+        short_comm = str(shortened.get("commentary", "")).strip()
         if short_comm and len(short_comm.split()) < len(raw_comm.split()):
             print(f"[SHORTEN] {len(raw_comm.split())} -> {len(short_comm.split())} từ", flush=True)
             data["commentary"] = short_comm
+            if shortened.get("key_sentence"):
+                data["key_sentence"] = shortened["key_sentence"]
     except Exception as exc:
         print(f"[SHORTEN] Bỏ qua bước rút gọn: {exc}", flush=True)
 
@@ -518,7 +546,7 @@ def analyze_video(
     hint: str = "",
     custom_hook: str = "",
     commentary_mode: bool = False,
-    commentary_style: str = "story",
+    commentary_style: str = DEFAULT_STYLE,
     cancel_event: threading.Event | None = None,
     custom_voice_hook: str = "",
     history_scope: str = "default",
@@ -540,7 +568,7 @@ def analyze_videos(
     hint: str = "",
     custom_hook: str = "",
     commentary_mode: bool = False,
-    commentary_style: str = "story",
+    commentary_style: str = DEFAULT_STYLE,
     cancel_event: threading.Event | None = None,
     custom_voice_hook: str = "",
     layout_mode: str = "single",
@@ -550,6 +578,7 @@ def analyze_videos(
     reorder_scenes: bool = True,
     fast_cut: bool = True,
 ) -> dict:
+    commentary_style = analysis_style(commentary_style)
     hook = hook or HookInput(card=custom_hook.strip(), template=custom_voice_hook.strip())
     custom_hook = hook.card
     no_cut = bool(re.search(r"\b(?:không|ko|k)\s+(?:cần\s+)?cắt\b", hint or "", re.IGNORECASE))
@@ -574,10 +603,6 @@ def analyze_videos(
     _wait_rate_limit(min_interval, cancel_event=cancel_event)
     history = _load_script_history(history_scope)
     brief = _pick_creative_brief(history, commentary_style=commentary_style)
-    print(
-        f"[BRIEF] angle={brief['angle_id']} opener={brief['opener_id']} persona={brief['persona_id']} card={brief['card_pattern_id']} cta={brief['cta_pattern_id']}",
-        flush=True,
-    )
 
     data: dict | None = None
     text = ""
@@ -875,7 +900,7 @@ def analyze_videos(
         if not no_cut and len(durations) == 1 and durations[0] >= 10.0 and not segments and not cut_points:
             raise RuntimeError("AI không trả về thông số cắt cảnh (segments/cut_points). Đã dừng để tránh hỏng video.")
 
-    if not no_cut and (len(durations) > 1 or segments) and layout_mode != "split_2":
+    if commentary_style != "news" and not no_cut and (len(durations) > 1 or segments) and layout_mode != "split_2":
         # Ensure edit list fills the planned source budget instead of collapsing to ~10-12s.
         planned_total = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style, fast_cut=fast_cut)["target_total"]
         target_body_src = max(14.0, (planned_total - 3.2 + 0.6) * 1.25)
@@ -927,27 +952,6 @@ def analyze_videos(
     title_slug = str(data.get("title_slug", "video_auto")).strip()
 
     commentary_str = re.sub(r"[{}]", "", str(data.get("commentary", ""))).strip() if commentary_mode else ""
-    # Safety net: strip first sentence of commentary if it repeats or heavily paraphrases voice_text
-    if voice_text and commentary_str:
-        _STOP = {"là", "thì", "mà", "cái", "này", "đó", "nha", "nhé", "luôn", "rất", "quá", "lắm", "với", "cho", "của", "và", "các", "bác", "mọi", "người", "em", "mình", "ơi", "đi", "nè"}
-        vt_clean = re.sub(r"[^\w\s]", "", voice_text.lower()).strip()
-        vt_words = vt_clean.split()
-        vt_core = {w for w in vt_words if len(w) > 1 and w not in _STOP}
-        sents_c = [s.strip() for s in re.split(r"(?<=[.!?…])\s+|\n+", commentary_str) if s.strip()]
-        if vt_words and sents_c:
-            fs_clean = re.sub(r"[^\w\s]", "", sents_c[0].lower()).strip()
-            fs_words = fs_clean.split()
-            fs_core = {w for w in fs_words if len(w) > 1 and w not in _STOP}
-            overlap = (len(vt_core & fs_core) / max(1, min(len(vt_core), len(fs_core)))) if (vt_core and fs_core) else 0.0
-            is_dup = (
-                fs_clean == vt_clean
-                or (len(sents_c) > 1 and len(vt_core & fs_core) >= 4 and overlap >= 0.75
-                    and len(fs_core - vt_core) <= 1)
-            )
-            if is_dup:
-                print(f"[SCRIPT][DEDUP] Bỏ câu đầu phần thân trùng ý Hook ({overlap:.0%}): {sents_c[0]}", flush=True)
-                commentary_str = " ".join(sents_c[1:]).strip()
-
     # Hard limits + AI cliché & TikTok policy soft-scrubbing
     if not custom_hook.strip():
         hook_text, hc_hits = _clean_ai_cliches(hook_text)
@@ -989,29 +993,30 @@ def analyze_videos(
                 selected = main_end - main_start - overlap
             selected_plan = _plan_durations([selected + 3.2], commentary_style=commentary_style, fast_cut=fast_cut)
             word_budget = min(word_budget, selected_plan["max_words"])
-        commentary_str = _fit_commentary(commentary_str, word_budget, commentary_style)
+        key_sentence = str(data.get("key_sentence") or "") if commentary_style == "review5" else ""
+        cart_request = re.search(r"\b(?:cta|giỏ hàng|giỏ góc trái|kêu gọi mua)\b", hint or "", re.I)
+        skip_cart = re.search(r"\b(?:không|ko|k|đừng|bỏ)\b[^.!?\n]{0,32}\b(?:cta|giỏ|mời mua|kêu gọi mua)\b", hint or "", re.I)
+        commentary_str = _fit_commentary(
+            commentary_str, word_budget, commentary_style,
+            opening=voice_text, key_sentence=key_sentence,
+            allow_cart=bool(cart_request and not skip_cart),
+        )
         after = len(commentary_str.split())
         if after < before:
             print(f"[SCRIPT] Commentary {before} -> {after} words (budget {word_budget})", flush=True)
 
     if hook.script:
         commentary_str = hook.script
-    # Persist anti-repeat history for subsequent requests
-    cta_tail = ""
-    if commentary_str:
-        sents_hist = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", commentary_str) if s.strip()]
-        cta_tail = sents_hist[-1] if sents_hist else ""
-    history.append({
-        "ts": round(time.time(), 1),
-        "angle_id": brief["angle_id"],
-        "opener_id": brief["opener_id"],
-        "persona_id": brief["persona_id"],
-        "card_pattern_id": brief["card_pattern_id"],
-        "cta_pattern_id": brief["cta_pattern_id"],
-        "voice_text": voice_text,
-        "cta_tail": cta_tail,
-    })
-    _save_script_history(history, history_scope)
+    else:
+        spoken = _sentences(commentary_str)
+        history.append({
+            "ts": round(time.time(), 1),
+            "style": commentary_style,
+            "voice_text": voice_text,
+            "body_start": spoken[0] if len(spoken) > 1 else "",
+            "cta_tail": spoken[-1] if spoken else "",
+        })
+        _save_script_history(history, history_scope)
 
     return {
         "duration": dur,
@@ -1026,7 +1031,7 @@ def analyze_videos(
         "frame_zoom": frame_zoom,
         "cn_sub_y_pct": cn_sub_y_pct,
         "has_top_watermark": has_top_watermark,
-        "can_reorder": reorder_scenes and bool(data.get("can_reorder", True)),
+        "can_reorder": commentary_style != "news" and reorder_scenes and bool(data.get("can_reorder", True)),
         "main_start": round(main_start, 2),
         "main_end": round(main_end, 2),
         "cut_points": cut_points,

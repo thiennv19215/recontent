@@ -21,6 +21,10 @@ class TelegramBotTests(unittest.TestCase):
                 text, markup = menu_ui.build_video_settings_card(prefs, root, submenu=sub)
                 self.assertTrue(text.strip())
                 self.assertGreater(len(markup.inline_keyboard), 0)
+                if sub == "style":
+                    choices = [b.callback_data for row in markup.inline_keyboard for b in row
+                               if b.callback_data.startswith("vid:set_style:")]
+                    self.assertEqual(choices, ["vid:set_style:review5", "vid:set_style:news"])
 
     def test_gemini_keys_summary_deduplicates_and_masks_keys(self):
         env = {

@@ -29,7 +29,7 @@ def split_target(left: float, right: float, tempo: float = VIDEO_TEMPO) -> float
 
 
 def _plan_durations(durations: list[float], layout_mode: str = "single",
-                    commentary_style: str = "story", fast_cut: bool = True) -> dict:
+                    commentary_style: str = "review5", fast_cut: bool = True) -> dict:
     if layout_mode == "split_2":
         panels = durations[:2] if len(durations) > 1 else [durations[0] / 2] * 2
         est_total = split_target(*panels)

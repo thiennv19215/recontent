@@ -163,42 +163,64 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?…])\s+|\n+", text) if s.strip()]
 
 
-def _fit_commentary(text: str, max_words: int, style: str = "story") -> str:
+def _opening_words(text: str) -> list[str]:
+    # Keep word order, questions and negation so a real answer survives.
+    return [w for w in re.findall(r"\w+", text.casefold()) if w not in {"ủa", "nha", "nhé", "nè", "ơi"}]
+
+
+def _fit_commentary(text: str, max_words: int, style: str = "review5", *,
+                    opening: str = "", key_sentence: str = "", allow_cart: bool = False) -> str:
     sentences = [s for s in _sentences(text) if not _PRICE_RE.search(s)]
-    if style in {"funny", "news"}:
+    if opening and sentences and _opening_words(opening) == _opening_words(sentences[0]):
+        sentences.pop(0)
+    if style == "news":
         sentences = [s for s in sentences if not _SALES.search(s)]
     if max_words <= 0 or not sentences:
         return ""
+    # A reference to the spoken sentence, never a second source of narration.
+    takeaway = ""
+    if key_sentence:
+        key, _ = _clean_ai_cliches(key_sentence)
+        key, _ = _sanitize_tiktok_policy(key)
+        key = key.strip().casefold().rstrip(".!?…")
+        takeaway = next((s for s in sentences if s.casefold().rstrip(".!?…") == key), "")
     closing = ""
     if style == "review5":
-        # Reserve one short invitation without sacrificing all of the demo.
-        options = [s for s in sentences if _SALES.search(s) and "giỏ" in s.lower()
-                   and not re.search(r"\bbấm chọn ngay sản phẩm\b", s, re.I)]
-        demo = [s for s in sentences if not _SALES.search(s)]
-        sentences = demo
-        if not demo:
+        # Preserve the actual ending. Never append a stock invitation after a punchline.
+        tail = sentences[-1]
+        sentences = [s for s in sentences if not _SALES.search(s)]
+        if not sentences:
             return ""
-        actions = [s for s in demo if _ACTION.search(s)]
-        room = max_words - min(len(s.split()) for s in (actions or demo))
-        for candidate in [*reversed(options), "Xem giỏ hàng góc trái nhé.", "Xem giỏ hàng nhé."]:
-            if len(candidate.split()) <= min(room, 12):
-                closing = candidate
-                break
+        if (allow_cart and _SALES.search(tail) and "giỏ" in tail.lower()
+                and not re.search(r"\b(mua ngay|đặt ngay|chốt đơn|bấm chọn ngay sản phẩm)\b", tail, re.I)):
+            sentences.append(tail)
+        if len(sentences) > 1 and sentences[-1] != takeaway:
+            reserve = len(takeaway.split()) if takeaway in sentences else min(len(s.split()) for s in sentences[:-1])
+            if len(sentences[-1].split()) + reserve <= max_words:
+                closing = sentences.pop()
+            elif _SALES.search(sentences[-1]):
+                sentences.pop()
     elif style == "rewrite" and len(sentences) > 1:
         if len(sentences[-1].split()) + min(len(s.split()) for s in sentences[:-1]) <= max_words:
             closing = sentences.pop()
-    body = _select_body(sentences, max_words - len(closing.split()))
+    body = _select_body(sentences, max_words - len(closing.split()), takeaway)
     return " ".join(part for part in (body, closing) if part)
 
 
-def _select_body(sentences: list[str], max_words: int) -> str:
+def _select_body(sentences: list[str], max_words: int, takeaway: str = "") -> str:
     """Prefer the demo and its result. Emit selected sentences in source order."""
     if not sentences:
         return ""
     if sum(len(s.split()) for s in sentences) <= max_words:
         return " ".join(sentences)
     actions = [i for i, s in enumerate(sentences) if _ACTION.search(s) and not _CTA.search(s)]
-    priority = actions + [i + 1 for i in actions if i + 1 < len(sentences)] + [0, len(sentences) - 1]
+    priority = []
+    if takeaway in sentences:
+        idx = sentences.index(takeaway)
+        priority.append(idx)
+        if idx:
+            priority.append(idx - 1)
+    priority += actions + [i + 1 for i in actions if i + 1 < len(sentences)] + [0, len(sentences) - 1]
     chosen = set()
     for i in dict.fromkeys(priority + list(range(len(sentences)))):
         count = len(sentences[i].split())
@@ -229,6 +251,8 @@ def _fit_hook(text: str, card: str) -> str:
             continue
         first = _sentences(clean)[0]
         if len(first.split()) <= 13:
+            if raw == text and len(first.split()) >= 4:
+                return first
             candidates.append(first)
     for candidate in candidates:
         if 9 <= len(candidate.split()) <= 13:
