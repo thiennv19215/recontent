@@ -16,16 +16,6 @@
       "badge_text_color": [88, 38, 112, 255]
     },
     {
-      "name": "Lụa Mềm (Kem Bơ)",
-      "bg_overlay": "bg_overlay_1_silk_waves.png",
-      "accent_fill": [225, 185, 118, 255],
-      "highlight_text": [175, 108, 25, 255],
-      "text_color": [58, 42, 24, 255],
-      "border_color": [120, 88, 48, 255],
-      "badge_bg": [252, 240, 212, 255],
-      "badge_text_color": [110, 72, 22, 255]
-    },
-    {
       "name": "Sổ Tay Kẻ Ô (Xanh Bơ)",
       "bg_overlay": "bg_overlay_3_grid_notebook.png",
       "accent_fill": [138, 188, 122, 255],
