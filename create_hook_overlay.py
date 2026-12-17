@@ -384,6 +384,7 @@ def make_card_overlay(
         alpha = image.getchannel("A")
         alpha.paste(0, (0, 0, width, fade_start))
         alpha.paste(Image.linear_gradient("L").resize((width, fade_height)), (0, fade_start))
+        alpha.paste(255, (0, top_y, width, height))
         image.putalpha(alpha)
 
     draw = ImageDraw.Draw(image)
