@@ -231,7 +231,7 @@ def render_split_screen_video(
 
     if lofi_idx is not None:
         filters.append(
-            f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.25[alofi];"
+            f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.15[alofi];"
         )
         audio_inputs.append("[alofi]")
 

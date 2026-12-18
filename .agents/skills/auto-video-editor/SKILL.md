@@ -50,7 +50,7 @@ Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets
 
 - Ưu tiên [Saydi Voice](https://voice.saydi.ai/vi/studio/tts/) qua agent trình duyệt đã đăng nhập, chọn THEANH28 - Nữ hoặc Ngọc Huyền. Dán lời và tải MP3. Nếu không dùng được, thử [Vbee Studio](https://studio.vbee.vn/studio/text-to-speech) giọng HN - Ngọc Huyền, VieNeu v3 Turbo giọng ngọc huyền v1 hoặc CapCut TTS `the_anh_28`.
 - Cắt im lặng đầu và cuối. Cho giọng vào ngay khung đầu, nối thân sau hook 0,15–0,25 giây, không ngắt quá 0,5 giây. Nghe lại để không chồng giọng hoặc mất câu cuối.
-- Tắt tiếng nguồn toàn bộ. Mặc định chỉ có lời đọc. Khi người dùng yêu cầu nhạc nền, chọn ngẫu nhiên một bản nhạc trong `assets/music/` ở mức 25%.
+- Tắt tiếng nguồn toàn bộ. Mặc định chỉ có lời đọc. Khi người dùng yêu cầu nhạc nền, chọn ngẫu nhiên một bản nhạc trong `assets/music/` ở mức 15%.
 - Giọng dùng `atempo=1.3` nếu chưa tăng tốc, `rubberband=pitch=1.045`, `volume=1.35`. Trộn bằng `amix` với `normalize=0`, sau đó `alimiter=limit=0.92:level=disabled`.
 
 ## 5. Màu và xuất file
