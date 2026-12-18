@@ -44,7 +44,7 @@ Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets
 - **28 Entertainment** chỉ khi được yêu cầu. Theo `assets/templates/reference_layout_28_entertainment.md`, thay nội dung mẫu bằng nội dung video.
 - **Chia đôi** khi được yêu cầu (`split_2`). Hai ô 539×1310, rãnh 2 px `#0B0E14`. Giữ thẻ chuẩn chung y=1160–1590, phần cuối hai ô nằm sau nền. Căn nội dung chính mỗi bên gần y=600. Nếu chỉ có một clip, dùng hai nửa khác nhau, lật ngang nửa phải. Dùng màu `natural_warm`.
 
-Đưa tâm sản phẩm về gần y=600. Với khung cơ sở 1120×1992, cắt 1080×1500 rồi đệm thành 1080×1920. Dịch dọc 20–100 px khi chủ thể ở cao, 160–320 px khi ở giữa, 420–680 px khi ở thấp. Tăng tỷ lệ 1,12–1,22× nếu cần để không hở viền. Với chữ Trung phía dưới thẻ xanh, giữ `cn_sub_y_pct * scale_h - shift_y >= 1220`. Nếu có logo ở mép trên, dịch ít nhất 6% chiều cao đã co giãn. Kiểm tra thực tế để giữ trọn chủ thể và che chữ theo đúng mẫu. Trước khi phủ thẻ có thể giữ nguyên, lật ngang hoặc lật luân phiên mỗi 4 giây.
+Đưa tâm sản phẩm về gần y=600. Với khung cơ sở 1120×1992, cắt 1080×1500 rồi đệm thành 1080×1920. Dịch dọc 20–100 px khi chủ thể ở cao, 160–320 px khi ở giữa, 420–680 px khi ở thấp. Tăng tỷ lệ 1,12–1,22× nếu cần để không hở viền. Với chữ Trung phía dưới thẻ xanh, giữ `cn_sub_y_pct * scale_h - shift_y >= 1220`. Nếu có logo ở mép trên, dịch ít nhất 6% chiều cao đã co giãn. Kiểm tra thực tế để giữ trọn chủ thể và che chữ theo đúng mẫu. Trước khi phủ thẻ, mặc định lật ngang (`hflip`) xen kẽ từng cảnh hoặc luân phiên mỗi 4 giây khi giữ nguyên cảnh gốc (bỏ qua các cảnh có chữ, số, logo hoặc nhãn bao bì đọc được để tránh ngược chữ, và khi không phụ thuộc thứ tự thao tác hay người dùng không yêu cầu giữ nguyên).
 
 ## 4. Giọng và âm thanh
 
