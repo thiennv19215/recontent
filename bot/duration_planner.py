@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-HOOK_SECONDS = 3.2
+HOOK_SECONDS = 2.4
 TRANSITION_SECONDS = 0.60
 VIDEO_TEMPO = 1.30
 TTS_WORDS_PER_SEC = 4.1

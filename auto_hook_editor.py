@@ -23,7 +23,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from bot.duration_planner import TRANSITION_SECONDS, body_target, hook_tempo
+from bot.duration_planner import HOOK_SECONDS, TRANSITION_SECONDS, body_target, hook_tempo
 from create_hook_overlay import CARD_TOP, DEFAULT_TEMPLATE, make_card_overlay
 from tts_service import generate_speech
 
@@ -436,7 +436,7 @@ def _render_hook_video_impl(
     voice_mp3: Path,
     output_mp4: Path,
     hook_start: float = 0.0,
-    hook_dur: float = 3.2,
+    hook_dur: float = HOOK_SECONDS,
     main_start: float = 0.0,
     main_end: float = 0.0,
     use_lofi: bool = False,
@@ -468,7 +468,7 @@ def _render_hook_video_impl(
         print(f"  [RANDOM] Đổi góc quay: {flip_mode}", flush=True)
     if is_random_trans:
         transition = random.choice(["zoomin", "fade", "smoothleft", "none"])
-        print(f"  [RANDOM] Chuyển cảnh 3.2s: {transition}", flush=True)
+        print(f"  [RANDOM] Chuyển cảnh {hook_dur:.1f}s: {transition}", flush=True)
     clips_list = source_clips if source_clips else [src_video]
     hook_clip = clips_list[max(0, min(hook_video_index, len(clips_list) - 1))]
     hook_info = probe_media(hook_clip)
@@ -994,9 +994,9 @@ def main() -> int:
     parser.add_argument("--rate", default="1.30", help="Tốc độ đọc TTS (mặc định: 1.30)")
     parser.add_argument("--template", default=DEFAULT_TEMPLATE, help="Tên mẫu overlay trong assets/templates/")
     parser.add_argument("--hook-start", type=float, default=0.0, help="Giây bắt đầu trích đoạn hook")
-    parser.add_argument("--hook-duration", type=float, default=3.2, help="Thời lượng hook (mặc định: 3.2s)")
+    parser.add_argument("--hook-duration", type=float, default=HOOK_SECONDS, help=f"Thời lượng hook (mặc định: {HOOK_SECONDS}s)")
     parser.add_argument("--subject-y-pct", type=float, default=0.45, help="Tâm dọc chủ thể 0.25..0.85 để tự căn khung trên thẻ trắng (mặc định: 0.45)")
-    parser.add_argument("--hook-y-pct", type=float, default=None, help="Tâm dọc chủ thể riêng cho đoạn Hook 3.2s (mặc định theo --subject-y-pct)")
+    parser.add_argument("--hook-y-pct", type=float, default=None, help=f"Tâm dọc chủ thể riêng cho đoạn Hook {HOOK_SECONDS}s (mặc định theo --subject-y-pct)")
     parser.add_argument("--frame-zoom", type=float, default=1.0, help="Zoom nhẹ khung hình 1.0..1.22 để đẩy chủ thể thấp lên không hở viền (mặc định: 1.0)")
     parser.add_argument("--cn-sub-y-pct", type=float, default=1.0, help=f"Mép trên phụ đề chữ Trung 0.70..1.0 để giữ khuất sau thẻ trắng Y={CARD_TOP} (1.0 = không có)")
     parser.add_argument("--has-top-watermark", action="store_true", help="Cắt bỏ dải logo/watermark ở mép trên cùng 0..6%%")
@@ -1008,7 +1008,7 @@ def main() -> int:
         default="natural_warm",
         help="Tông màu video (mặc định: natural_warm — sáng tự nhiên, trong)",
     )
-    parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help="Chế độ lớp phủ: hook_3s (3.2s đầu) hoặc full (tới hết video)")
+    parser.add_argument("--overlay-mode", choices=("hook_3s", "full", "off"), default="hook_3s", help=f"Chế độ lớp phủ: hook_3s ({HOOK_SECONDS}s đầu) hoặc full (tới hết video)")
     parser.add_argument("--layout-mode", choices=("single", "split_2"), default="single", help="Bố cục khung hình: single (1 khung) hoặc split_2 (2 video song song Trái | Phải)")
     parser.add_argument("--flip-mode", choices=("off", "hflip", "split_flip", "random"), default="off", help="Lật trái/phải khung hình: off (giữ nguyên), hflip (lật ngang), split_flip (luân phiên), random (ngẫu nhiên)")
     parser.add_argument("--transition", choices=("smoothleft", "fade", "zoomin", "none", "random"), default="zoomin", help="Hiệu ứng chuyển cảnh từ Hook 3s sang video chính (mặc định: zoomin)")

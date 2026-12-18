@@ -23,13 +23,13 @@ import requests
 
 if __package__:
     from .script_styles import DEFAULT_STYLE, analysis_style
-    from .duration_planner import _plan_durations
+    from .duration_planner import HOOK_SECONDS, TRANSITION_SECONDS, _plan_durations
     from .hook_rules import HookInput, expand_product, selected_template
     from .script_history import _load_script_history, _pick_creative_brief, _save_script_history
     from .script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _sentences, _trim_words
 else:
     from script_styles import DEFAULT_STYLE, analysis_style
-    from duration_planner import _plan_durations
+    from duration_planner import HOOK_SECONDS, TRANSITION_SECONDS, _plan_durations
     from hook_rules import HookInput, expand_product, selected_template
     from script_history import _load_script_history, _pick_creative_brief, _save_script_history
     from script_validator import _clean_ai_cliches, _clean_card, _fit_commentary, _fit_hook, _sanitize_tiktok_policy, _sentences, _trim_words
@@ -330,7 +330,7 @@ def _build_prompt(
         "scenes": "Tóm tắt diễn biến có mốc giây và số nguồn",
         "product_analysis": analysis,
         "hook_video_index": f"Số nguyên 0..{len(dur_list)-1} của nguồn có cảnh cao trào",
-        "hook_start": "Số giây bắt đầu cao trào giữa hoặc cuối nguồn đã chọn, chừa đủ 3.2s nếu có thể",
+        "hook_start": f"Số giây bắt đầu cao trào giữa hoặc cuối nguồn đã chọn, chừa đủ {HOOK_SECONDS}s nếu có thể",
         "subject_y_pct": "Số 0.25..0.85, tâm chủ thể trung bình tính từ mép trên",
         "hook_y_pct": "Số 0.25..0.85, tâm chủ thể riêng ở đoạn mở",
         "frame_zoom": "Số 1.0, chỉ tăng tới 1.20 nếu chủ thể nhỏ hoặc sát đáy",
@@ -348,7 +348,7 @@ def _build_prompt(
             "Chỉ tiêu đề IN HOA, khoảng 5–9 từ. Nhấn đúng một cụm 2–4 từ trong {...}. "
             + ("Nêu tên ngắn sản phẩm và điểm đáng xem." if sales else "Nêu tình huống chính.")
         ),
-        "voice_text": "" if hook.script else (hook.voice or hook.template or "Một câu mở ngắn gọn 8–12 từ để đọc"),
+        "voice_text": "" if hook.script else (hook.voice or hook.template or "Một câu mở ngắn gọn 7–10 từ để đọc"),
         "title_slug": "ten_khong_dau_gach_duoi",
     }
     if not hook.card and card_template == "mau_1_xanh":
@@ -809,7 +809,7 @@ def analyze_videos(
 
     hook_start = float(data.get("hook_start", max(1.5, hook_dur_src * 0.45)))
     if hook.start is None:
-        hook_start = min(max(1.0, hook_start), max(0.0, hook_dur_src - 3.2))
+        hook_start = min(max(1.0, hook_start), max(0.0, hook_dur_src - HOOK_SECONDS))
 
     main_start = max(0.0, min(float(data.get("main_start", 0.0)), max(0.0, dur - 4.0)))
     main_end = min(dur, float(data.get("main_end", dur)))
@@ -863,7 +863,7 @@ def analyze_videos(
     segments: list[dict] = []
     if isinstance(raw_segs, list):
         used_ranges: dict[int, list[tuple[float, float]]] = {}
-        used_ranges[hook_video_index] = [(hook_start, hook_start + 3.2)]
+        used_ranges[hook_video_index] = [(hook_start, hook_start + HOOK_SECONDS)]
         for sp in raw_segs:
             if not isinstance(sp, dict):
                 continue
@@ -903,12 +903,12 @@ def analyze_videos(
     if commentary_style != "news" and not no_cut and (len(durations) > 1 or segments) and layout_mode != "split_2":
         # Ensure edit list fills the planned source budget instead of collapsing to ~10-12s.
         planned_total = _plan_durations(durations, layout_mode=layout_mode, commentary_style=commentary_style, fast_cut=fast_cut)["target_total"]
-        target_body_src = max(14.0, (planned_total - 3.2 + 0.6) * 1.25)
+        target_body_src = max(14.0, (planned_total - HOOK_SECONDS + TRANSITION_SECONDS) * 1.25)
         cur_src = sum(s["end"] - s["start"] for s in segments)
         if not segments or cur_src < target_body_src * 0.75:
             used_by_vid = {i: list(used_ranges.get(i, [])) for i in range(len(durations))}
             if not segments:
-                used_by_vid[hook_video_index] = [(hook_start, hook_start + 3.2)]
+                used_by_vid[hook_video_index] = [(hook_start, hook_start + HOOK_SECONDS)]
             per_vid_chunks: list[list[dict]] = []
             for idx, length in enumerate(durations):
                 taken = sorted(used_by_vid.get(idx, []))
@@ -988,10 +988,10 @@ def analyze_videos(
             if segments:
                 selected = sum(seg["end"] - seg["start"] for seg in segments)
             else:
-                overlap = (max(0.0, min(main_end, hook_start + 3.2) - max(main_start, hook_start))
+                overlap = (max(0.0, min(main_end, hook_start + HOOK_SECONDS) - max(main_start, hook_start))
                            if hook_video_index == 0 else 0.0)
                 selected = main_end - main_start - overlap
-            selected_plan = _plan_durations([selected + 3.2], commentary_style=commentary_style, fast_cut=fast_cut)
+            selected_plan = _plan_durations([selected + HOOK_SECONDS], commentary_style=commentary_style, fast_cut=fast_cut)
             word_budget = min(word_budget, selected_plan["max_words"])
         key_sentence = str(data.get("key_sentence") or "") if commentary_style == "review5" else ""
         cart_request = re.search(r"\b(?:cta|giỏ hàng|giỏ góc trái|kêu gọi mua)\b", hint or "", re.I)

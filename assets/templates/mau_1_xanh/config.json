@@ -15,16 +15,6 @@
       "badge_text_color": [15, 23, 42, 255]
     },
     {
-      "name": "Magazine Micro-Dot (Tạp Chí Cobalt)",
-      "bg_overlay": "bg_overlay_4_magazine_dots.png",
-      "accent_fill": [37, 99, 235, 255],
-      "highlight_text": [29, 78, 216, 255],
-      "text_color": [15, 23, 42, 255],
-      "border_color": [15, 23, 42, 255],
-      "badge_bg": [253, 224, 71, 255],
-      "badge_text_color": [15, 23, 42, 255]
-    },
-    {
       "name": "Lavender Sky (Xanh Tím Khói)",
       "bg_overlay": "bg_overlay_5_lavender_sky.png",
       "accent_fill": [79, 70, 229, 255],

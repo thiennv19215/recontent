@@ -458,7 +458,7 @@ async def cmd_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "off": "off", "tat": "off",
     }
     if val not in mapping:
-        await update.message.reply_text("Chọn: /mode tintuc (3.2s) | /mode thuongmai (Full) | /mode off")
+        await update.message.reply_text("Chọn: /mode tintuc (2.4s) | /mode thuongmai (Full) | /mode off")
         return
     prefs = _get_prefs(update.effective_user.id)
     prefs["overlay_mode"] = mapping[val]

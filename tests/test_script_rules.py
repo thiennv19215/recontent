@@ -38,7 +38,7 @@ class ScriptRulesTests(unittest.TestCase):
     def test_short_review_does_not_force_long_narration(self):
         plan = _plan_durations([10], commentary_style="review5")
         self.assertAlmostEqual(plan["target_total"], 9.4)
-        self.assertLessEqual(plan["max_words"], 24)
+        self.assertLessEqual(plan["max_words"], 28)
         self.assertEqual(_plan_durations([60], commentary_style="review5")["max_words"], 85)
 
     def test_split_uses_parallel_footage(self):

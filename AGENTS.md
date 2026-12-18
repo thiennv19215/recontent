@@ -20,6 +20,19 @@
    - Với `auto_hook_editor.py`, lời tự soạn qua `--commentary` mặc định có CTA. Dùng `--cta-text` để chọn câu riêng, `--no-cta` để giữ nguyên lời hoặc `--content-mode news` cho tin tức. File `--commentary-audio` phải có sẵn phần kết mong muốn.
    - **Tin tức** nêu sự việc chính ngay đầu, tường thuật đúng diễn biến, chỉ dùng chi tiết có căn cứ. Giữ thứ tự sự việc, không thêm lời bán hàng hoặc nhắc giỏ hàng.
 
+## Kiểm tra tin tức trước khi xuất cho TikTok
+
+Áp dụng riêng cho tin tức và bình luận sự việc, kể cả khi chỉ đọc 3 giây đầu rồi trả về tiếng gốc. Đây là quy tắc biên tập nội bộ để giảm rủi ro vi phạm.
+
+- **Tách tin tức khỏi bán hàng.** Tin thuần túy không gắn sản phẩm, giỏ hàng, mã giảm giá hay CTA. Không dùng tai nạn hoặc bi kịch làm đoạn dẫn bán hàng trên TikTok Shop.
+- **Kiểm chứng lời và chữ.** Chỉ mô tả điều thấy rõ hoặc có nguồn đáng tin cậy. Không tự suy đoán nguyên nhân, lỗi, danh tính, thương vong, địa điểm hay thời gian. Không đảo cảnh làm sai diễn biến. Có thể bình luận ngắn, không miệt thị, kích động truy tìm hoặc công kích người trong clip. Ví dụ, dùng “Xe máy băng ngang ngay trước đầu ô tô” thay cho “Đi ẩu gây tai nạn”.
+- **Chọn hình an toàn.** Với tai nạn, bạo lực hoặc hành vi nguy hiểm, ưu tiên cảnh toàn và diễn biến trước sự cố. Cắt bỏ cảnh va chạm gây sốc, máu, vết thương, thi thể hoặc người đang đau đớn. Không phóng to, quay chậm, lặp lại hay thêm hiệu ứng để nhấn mạnh cảnh nguy hiểm. Không cổ vũ bắt chước.
+- **Bảo vệ người trong clip.** Che thông tin riêng tư và các dấu hiệu nhận diện không cần thiết như mặt nạn nhân, trẻ em, biển số, địa chỉ và số điện thoại. Kiểm tra cả lời nói có thể làm lộ thông tin này.
+- **Rà toàn bộ bản xuất.** Xem lại ảnh bìa ở giây 1,8, thẻ, phụ đề, hình và âm thanh đến cuối, nhất là đoạn sau khi ẩn bảng. Cắt hoặc tắt tiếng chửi bới, đe dọa và âm thanh gây sốc. Nếu dùng hình hoặc giọng AI chân thực, nhắc người đăng gắn nhãn AI khi thuộc diện bắt buộc. Không giả lời nhân chứng hoặc dựng giả sự kiện.
+- **Nếu còn rủi ro**, thay cảnh, sửa lời hoặc bỏ phần chưa kiểm chứng rồi kiểm tra lại. Nếu không thể giữ đúng sự việc bằng phần an toàn, giữ nguồn và báo rõ đoạn cần xử lý trước khi đăng. Không coi làm mờ hoặc thêm cảnh báo là đủ để đăng cảnh gây sốc.
+
+Khi cần đối chiếu, xem [Tiêu chuẩn Cộng đồng TikTok](https://www.tiktok.com/community-guidelines/vi/) và, với nội dung thương mại, [Chính sách nội dung TikTok Shop Việt Nam](https://seller-vn.tiktok.com/university/essay?knowledge_id=10008396) cùng [hướng dẫn về nội dung gây sốc](https://seller-vn.tiktok.com/university/essay?knowledge_id=10011540).
+
 ## Chuẩn thẻ chung
 
 Với Thien Review và Thu Review, nền chuyển dần từ trong suốt tại y = 925 px đến kín tại y = 1160 px, thay cho mốc 1020 px trong hướng dẫn cũ. Video bán hàng giữ bảng liên tục từ đầu đến hết CTA, kể cả khi chia đôi, trừ khi người dùng yêu cầu khác.

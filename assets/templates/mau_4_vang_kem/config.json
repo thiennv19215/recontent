@@ -16,26 +16,6 @@
       "badge_text_color": [88, 38, 112, 255]
     },
     {
-      "name": "Sổ Tay Kẻ Ô (Xanh Bơ)",
-      "bg_overlay": "bg_overlay_3_grid_notebook.png",
-      "accent_fill": [138, 188, 122, 255],
-      "highlight_text": [42, 128, 56, 255],
-      "text_color": [32, 54, 34, 255],
-      "border_color": [68, 105, 64, 255],
-      "badge_bg": [232, 246, 224, 255],
-      "badge_text_color": [38, 86, 42, 255]
-    },
-    {
-      "name": "Vân Đá Terrazzo (Kem Sữa)",
-      "bg_overlay": "bg_overlay_6_terrazzo.png",
-      "accent_fill": [212, 158, 124, 255],
-      "highlight_text": [172, 82, 42, 255],
-      "text_color": [54, 38, 28, 255],
-      "border_color": [115, 76, 52, 255],
-      "badge_bg": [250, 236, 224, 255],
-      "badge_text_color": [102, 56, 32, 255]
-    },
-    {
       "name": "Mây Mềm & Sao (Xanh Trời Nhạt)",
       "bg_overlay": "bg_overlay_9_soft_clouds.png",
       "accent_fill": [118, 178, 228, 255],

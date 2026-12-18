@@ -12,7 +12,7 @@ description: >-
 ## 1. Chọn cảnh và tính thời lượng
 
 - Xem trực tiếp hoặc xem ảnh trích 1 khung hình mỗi giây phủ hết từng nguồn. Đánh dấu mốc thao tác rõ, phản ứng, chi tiết sản phẩm và kết quả. Cắt nhẹ phần rung, mờ, lặp, khoảng lặng hoặc động tác thừa.
-- Lấy 3,2 giây đắt giá ở giữa hoặc cuối làm hook, tránh lấy từ giây 0. Loại đoạn đã dùng khỏi phần thân. Chuyển sang góc khác bằng `zoomin` dài 0,6 giây, bắt đầu ở giây 2,6 và kết thúc ở giây 3,2. Khi cộng thời lượng, trừ phần chồng hình một lần.
+- Lấy 2,4 giây đắt giá ở giữa hoặc cuối làm hook, tránh lấy từ giây 0. Loại đoạn đã dùng khỏi phần thân. Chuyển sang góc khác bằng `zoomin` dài 0,6 giây, bắt đầu ở giây 1,8 và kết thúc ở giây 2,4. Khi cộng thời lượng, trừ phần chồng hình một lần.
 - Ưu tiên 2–3 nguồn khác cảnh cho video 18–25 giây. Với video bán hàng, nhắm tối thiểu 15 giây khi đủ hình. Một nguồn khoảng 10 giây thì giữ độ dài tự nhiên, thường 10–14 giây hoặc ngắn hơn nếu cần. Rút lời cho vừa cảnh, kể cả ở chế độ review.
 - Giữ thứ tự các bước và cảnh trước–sau. Có thể đổi từng cặp khi có từ 4 cảnh độc lập. **Mặc định là có cắt nhanh** ở phần thân theo nhịp `1.2–2.3` giây/cảnh (biến thiên tự nhiên: xen kẽ chuyển cảnh `1.2–1.4` giây với thao tác `1.8–2.3` giây đúng lúc đổi góc/xong thao tác, không cắt đều tăm tắp). Nếu người dùng bảo **không cần cắt** thì giữ nguyên cảnh gốc không cắt nhỏ; nếu chỉ tắt cắt nhanh thì giữ nhịp tự nhiên `2.5–4.5` giây/cảnh. Với góc tĩnh dài (khi đang bật cắt), chia nhịp và xen phóng nhẹ 8%, tối đa 1,22×. Không cắt ngang thao tác, phóng sát mặt hoặc tạo rung.
 - Tốc độ mục tiêu cho phần thân có thoại và giọng đọc là 1,3×. Có thể hạ tốc độ hình về 1,04–1,25× để giữ thao tác. Video thường không thoại dùng 1,2×. Đo thời lượng sau chuyển cảnh và chỉnh tốc độ trước khi chốt số từ.
@@ -23,7 +23,7 @@ Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ng�
 
 | Phần | Cách viết |
 |---|---|
-| Hook | Một câu 9–13 từ, đọc vừa 3,2 giây. Chọn một chi tiết gây tò mò, nỗi phiền cụ thể hoặc kết quả bất ngờ có trên hình. Không chào hỏi hay gán xu hướng thiếu căn cứ. |
+| Hook | Một câu 7–10 từ, đọc vừa 2,4 giây. Chọn một chi tiết gây tò mò, nỗi phiền cụ thể hoặc kết quả bất ngờ có trên hình. Không chào hỏi hay gán xu hướng thiếu căn cứ. |
 | Demo | Nối ngay bằng ý mới. Tả thao tác đang diễn ra, tập trung vào 1–2 lợi ích thấy được. Chỉ so sánh khi có cơ sở. |
 | Kết quả | Cho thấy điều thay đổi sau thao tác. Đừng bịa trải nghiệm, độ bền hay liệt kê thông số như mô tả trên sàn. |
 | CTA | Chốt mềm theo tình huống, gợi ý chọn phân loại, chỉ giỏ hàng khi phù hợp hoặc để kết quả tự khép lại. |
@@ -37,7 +37,7 @@ Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ng�
 
 ## 3. Căn hình và thẻ
 
-Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Lấy bảng xanh làm chuẩn chung cho thẻ sản phẩm và CTA của cả hai kênh trên khung 1080×1920. Giữ thẻ tại x=68–1012, y=1160–1590 (944×430 px chưa tính bóng), chuyển dần sang nền từ y=1020 đến y=1160. Giữ thẻ cố định khi thay chữ, căn giữa và dàn dòng cân đối. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 2,7 đến 3,2.
+Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Lấy bảng xanh làm chuẩn chung cho thẻ sản phẩm và CTA của cả hai kênh trên khung 1080×1920. Giữ thẻ tại x=68–1012, y=1160–1590 (944×430 px chưa tính bóng), chuyển dần sang nền từ y=1020 đến y=1160. Giữ thẻ cố định khi thay chữ, căn giữa và dàn dòng cân đối. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 1,9 đến 2,4.
 
 - **Thien Review** mặc định dùng `mau_1_xanh/`. Chọn ngẫu nhiên một trong 3 nền `bg_variants` trong `config.json` (`bg_overlay_1_ice_mint_aura.png`, `bg_overlay_4_magazine_dots.png`, `bg_overlay_5_lavender_sky.png`) cùng bộ màu thẻ tương ứng một lần cho mỗi video. Giữ thẻ chuẩn chung x=68–1012, y=1160–1590, nhãn vàng `THIEN REVIEW` và thanh nhấn góc phải khi chuyển sang CTA. Tầng 1 ghi tên ngắn sản phẩm IN HOA, đặt 2–4 từ khóa hook trong `{...}` để tô màu nổi bật theo biến thể; sau `||`, tầng 2 bổ sung chi tiết mới.
 - **Thu Review** dùng `mau_4_vang_kem/`. Chọn ngẫu nhiên một trong 5 nền `bg_variants` trong `config.json` cùng bộ màu tương ứng một lần cho mỗi video. Giữ nền đã chọn, thẻ chuẩn chung, nhãn `THU REVIEW` và hai chibi khi chuyển sang CTA. Đặt nội dung thành một khối 3–4 dòng căn giữa trong thẻ.

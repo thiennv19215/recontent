@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from bot.duration_planner import hook_tempo, split_target
+from bot.duration_planner import HOOK_SECONDS, hook_tempo, split_target
 from create_hook_overlay import CARD_TOP
 
 
@@ -63,7 +63,7 @@ def render_split_screen_video(
     mute_original: bool = True,
     use_lofi: bool = False,
     hook_start: float = 0.0,
-    hook_dur: float = 3.2,
+    hook_dur: float = HOOK_SECONDS,
     skip_hook_voice: bool = False,
     subject_y_pct: float = 0.48,
     cn_sub_y_pct: float = 1.0,

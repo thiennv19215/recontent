@@ -69,7 +69,7 @@ RM_NAMES = {
     "color_only": "Chỉ đổi màu (Sạch)",
 }
 COL_NAMES = {"natural_warm": "Sáng tự nhiên", "dark_matte": "Đen mờ"}
-OV_NAMES = {"full": "Full video", "hook_3s": "3.2s đầu", "off": "Không phủ"}
+OV_NAMES = {"full": "Full video", "hook_3s": "2.4s đầu", "off": "Không phủ"}
 FLIP_NAMES = {
     "off": "Không lật",
     "hflip": "Lật cả video",
@@ -166,7 +166,7 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
             f"• 🤖 AI tự viết thẻ và lời thoại theo mục {SCRIPT_STYLE_NAMES[style]}.\n"
             "• 🪞 2 video song song: Ghép 2 clip chạy song song + thoại AI\n"
             "• 📝 Viết lại thoại gốc: Bóc thoại gốc rồi paraphrase ~20–30% cho tự nhiên\n"
-            "• ⚡ Chỉ Hook 3s đầu: Chỉ đọc câu mở 3.2s đầu + gắn thẻ\n"
+            "• ⚡ Chỉ Hook đầu: Chỉ đọc câu mở 2.4s đầu + gắn thẻ\n"
             "• 🎤 Tự nhập / Gửi audio: Tự gõ tiêu đề, kịch bản hoặc gửi file thu âm riêng\n"
             "• 🎨 Chỉ đổi màu (Sạch): Chỉ lọc màu & xóa metadata, không chèn chữ/giọng"
         )
@@ -236,8 +236,8 @@ def build_video_settings_card(prefs: dict[str, str], root: Path, submenu: str = 
         text = (
             "✨ CHỌN CHẾ ĐỘ CHUYỂN CẢNH\n"
             f"Đang dùng: {TRANS_NAMES.get(trans, trans)}\n\n"
-            "• Zoom In / Mờ dần / Trượt ngang / Cắt thẳng: cố định kiểu chuyển tại 3.2s\n"
-            "• 🎲 Ngẫu nhiên: mỗi video tự chọn ngẫu nhiên kiểu chuyển 3.2s"
+            "• Zoom In / Mờ dần / Trượt ngang / Cắt thẳng: cố định kiểu chuyển tại 2.4s\n"
+            "• 🎲 Ngẫu nhiên: mỗi video tự chọn ngẫu nhiên kiểu chuyển 2.4s"
         )
         keyboard = [
             [
