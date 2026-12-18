@@ -39,6 +39,8 @@ Với Thien Review và Thu Review, nền chuyển dần từ trong suốt tại 
 
 Lấy bảng xanh Thien Review làm chuẩn trên khung 1080×1920. Thẻ sản phẩm và CTA của cả hai kênh, kể cả khi chia đôi, có mép trái 68, phải 1012, trên 1160, dưới 1590 px (rộng 944, cao 430 px, chưa tính bóng). Giữ cùng vị trí khi đổi chữ. Thu Review giữ nền, màu và hai chibi của biến thể đã chọn suốt video. Dùng cấu hình hiện hành thay cho ảnh mẫu cũ.
 
+**Đẩy sản phẩm lên cao tránh bị che.** Trước khi xuất bản cuối, kiểm tra lưới khung hình toàn bộ các cảnh. Nếu sản phẩm hoặc thao tác chính nằm thấp, chạm dải mờ chuyển nền (`y = 925–1160 px`) hay bị thẻ che, chỉ đẩy/dịch khung sản phẩm lên trên để chủ thể nằm gọn trong vùng sáng phía trên (`y = 0–925 px`), **không cắt nền** hay cắt xén nội dung gốc của video. Không kéo dãn làm méo hình; phần đáy ẩn tự nhiên sau thẻ nền.
+
 ## Bàn giao và dọn dẹp
 
 Lưu trong `output_videos/<YYYY-MM-DD>/<tên_video>/` theo ngày làm việc.
