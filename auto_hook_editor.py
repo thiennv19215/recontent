@@ -37,6 +37,13 @@ if sys.platform == "win32":
 ROOT = Path(__file__).resolve().parent
 COMMERCIAL_MUSIC_PATH = ROOT / "assets" / "music" / "commercial_upbeat.mp3"
 LOFI_PATH = COMMERCIAL_MUSIC_PATH if COMMERCIAL_MUSIC_PATH.exists() else (ROOT / "assets" / "music" / "lofi_chill.mp3")
+
+
+def _pick_bg_music() -> Path:
+    """Pick a random MP3 from assets/music/ when available."""
+    music_dir = ROOT / "assets" / "music"
+    pool = sorted(music_dir.glob("*.mp3")) if music_dir.exists() else []
+    return random.choice(pool) if pool else LOFI_PATH
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
 
 
@@ -335,8 +342,9 @@ def render_clean_reup_video(
     next_idx = 1
     lofi_idx = None
     comm_idx = None
-    if use_lofi and LOFI_PATH.exists():
-        cmd.extend(["-stream_loop", "-1", "-i", str(LOFI_PATH)])
+    bg_music_path = _pick_bg_music()
+    if use_lofi and bg_music_path.exists():
+        cmd.extend(["-stream_loop", "-1", "-i", str(bg_music_path)])
         lofi_idx = next_idx
         next_idx += 1
     if commentary_mp3 and commentary_mp3.exists():
@@ -354,7 +362,7 @@ def render_clean_reup_video(
 
     mix_tags = ["[aorig]"]
     if lofi_idx is not None:
-        lofi_vol = 0.10 if comm_idx is not None else 0.12
+        lofi_vol = 0.25
         filters.append(f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f}[alofi];")
         mix_tags.append("[alofi]")
     if comm_idx is not None:
@@ -626,9 +634,7 @@ def _render_hook_video_impl(
         "-loop", "1", "-i", str(overlay_png),
     ]
 
-    music_dir = ROOT / "assets" / "music"
-    music_pool = sorted(music_dir.glob("*.mp3")) if music_dir.exists() else []
-    bg_music_path = random.choice(music_pool) if music_pool else LOFI_PATH
+    bg_music_path = _pick_bg_music()
     lofi_active = use_lofi and bg_music_path.exists()
     next_idx = 4
     lofi_idx = None
@@ -915,7 +921,7 @@ def _render_hook_video_impl(
 
         if lofi_idx is not None:
             lofi_fade_st = max(0.0, actual_hook_dur - 0.4)
-            lofi_vol = 0.10 if comm_idx is not None else 0.12
+            lofi_vol = 0.25
             filters.append(
                 f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f},"
                 f"afade=t=in:st={lofi_fade_st:.2f}:d=0.6[alofi];"

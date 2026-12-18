@@ -174,8 +174,9 @@ def render_split_screen_video(
         cmd.extend(["-i", str(commentary_mp3)])
         comm_idx = next_idx
         next_idx += 1
-    if use_lofi and ahe.LOFI_PATH.exists():
-        cmd.extend(["-stream_loop", "-1", "-i", str(ahe.LOFI_PATH)])
+    bg_music_path = ahe._pick_bg_music()
+    if use_lofi and bg_music_path.exists():
+        cmd.extend(["-stream_loop", "-1", "-i", str(bg_music_path)])
         lofi_idx = next_idx
         next_idx += 1
 
@@ -230,7 +231,7 @@ def render_split_screen_video(
 
     if lofi_idx is not None:
         filters.append(
-            f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[alofi];"
+            f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.25[alofi];"
         )
         audio_inputs.append("[alofi]")
 
