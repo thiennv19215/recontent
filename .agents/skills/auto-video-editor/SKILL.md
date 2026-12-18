@@ -26,7 +26,22 @@ Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ng�
 | Hook | Một câu 7–10 từ, đọc vừa 2,4 giây. Chọn một chi tiết gây tò mò, nỗi phiền cụ thể hoặc kết quả bất ngờ có trên hình. Không chào hỏi hay gán xu hướng thiếu căn cứ. |
 | Demo | Nối ngay bằng ý mới. Tả thao tác đang diễn ra, tập trung vào 1–2 lợi ích thấy được. Chỉ so sánh khi có cơ sở. |
 | Kết quả | Cho thấy điều thay đổi sau thao tác. Đừng bịa trải nghiệm, độ bền hay liệt kê thông số như mô tả trên sàn. |
-| CTA | Chốt mềm theo tình huống, gợi ý chọn phân loại, chỉ giỏ hàng khi phù hợp hoặc để kết quả tự khép lại. |
+| CTA | Kết bằng 1 câu hỏi mềm (Soft CTA) gợi đồng cảm/tò mò để kích thích bình luận và xem lại; chỉ thay bằng CTA giỏ hàng khi người dùng yêu cầu chốt giỏ hàng trực tiếp. |
+
+### Cấu trúc kịch bản lời thoại (Form PAS + Soft CTA)
+Viết lời thoại khẩu ngữ tự nhiên, nhịp liền mạch (16–22 giây) theo đúng 5 nhịp sau, câu nào nói tới đâu thì khớp đúng cảnh quay tới đó:
+
+1. **Hook tình huống / nỗi đau (0–3s, dưới 3 giây):** Mở đầu bằng 1 câu hỏi hoặc nhận xét đánh trúng bất tiện đời thường (lười, chật, vướng, lạnh, mất thời gian…) khiến người xem thấy mình trong đó.
+2. **Giải pháp ngắn (2s):** Chuyển thẳng sang sản phẩm bằng 1 câu ngắn gọn (ví dụ: *"Có ngay [tên ngắn sản phẩm] này là gọn ngay."*).
+3. **Demo tính năng cốt lõi (7–10s):** Nêu 2–3 điểm thực tế nhìn thấy được trong clip (chất liệu, kích thước, cơ chế dùng, độ chắc chắn…). Mỗi ý tương ứng đúng 1–2 cảnh cắt nhanh (1.2–2.0s/cảnh).
+4. **Ngữ cảnh dùng & lợi ích cảm xúc (2–3s):** Kể ngắn sản phẩm hợp dùng ở đâu (phòng ngủ, bàn làm việc, mang đi làm/du lịch…) và mang lại cảm giác gì (gọn, rảnh tay, yên tâm, đỡ phiền).
+5. **Kết câu hỏi mềm / Soft CTA (2–3s):** Kết bằng 1 câu hỏi vui, gợi đồng cảm hoặc tò mò để kích thích bình luận và xem lại; tránh hô thúc ép mua hàng lộ liễu.
+
+**Ràng buộc lời thoại:**
+- Giữ quy tắc sạch quảng cáo: không giá tiền, không từ chỉ giá ("rẻ", "đắt", "hời", "cành", "xu", "tiết kiệm"), không khuyến mãi/freeship.
+- Tránh từ sáo rỗng: "siêu phẩm", "chân ái", "nâng tầm", "hỗ trợ", "cá nhân mình thấy", "dùng khá tiện", "các bạn", "bạn nào".
+- Phiên âm số và đơn vị bằng chữ để TTS đọc tự nhiên (ví dụ: "hai mươi oát", "hai cổng", "một trăm phần trăm").
+- Nếu người dùng có yêu cầu chốt giỏ hàng trực tiếp thì mới thay nhịp 5 bằng CTA giỏ hàng.
 
 Ước lượng 3,8–4,3 từ/giây sau chỉnh tốc độ. Lấy thời gian thực còn lại sau giọng hook và nhịp thở để tính cả thân lẫn CTA. Ưu tiên câu ngắn, một ý mỗi nhịp, xen câu dài hơn khi nói tự nhiên. Khi dư lời, bỏ câu dẫn, cảm thán và ý trùng trước khi rút phần demo.
 
