@@ -362,7 +362,7 @@ def render_clean_reup_video(
 
     mix_tags = ["[aorig]"]
     if lofi_idx is not None:
-        lofi_vol = 0.15
+        lofi_vol = 0.20
         filters.append(f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f}[alofi];")
         mix_tags.append("[alofi]")
     if comm_idx is not None:
@@ -921,7 +921,7 @@ def _render_hook_video_impl(
 
         if lofi_idx is not None:
             lofi_fade_st = max(0.0, actual_hook_dur - 0.4)
-            lofi_vol = 0.15
+            lofi_vol = 0.20
             filters.append(
                 f"[{lofi_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={lofi_vol:.2f},"
                 f"afade=t=in:st={lofi_fade_st:.2f}:d=0.6[alofi];"
