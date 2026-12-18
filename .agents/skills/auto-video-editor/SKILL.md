@@ -38,24 +38,22 @@ Viết lời thoại khẩu ngữ tự nhiên, nhịp liền mạch (16–22 gi�
 5. **Kết câu hỏi mềm / Soft CTA (2–3s):** Kết bằng 1 câu hỏi vui, gợi đồng cảm hoặc tò mò để kích thích bình luận và xem lại; tránh hô thúc ép mua hàng lộ liễu.
 
 **Ràng buộc lời thoại:**
-- Giữ quy tắc sạch quảng cáo: không giá tiền, không từ chỉ giá ("rẻ", "đắt", "hời", "cành", "xu", "tiết kiệm"), không khuyến mãi/freeship.
-- Tránh từ sáo rỗng: "siêu phẩm", "chân ái", "nâng tầm", "hỗ trợ", "cá nhân mình thấy", "dùng khá tiện", "các bạn", "bạn nào".
-- Phiên âm số và đơn vị bằng chữ để TTS đọc tự nhiên (ví dụ: "hai mươi oát", "hai cổng", "một trăm phần trăm").
+- Giữ quy tắc sạch quảng cáo: lọc giá số, ví von giá, từ chỉ giá ("rẻ", "đắt", "hời", "cành", "xu", "tiết kiệm"), khuyến mãi/freeship, đường dẫn, số điện thoại, mã QR và lời mời liên hệ ngoài sàn.
+- Tránh khẳng định tuyệt đối, phóng đại y tế, so sánh nhất và từ sáo rỗng: "siêu phẩm", "chân ái", "nâng tầm", "hỗ trợ", "cá nhân mình thấy", "dùng khá tiện", "các bạn", "bạn nào" (hạn chế "các bác"; có thể vào thẳng cảnh hoặc gọi "mọi người", "chị em", "anh em").
+- Dùng tiếng Việt dễ đọc, tránh tiếng Anh và viết tắt; phiên âm số và đơn vị bằng chữ để TTS đọc tự nhiên (ví dụ: "hai mươi oát", "hai cổng", "một trăm phần trăm").
 - Nếu người dùng có yêu cầu chốt giỏ hàng trực tiếp thì mới thay nhịp 5 bằng CTA giỏ hàng.
 
 Ước lượng 3,8–4,3 từ/giây sau chỉnh tốc độ. Lấy thời gian thực còn lại sau giọng hook và nhịp thở để tính cả thân lẫn CTA. Ưu tiên câu ngắn, một ý mỗi nhịp, xen câu dài hơn khi nói tự nhiên. Khi dư lời, bỏ câu dẫn, cảm thán và ý trùng trước khi rút phần demo.
 
-- Dùng tiếng Việt dễ đọc, viết rõ đơn vị, tránh tiếng Anh và viết tắt trong lời đọc. Có thể vào thẳng cảnh hoặc gọi “mọi người”, “chị em”, “anh em”. Hạn chế “các bác”, tránh “các bạn”, “bạn nào”.
 - **Review trực diện** khi được yêu cầu. Nhắm 22–30 giây, phần thân 65–85 từ nếu đủ cảnh. Vào thẳng thử nghiệm, nhận xét 1–2 điểm cụ thể, chốt một câu mời bấm giỏ hàng góc trái. Không mở bằng “Chia buồn”.
 - **Viết lại nhẹ** khi được yêu cầu. Nghe và bóc thoại gốc, đổi khoảng 20–30% cách diễn đạt, giữ cấu trúc và nhịp.
-- **Kiểm tra toàn bộ thẻ, hook, thân và câu cuối.** Lọc giá số, ví von giá, từ “rẻ”, “đắt”, “hời”, khuyến mãi, đường dẫn, số điện thoại, mã QR và lời mời liên hệ ngoài sàn. Tránh khẳng định tuyệt đối, phóng đại y tế, so sánh nhất, “siêu phẩm”, “chân ái”, “nâng tầm”, “hỗ trợ”, “cá nhân mình thấy”, “dùng khá tiện”.
 
 ## 3. Căn hình và thẻ
 
-Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Lấy bảng xanh làm chuẩn chung cho thẻ sản phẩm và CTA của cả hai kênh trên khung 1080×1920. Giữ thẻ tại x=68–1012, y=1160–1590 (944×430 px chưa tính bóng), chuyển dần sang nền từ y=1020 đến y=1160. Giữ thẻ cố định khi thay chữ, căn giữa và dàn dòng cân đối. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 1,9 đến 2,4.
+Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets/templates/`. Font nằm tại `assets/fonts/`. Lấy bảng xanh làm chuẩn chung cho thẻ sản phẩm và CTA của cả hai kênh trên khung 1080×1920. Giữ thẻ tại x=68–1012, y=1160–1590 (944×430 px chưa tính bóng), chuyển dần sang nền từ y=925 đến y=1160. Giữ thẻ cố định khi thay chữ, căn giữa và dàn dòng cân đối. Khi được yêu cầu chỉ hiện hook, làm mờ dần từ giây 1,9 đến 2,4.
 
-- **Thien Review** mặc định dùng `mau_1_xanh/`. Chọn ngẫu nhiên một trong 3 nền `bg_variants` trong `config.json` (`bg_overlay_1_ice_mint_aura.png`, `bg_overlay_4_magazine_dots.png`, `bg_overlay_5_lavender_sky.png`) cùng bộ màu thẻ tương ứng một lần cho mỗi video. Giữ thẻ chuẩn chung x=68–1012, y=1160–1590, nhãn vàng `THIEN REVIEW` và thanh nhấn góc phải khi chuyển sang CTA. Tầng 1 ghi tên ngắn sản phẩm IN HOA, đặt 2–4 từ khóa hook trong `{...}` để tô màu nổi bật theo biến thể; sau `||`, tầng 2 bổ sung chi tiết mới.
-- **Thu Review** dùng `mau_4_vang_kem/`. Chọn ngẫu nhiên một trong 5 nền `bg_variants` trong `config.json` cùng bộ màu tương ứng một lần cho mỗi video. Giữ nền đã chọn, thẻ chuẩn chung, nhãn `THU REVIEW` và hai chibi khi chuyển sang CTA. Đặt nội dung thành một khối 3–4 dòng căn giữa trong thẻ.
+- **Thien Review** mặc định dùng `mau_1_xanh/`. Chọn ngẫu nhiên một trong 2 nền `bg_variants` trong `config.json` (`bg_overlay_1_ice_mint_aura.png`, `bg_overlay_5_lavender_sky.png`) cùng bộ màu thẻ tương ứng một lần cho mỗi video. Giữ thẻ chuẩn chung x=68–1012, y=1160–1590, nhãn vàng `THIEN REVIEW` và thanh nhấn góc phải khi chuyển sang CTA. Tầng 1 ghi tên ngắn sản phẩm IN HOA, đặt 2–4 từ khóa hook trong `{...}` để tô màu nổi bật theo biến thể; sau `||`, tầng 2 bổ sung chi tiết mới.
+- **Thu Review** dùng `mau_4_vang_kem/`. Chọn ngẫu nhiên một trong 2 nền `bg_variants` trong `config.json` (`bg_overlay_4_aura_blur.png`, `bg_overlay_9_soft_clouds.png`) cùng bộ màu tương ứng một lần cho mỗi video. Giữ nền đã chọn, thẻ chuẩn chung, nhãn `THU REVIEW` và hai chibi khi chuyển sang CTA. Đặt nội dung thành một khối 3–4 dòng căn giữa trong thẻ.
 - **28 Entertainment** chỉ khi được yêu cầu. Theo `assets/templates/reference_layout_28_entertainment.md`, thay nội dung mẫu bằng nội dung video.
 - **Chia đôi** khi được yêu cầu (`split_2`). Hai ô 539×1310, rãnh 2 px `#0B0E14`. Giữ thẻ chuẩn chung y=1160–1590, phần cuối hai ô nằm sau nền. Căn nội dung chính mỗi bên gần y=600. Nếu chỉ có một clip, dùng hai nửa khác nhau, lật ngang nửa phải. Dùng màu `natural_warm`.
 

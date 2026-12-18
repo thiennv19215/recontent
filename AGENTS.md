@@ -24,7 +24,7 @@
 
 ## Kiểm tra tin tức trước khi xuất cho TikTok
 
-Áp dụng riêng cho tin tức và bình luận sự việc, kể cả khi chỉ đọc 3 giây đầu rồi trả về tiếng gốc. Đây là quy tắc biên tập nội bộ để giảm rủi ro vi phạm.
+Áp dụng riêng cho tin tức và bình luận sự việc, kể cả khi chỉ đọc 2,4 giây đầu rồi trả về tiếng gốc. Đây là quy tắc biên tập nội bộ để giảm rủi ro vi phạm.
 
 - **Tách tin tức khỏi bán hàng.** Tin thuần túy không gắn sản phẩm, giỏ hàng, mã giảm giá hay CTA. Không dùng tai nạn hoặc bi kịch làm đoạn dẫn bán hàng trên TikTok Shop.
 - **Kiểm chứng lời và chữ.** Chỉ mô tả điều thấy rõ hoặc có nguồn đáng tin cậy. Không tự suy đoán nguyên nhân, lỗi, danh tính, thương vong, địa điểm hay thời gian. Không đảo cảnh làm sai diễn biến. Có thể bình luận ngắn, không miệt thị, kích động truy tìm hoặc công kích người trong clip. Ví dụ, dùng “Xe máy băng ngang ngay trước đầu ô tô” thay cho “Đi ẩu gây tai nạn”.
