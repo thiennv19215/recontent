@@ -41,7 +41,7 @@ Khi cần đối chiếu, xem [Tiêu chuẩn Cộng đồng TikTok](https://www.
 
 ## Chuẩn thẻ chung
 
-Với Thien Review và Thu Review, nền chuyển dần từ trong suốt tại y = 925 px đến kín tại y = 1160 px, thay cho mốc 1020 px trong hướng dẫn cũ. Video bán hàng giữ bảng liên tục từ đầu đến hết CTA, kể cả khi chia đôi, trừ khi người dùng yêu cầu khác.
+Với Thien Review và Thu Review, giữ vùng sáng nửa trên (`y = 0–925 px`) sạch 100% (`alpha = 0`), và áp dụng dải chuyển mờ tuyến tính **`y = 925 → 1160 px`** (`alpha = round(255 * (y - 925) / (1160 - 925))`) hòa vào màu nền gốc của chính template đó (không dùng dải gắt từ `y = 1050`), đạt kín `alpha = 255` tại `y = 1160 px`. Video bán hàng giữ bảng liên tục từ đầu đến hết CTA, kể cả khi chia đôi, trừ khi người dùng yêu cầu khác.
 
 Lấy bảng xanh Thien Review làm chuẩn trên khung 1080×1920. Thẻ sản phẩm và CTA của cả hai kênh, kể cả khi chia đôi, có mép trái 68, phải 1012, trên 1160, dưới 1590 px (rộng 944, cao 430 px, chưa tính bóng). Giữ cùng vị trí khi đổi chữ. Thu Review giữ nền, màu và hai chibi của biến thể đã chọn suốt video. Dùng cấu hình hiện hành thay cho ảnh mẫu cũ.
 

@@ -358,6 +358,16 @@ def _paint_card_text(draw, rows, cfg, left, right, top, bottom):
         y += row.height
 
 
+def build_smoothstep_fade_band(width: int, fade_height: int) -> Image.Image:
+    """Build a vertical linear alpha ramp (0 -> 255) of height `fade_height`."""
+    if fade_height <= 0:
+        return Image.new("L", (width, 1), 255)
+    col = Image.new("L", (1, fade_height))
+    ramp = [int(round(255.0 * row / fade_height)) for row in range(fade_height)]
+    col.putdata(ramp)
+    return col.resize((width, fade_height), Image.Resampling.NEAREST)
+
+
 def make_card_overlay(
     output: Path,
     text: str,
@@ -377,13 +387,14 @@ def make_card_overlay(
     else:
         image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
-    if bg_path is None and template in {"mau_1_xanh", "mau_4_vang_kem"} and 140 <= top_y <= height:
-        # Keep the fade aligned with the card when a custom top is supplied.
+    template_id = cfg.get("id", template)
+    if template_id in {"mau_1_xanh", "mau_4_vang_kem"} and 140 <= top_y <= height:
+        # Smoothstep alpha ramp from FADE_START_Y (925) -> CARD_TOP (1160)
         fade_height = min(top_y, CARD_TOP - FADE_START_Y)
         fade_start = top_y - fade_height
         alpha = image.getchannel("A")
         alpha.paste(0, (0, 0, width, fade_start))
-        alpha.paste(Image.linear_gradient("L").resize((width, fade_height)), (0, fade_start))
+        alpha.paste(build_smoothstep_fade_band(width, fade_height), (0, fade_start))
         alpha.paste(255, (0, top_y, width, height))
         image.putalpha(alpha)
 
