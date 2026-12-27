@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 
 ROOT = Path(__file__).resolve().parent
@@ -127,6 +127,7 @@ def resolve_template_config(template: str | None, theme: str) -> dict:
                     data = {**data, **random.choice(valid)}
             return {
                 "bg_template": tpl_dir / data.get("bg_overlay", "bg_overlay.png"),
+                "background_gradient": data.get("background_gradient"),
                 "accent_fill": tuple(data.get("accent_fill", [12, 168, 102, 255])),
                 "highlight_text": tuple(data.get("highlight_text", [6, 128, 76, 255])),
                 "text_color": tuple(data.get("text_color", [17, 17, 17, 255])),
@@ -389,13 +390,21 @@ def make_card_overlay(
 
     template_id = cfg.get("id", template)
     if template_id in {"mau_1_xanh", "mau_4_vang_kem"} and 140 <= top_y <= height:
-        # Smoothstep alpha ramp from FADE_START_Y (925) -> CARD_TOP (1160)
-        fade_height = min(top_y, CARD_TOP - FADE_START_Y)
-        fade_start = top_y - fade_height
+        gradient = cfg.get("background_gradient") if template_id == "mau_1_xanh" else None
+        if gradient:
+            fade_start, fade_end = gradient["start_y"], gradient["end_y"]
+            # Extend the template's green pixels over the transparent black rows.
+            band = image.crop((0, gradient["color_source_y"], width, fade_end)).convert("RGB")
+            band = band.filter(ImageFilter.GaussianBlur(36))
+            image.paste(band.resize((width, fade_end - fade_start)), (0, fade_start))
+        else:
+            fade_end = top_y
+            fade_start = top_y - min(top_y, CARD_TOP - FADE_START_Y)
+        fade_height = fade_end - fade_start
         alpha = image.getchannel("A")
         alpha.paste(0, (0, 0, width, fade_start))
         alpha.paste(build_smoothstep_fade_band(width, fade_height), (0, fade_start))
-        alpha.paste(255, (0, top_y, width, height))
+        alpha.paste(255, (0, fade_end, width, height))
         image.putalpha(alpha)
 
     draw = ImageDraw.Draw(image)
