@@ -2,6 +2,13 @@
   "id": "mau_1_xanh",
   "name": "Kênh 1 - Thien Review (Đa nền)",
   "layout": "headline",
+  "background_gradient": {
+    "start_y": 925,
+    "end_y": 1280,
+    "color_source_y": 1280,
+    "curve": "smoothstep",
+    "instruction": "Kênh 1 dùng dải này thay cho mốc chung 925–1160 px. Trên khung 1080×1920, giữ nền trong suốt đến start_y (y=925), tăng độ phủ mượt theo smoothstep (3t^2 - 2t^3) từ 0% đến 100% tại end_y (y=1280), sát chữ THIEN REVIEW. Thay alpha gốc của PNG (ép alpha=255 từ end_y trở xuống), lấy đúng màu xanh tại end_y (y=1280) phủ toàn dải để triệt tiêu vệt cấn ngang ở ranh giới. Giữ hình video liên tục đến end_y, không làm nhòe video. Vẽ chữ sau khi phủ nền."
+  },
   "bg_overlay": "bg_overlay_city_soft.png",
   "bg_variants": [
     {

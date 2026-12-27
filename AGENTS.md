@@ -2,6 +2,8 @@
 
 ## Phạm vi
 
+- Riêng kênh 1 Thien Review, khi dựng và kiểm tra vùng chuyển nền, ưu tiên `background_gradient` (`start_y: 925`, `end_y: 1280`, `curve: smoothstep` `3t² - 2t³`, lấy màu tại `color_source_y: 1280` và ép `alpha = 255` từ `end_y` trở xuống) trong [cấu hình kênh 1](assets/templates/mau_1_xanh/config.json) để vùng sáng trên thoáng (`y = 0–925`) và chuyển nền mượt, không bị vệt cấn ngang tại `y = 1280`. Các kênh khác giữ quy tắc chung.
+
 - Mỗi repo có bộ nhớ, quy tắc và cấu hình riêng. Chỉ lưu chúng trong workspace này, tuyệt đối không ghi vào bộ nhớ chung như `~/.gemini/config/`.
 - Không sửa, ghi đè hoặc xóa `SKILL.md` hay tài liệu hướng dẫn skill khi chưa có yêu cầu rõ ràng của người dùng.
 - Agent không chạy bất kỳ script nào. Các script ở thư mục gốc dành cho người dùng chạy tay hoặc cho Bot. Khi dựng trực tiếp, Agent tự xem nguồn, viết lời, tạo giọng, dựng lớp phủ và xử lý video bằng công cụ trực tiếp.
