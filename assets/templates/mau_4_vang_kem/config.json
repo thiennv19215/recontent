@@ -1,49 +1,20 @@
 {
   "id": "mau_4_vang_kem",
-  "name": "Kênh 2 - Thu Review (Đa nền)",
-  "layout": "card",
-  "prebuilt_card": false,
-  "bg_overlay": "bg_overlay_4_aura_blur.png",
-  "bg_variants": [
-    {
-      "name": "Aura Blur (Tím Hồng Khói)",
-      "bg_overlay": "bg_overlay_4_aura_blur.png",
-      "accent_fill": [178, 125, 198, 255],
-      "highlight_text": [132, 62, 162, 255],
-      "text_color": [55, 25, 68, 255],
-      "border_color": [105, 52, 128, 255],
-      "badge_bg": [242, 226, 250, 255],
-      "badge_text_color": [88, 38, 112, 255]
-    },
-    {
-      "name": "Mây Mềm & Sao (Xanh Trời Nhạt)",
-      "bg_overlay": "bg_overlay_9_soft_clouds.png",
-      "accent_fill": [118, 178, 228, 255],
-      "highlight_text": [28, 102, 178, 255],
-      "text_color": [24, 48, 72, 255],
-      "border_color": [48, 92, 142, 255],
-      "badge_bg": [226, 242, 255, 255],
-      "badge_text_color": [28, 72, 122, 255]
-    }
-  ],
-  "chibi_left": "chibi_left.png",
-  "chibi_right": "chibi_right.png",
-  "reference_layout": "reference_layout.jpg",
-  "card_bg": [255, 255, 255, 255],
-  "accent_fill": [178, 125, 198, 255],
-  "highlight_text": [132, 62, 162, 255],
-  "text_color": [55, 25, 68, 255],
-  "border_color": [105, 52, 128, 255],
-  "card_top": 1160,
-  "card_height": 430,
-  "card_left": 68,
-  "card_right": 1012,
-  "card_bottom_max": 1590,
-  "text_align": "single_block",
-  "font_file": "Anton-Regular.ttf",
-  "title_size": 58,
-  "sub_size": 40,
-  "badge_text": "THU REVIEW",
-  "badge_bg": [242, 226, 250, 255],
-  "badge_text_color": [88, 38, 112, 255]
+  "name": "Kênh 2 - Thu Review (Hồng hoa lụa)",
+  "layout": "background_only",
+  "background_gradient": {
+    "start_y": 925,
+    "end_y": 1160,
+    "color_source_y": 1160,
+    "curve": "smoothstep",
+    "instruction": "Kênh 2 dùng dải 925–1160 px. Trên khung 1080×1920, giữ nền trong suốt đến start_y (y=925), tăng độ phủ mượt theo smoothstep (3t^2 - 2t^3) từ 0% đến 100% tại end_y (y=1160), ép alpha=255 từ end_y trở xuống và giữ mượt màu PNG gốc (hoặc lấy đúng màu từng cột tại end_y) để triệt tiêu vệt cấn ngang ở ranh giới."
+  },
+  "bg_overlay": "bg_overlay.png",
+  "bg_variants": [],
+  "background_color": "#FFB6CE",
+  "show_card": false,
+  "badge_text": "",
+  "chibi_left": null,
+  "chibi_right": null,
+  "instruction": "Dùng nền hồng có hoa nét mảnh ở hai góc dưới và đường lụa ở chân ảnh. Giữ alpha của PNG, trong suốt đến y=925 và kín từ y=1160. Không thêm thẻ, chữ, biểu tượng, huy hiệu hoặc sticker."
 }
