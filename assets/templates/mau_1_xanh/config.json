@@ -1,76 +1,69 @@
 {
   "id": "mau_1_xanh",
   "name": "Kênh 1 - Thien Review (Đa nền)",
-  "layout": "card",
-  "bg_overlay": "bg_overlay_1_ice_mint_aura.png",
+  "layout": "headline",
+  "bg_overlay": "bg_overlay_city_soft.png",
   "bg_variants": [
     {
-      "name": "Ice & Mint Aura (Xanh Băng – Bạc Hà)",
-      "bg_overlay": "bg_overlay_1_ice_mint_aura.png",
-      "accent_fill": [14, 165, 130, 255],
-      "highlight_text": [8, 120, 96, 255],
-      "text_color": [17, 24, 39, 255],
-      "border_color": [15, 23, 42, 255],
-      "badge_bg": [253, 224, 71, 255],
-      "badge_text_color": [15, 23, 42, 255]
-    },
-    {
-      "name": "Lavender Sky (Xanh Tím Khói)",
-      "bg_overlay": "bg_overlay_5_lavender_sky.png",
-      "accent_fill": [79, 70, 229, 255],
-      "highlight_text": [67, 56, 202, 255],
-      "text_color": [24, 24, 48, 255],
-      "border_color": [30, 27, 75, 255],
-      "badge_bg": [253, 224, 71, 255],
-      "badge_text_color": [15, 15, 15, 255]
+      "name": "Thành phố chìm",
+      "bg_overlay": "bg_overlay_city_soft.png",
+      "accent_fill": [0, 0, 0, 0],
+      "highlight_text": [255, 255, 255, 255],
+      "text_color": [255, 255, 255, 255],
+      "border_color": [0, 0, 0, 0],
+      "badge_bg": [0, 0, 0, 0],
+      "badge_text_color": [255, 255, 255, 237]
     }
   ],
-  "reference_layout": "reference_layout.jpg",
+  "reference_layout": "headline_preview.png",
+  "headline": {
+    "style": "Tin mua sắm cho mọi ngành hàng. Viết một câu IN HOA, mở bằng tình huống gần gũi hoặc chi tiết gây tò mò, nối với công dụng hoặc kết quả có căn cứ trong video. Luân phiên cách mở. Không giật tít, bịa xu hướng, nêu giá, thông số, màu sắc hay thúc mua.",
+    "example_lines": ["CHỈ MỘT CỦ SẠC NHỎ", "SẠC CÙNG LÚC LAPTOP VÀ ĐIỆN THOẠI"],
+    "wrap": "Ngắt theo cụm nghĩa, đo từng dòng, rút câu nếu vượt chiều rộng. Không dùng ký hiệu tô từ khóa hay phân tầng.",
+    "uppercase": true,
+    "preferred_lines": 2,
+    "max_lines": 3,
+    "last_baseline_y": 1532,
+    "line_height": 68,
+    "max_width": 752,
+    "shadow_color": [0, 0, 0, 115],
+    "shadow_offset": [2, 3]
+  },
+  "badge_position": [74, 1280],
+  "badge_italic": false,
+  "badge_layer": "foreground_after_gradient",
+  "badge_shadow_color": [0, 0, 0, 102],
+  "badge_shadow_offset": [2, 3],
+  "badge_size": 48,
+  "show_card": false,
+  "card_fill": [0, 0, 0, 0],
   "accent_fill": [
-    14,
-    165,
-    130,
-    255
+    0, 0, 0, 0
   ],
   "highlight_text": [
-    8,
-    120,
-    96,
-    255
+    255, 255, 255, 255
   ],
   "text_color": [
-    17,
-    24,
-    39,
-    255
+    255, 255, 255, 255
   ],
   "border_color": [
-    15,
-    23,
-    42,
-    255
+    0, 0, 0, 0
   ],
-  "card_top": 1160,
-  "card_height": 430,
-  "card_left": 68,
-  "card_right": 1012,
-  "card_bottom_max": 1590,
-  "text_align": "compact_2line",
-  "font_file": "BeVietnamPro-Bold.ttf",
-  "title_font_file": "BeVietnamPro-Bold.ttf",
-  "title_size": 58,
-  "sub_size": 34,
+  "card_top": 1340,
+  "card_height": 220,
+  "card_left": 164,
+  "card_right": 916,
+  "card_bottom_max": 1560,
+  "text_align": "left",
+  "font_file": "Anton-Regular.ttf",
+  "title_font_file": "Anton-Regular.ttf",
+  "title_size": 47,
+  "sub_size": 47,
   "badge_text": "THIEN REVIEW",
   "badge_bg": [
-    253,
-    224,
-    71,
-    255
+    0, 0, 0, 0
   ],
   "badge_text_color": [
-    15,
-    23,
-    42,
-    255
+    255, 255, 255, 237
   ]
 }
