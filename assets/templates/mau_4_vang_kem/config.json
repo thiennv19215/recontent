@@ -14,7 +14,5 @@
   "background_color": "#FFB6CE",
   "show_card": false,
   "badge_text": "",
-  "chibi_left": null,
-  "chibi_right": null,
   "instruction": "Dùng nền hồng có hoa nét mảnh ở hai góc dưới và đường lụa ở chân ảnh. Giữ alpha của PNG, trong suốt đến y=925 và kín từ y=1160. Không thêm thẻ, chữ, biểu tượng, huy hiệu hoặc sticker."
 }
