@@ -2,7 +2,7 @@
 
 ## Phạm vi
 
-- Kênh 2 Thu Review dùng nền theo [cấu hình kênh 2](assets/templates/mau_4_vang_kem/config.json). Khi dựng và kiểm tra vùng chuyển nền, ưu tiên `background_gradient` (`start_y: 925`, `end_y: 1160`, `curve: smoothstep` `3t² - 2t³`, tham chiếu màu tại `color_source_y: 1160` và ép `alpha = 255` từ `end_y` trở xuống) để vùng sáng trên thoáng (`y = 0–925`) và chuyển nền mượt, không bị vệt cấn ngang tại `y = 1160`. Khi `layout` là `background_only`, dùng nguyên lớp nền PNG, bỏ luân phiên mẫu, thẻ, chữ, icon và hai sticker. Áp dụng cả khi chia đôi.
+- Kênh 2 Thu Review dùng nền theo [cấu hình kênh 2](assets/templates/mau_4_vang_kem/config.json). Khi dựng và kiểm tra vùng chuyển nền, ưu tiên `background_gradient` (`start_y: 925`, `end_y: 1160`, `curve: smoothstep` `3t² - 2t³`, tham chiếu màu tại `color_source_y: 1160` và ép `alpha = 255` từ `end_y` trở xuống) để vùng sáng trên thoáng (`y = 0–925`) và chuyển nền mượt, không bị vệt cấn ngang tại `y = 1160`. Kênh 2 dùng `layout: "headline"` đồng bộ quy tắc viết tiêu đề và trình bày chữ (`Anton-Regular.ttf`, chữ trắng IN HOA, nhãn `THU REVIEW`, không khung thẻ, không icon/sticker) như kênh 1. Áp dụng cả khi chia đôi.
 
 - Riêng kênh 1 Thien Review, khi dựng và kiểm tra vùng chuyển nền, ưu tiên `background_gradient` (`start_y: 925`, `end_y: 1280`, `curve: smoothstep` `3t² - 2t³`, lấy màu tại `color_source_y: 1280` và ép `alpha = 255` từ `end_y` trở xuống) trong [cấu hình kênh 1](assets/templates/mau_1_xanh/config.json) để vùng sáng trên thoáng (`y = 0–925`) và chuyển nền mượt, không bị vệt cấn ngang tại `y = 1280`. Các kênh khác giữ quy tắc chung.
 

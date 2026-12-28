@@ -1,18 +1,66 @@
 {
   "id": "mau_4_vang_kem",
   "name": "Kênh 2 - Thu Review (Hồng hoa lụa)",
-  "layout": "background_only",
+  "layout": "headline",
   "background_gradient": {
     "start_y": 925,
     "end_y": 1160,
     "color_source_y": 1160,
     "curve": "smoothstep",
-    "instruction": "Kênh 2 dùng dải 925–1160 px. Trên khung 1080×1920, giữ nền trong suốt đến start_y (y=925), tăng độ phủ mượt theo smoothstep (3t^2 - 2t^3) từ 0% đến 100% tại end_y (y=1160), ép alpha=255 từ end_y trở xuống và giữ mượt màu PNG gốc (hoặc lấy đúng màu từng cột tại end_y) để triệt tiêu vệt cấn ngang ở ranh giới."
+    "instruction": "Kênh 2 dùng dải 925–1160 px. Trên khung 1080×1920, giữ nền trong suốt đến start_y (y=925), tăng độ phủ mượt theo smoothstep (3t^2 - 2t^3) từ 0% đến 100% tại end_y (y=1160), ép alpha=255 từ end_y trở xuống và giữ mượt màu PNG gốc (hoặc lấy đúng màu từng cột tại end_y) để triệt tiêu vệt cấn ngang ở ranh giới. Vẽ chữ sau khi phủ nền."
   },
   "bg_overlay": "bg_overlay.png",
   "bg_variants": [],
   "background_color": "#FFB6CE",
+  "headline": {
+    "style": "Tin mua sắm cho mọi ngành hàng. Viết một câu IN HOA, mở bằng tình huống gần gũi hoặc chi tiết gây tò mò, nối với công dụng hoặc kết quả có căn cứ trong video. Luân phiên cách mở. Không giật tít, bịa xu hướng, nêu giá, thông số, màu sắc hay thúc mua.",
+    "example_lines": ["CHỈ MỘT CỦ SẠC NHỎ", "SẠC CÙNG LÚC LAPTOP VÀ ĐIỆN THOẠI"],
+    "wrap": "Ngắt theo cụm nghĩa, đo từng dòng, rút câu nếu vượt chiều rộng. Không dùng ký hiệu tô từ khóa hay phân tầng.",
+    "uppercase": true,
+    "preferred_lines": 2,
+    "max_lines": 3,
+    "last_baseline_y": 1532,
+    "line_height": 68,
+    "max_width": 752,
+    "shadow_color": [0, 0, 0, 115],
+    "shadow_offset": [2, 3]
+  },
+  "badge_position": [74, 1280],
+  "badge_italic": false,
+  "badge_layer": "foreground_after_gradient",
+  "badge_shadow_color": [0, 0, 0, 102],
+  "badge_shadow_offset": [2, 3],
+  "badge_size": 48,
   "show_card": false,
-  "badge_text": "",
-  "instruction": "Dùng nền hồng có hoa nét mảnh ở hai góc dưới và đường lụa ở chân ảnh. Giữ alpha của PNG, trong suốt đến y=925 và kín từ y=1160. Không thêm thẻ, chữ, biểu tượng, huy hiệu hoặc sticker."
+  "card_fill": [0, 0, 0, 0],
+  "accent_fill": [
+    0, 0, 0, 0
+  ],
+  "highlight_text": [
+    255, 255, 255, 255
+  ],
+  "text_color": [
+    255, 255, 255, 255
+  ],
+  "border_color": [
+    0, 0, 0, 0
+  ],
+  "card_top": 1340,
+  "card_height": 220,
+  "card_left": 164,
+  "card_right": 916,
+  "card_bottom_max": 1560,
+  "text_align": "left",
+  "font_file": "Anton-Regular.ttf",
+  "title_font_file": "Anton-Regular.ttf",
+  "title_size": 47,
+  "sub_size": 47,
+  "badge_text": "THU REVIEW",
+  "badge_bg": [
+    0, 0, 0, 0
+  ],
+  "badge_text_color": [
+    255, 255, 255, 237
+  ],
+  "instruction": "Dùng nền hồng hoa lụa (bg_overlay.png), giữ alpha của PNG trong suốt đến y=925 và kín từ y=1160. Đồng bộ cách viết và trình bày tiêu đề headline + nhãn THU REVIEW giống Kênh 1; không thêm khung thẻ, biểu tượng hay sticker."
 }
