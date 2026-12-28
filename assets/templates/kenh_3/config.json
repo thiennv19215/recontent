@@ -1,0 +1,76 @@
+{
+  "id": "kenh_3",
+  "name": "Kênh 3 - Thien Review (Bảng)",
+  "layout": "card",
+  "bg_overlay": "bg_overlay_1_ice_mint_aura.png",
+  "bg_variants": [
+    {
+      "name": "Ice & Mint Aura (Xanh Băng – Bạc Hà)",
+      "bg_overlay": "bg_overlay_1_ice_mint_aura.png",
+      "accent_fill": [14, 165, 130, 255],
+      "highlight_text": [8, 120, 96, 255],
+      "text_color": [17, 24, 39, 255],
+      "border_color": [15, 23, 42, 255],
+      "badge_bg": [253, 224, 71, 255],
+      "badge_text_color": [15, 23, 42, 255]
+    },
+    {
+      "name": "Lavender Sky (Xanh Tím Khói)",
+      "bg_overlay": "bg_overlay_5_lavender_sky.png",
+      "accent_fill": [79, 70, 229, 255],
+      "highlight_text": [67, 56, 202, 255],
+      "text_color": [24, 24, 48, 255],
+      "border_color": [30, 27, 75, 255],
+      "badge_bg": [253, 224, 71, 255],
+      "badge_text_color": [15, 15, 15, 255]
+    }
+  ],
+  "reference_layout": "reference_layout.jpg",
+  "accent_fill": [
+    14,
+    165,
+    130,
+    255
+  ],
+  "highlight_text": [
+    8,
+    120,
+    96,
+    255
+  ],
+  "text_color": [
+    17,
+    24,
+    39,
+    255
+  ],
+  "border_color": [
+    15,
+    23,
+    42,
+    255
+  ],
+  "card_top": 1160,
+  "card_height": 430,
+  "card_left": 68,
+  "card_right": 1012,
+  "card_bottom_max": 1590,
+  "text_align": "compact_2line",
+  "font_file": "BeVietnamPro-Bold.ttf",
+  "title_font_file": "BeVietnamPro-Bold.ttf",
+  "title_size": 58,
+  "sub_size": 34,
+  "badge_text": "THIEN REVIEW",
+  "badge_bg": [
+    253,
+    224,
+    71,
+    255
+  ],
+  "badge_text_color": [
+    15,
+    23,
+    42,
+    255
+  ]
+}
