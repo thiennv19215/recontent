@@ -80,20 +80,21 @@ Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets
 
 Đặt `fps=30` trước bộ lọc nặng. Dùng một trong hai cấu hình sau rồi thêm `noise=alls=4:allf=t+u`.
 
-**dark_matte** mặc định
+**natural_warm** mặc định (màu sáng tươi tự nhiên cho kiểu thương mại và khi chia đôi, vẫn giữ lớp phủ `drawbox`)
+
+```text
+eq=contrast=1.05:brightness=0.048:saturation=1.13:gamma=1.02,
+colorbalance=rs=-0.004:gs=0.006:bs=0.010:rm=0.004:gm=0.006:bm=0.004,
+drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.05:t=fill,
+unsharp=lx=3:ly=3:la=0.50,vignette=PI/12
+```
+
+**dark_matte** khi yêu cầu
 
 ```text
 eq=contrast=1.08:brightness=-0.03:saturation=0.92:gamma=0.94,
 colorbalance=rs=-0.02:gs=-0.02:bs=0.01:rm=-0.02:gm=-0.02:bm=0.01,
 drawbox=x=0:y=0:w=iw:h=ih:color=#0B0E14@0.05:t=fill,
-unsharp=lx=3:ly=3:la=0.50,vignette=PI/12
-```
-
-**natural_warm** cho màu sáng tự nhiên khi yêu cầu hoặc khi chia đôi
-
-```text
-eq=contrast=1.05:brightness=0.048:saturation=1.13:gamma=1.02,
-colorbalance=rs=-0.004:gs=0.006:bs=0.010:rm=0.004:gm=0.006:bm=0.004,
 unsharp=lx=3:ly=3:la=0.50,vignette=PI/12
 ```
 
