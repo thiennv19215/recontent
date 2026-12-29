@@ -1042,7 +1042,7 @@ def main() -> int:
         parser.error("--cta-text cần câu kết có nội dung và --commentary sản phẩm, không dùng với tin tức hoặc file thu sẵn.")
     if can_append and not args.no_cta:
         args.commentary = product_commentary(
-            args.commentary, args.cta_text or "Bấm giỏ hàng góc trái để xem sản phẩm nhé!"
+            args.commentary, args.cta_text or "Sản phẩm mình để sẵn ở giỏ hàng góc trái cho mọi người tham khảo nhé."
         )
 
     clips = collect_clips(Path(args.input))
