@@ -9,7 +9,7 @@ description: >-
 
 File nguồn duy nhất chứa toàn bộ quy tắc dựng video của repo. Phạm vi repo nằm ở [AGENTS.md](../../../AGENTS.md). Nếu có xung đột, ưu tiên yêu cầu trực tiếp của người dùng.
 
-Xem toàn bộ video trước khi dựng. Tự xử lý khi thiếu mô tả. Chỉ hỏi **Nhập thông tin sản phẩm** hay **Bỏ qua** khi người dùng bật chế độ hỏi. Lấy tên, chất liệu, công dụng và không gian sử dụng từ thông tin người dùng cung cấp. Nếu có kịch bản sẵn, giữ đúng lời và ý đồ, điều chỉnh nhịp dựng theo kịch bản. Đừng thêm một câu mở đầu khác.
+Xem toàn bộ hình ảnh và **bắt buộc nghe thoại gốc của các video nguồn** (nếu nguồn có tiếng, trích audio ra nghe) trước khi dựng để **lọc ra câu hook đắt giá cùng đúng tên, chất liệu, công dụng và thông tin thực tế của sản phẩm**, tuyệt đối **tránh đoán mò thông tin**. Nếu nguồn có câu hook hay hoặc câu thoại đắt giá thì **có thể giữ/bê nguyên**, nhưng **tránh bê nguyên toàn bộ kịch bản của chỉ 1 video nguồn** (chắt lọc và phối hợp ý từ các nguồn hoặc biến tấu tự nhiên). Tự xử lý khi thiếu mô tả. Chỉ hỏi **Nhập thông tin sản phẩm** hay **Bỏ qua** khi người dùng bật chế độ hỏi. Lấy tên, chất liệu, công dụng và không gian sử dụng từ thông tin người dùng cung cấp và từ thoại/hình ảnh đã nghe xem trong video nguồn. Nếu có kịch bản sẵn, giữ đúng lời và ý đồ, điều chỉnh nhịp dựng theo kịch bản. Đừng thêm một câu mở đầu khác.
 
 ## 1. Chọn cảnh và tính thời lượng
 
