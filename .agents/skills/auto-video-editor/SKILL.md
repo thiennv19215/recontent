@@ -26,25 +26,25 @@ Xem nhanh các thành phẩm gần nhất của cùng kênh trong thư mục ng�
 
 | Phần | Cách viết |
 |---|---|
-| Hook | Một câu 7–10 từ, đọc vừa 2,4 giây. Chọn một chi tiết gây tò mò, nỗi phiền cụ thể hoặc kết quả bất ngờ có trên hình. Không chào hỏi hay gán xu hướng thiếu căn cứ. |
+| Hook | Một câu 7–10 từ, đọc vừa 2,4 giây. Ưu tiên nêu một nghịch lý / thói quen vô lý quen thuộc hoặc kết quả bất ngờ có thật trên hình (luân phiên giữa các video) để giữ chân người xem. Không chào hỏi hay gán xu hướng thiếu căn cứ. |
 | Demo | Nối ngay bằng ý mới. Tả thao tác đang diễn ra, tập trung vào 1–2 lợi ích thấy được. Chỉ so sánh khi có cơ sở. |
 | Kết quả | Cho thấy điều thay đổi sau thao tác. Đừng bịa trải nghiệm, độ bền hay liệt kê thông số như mô tả trên sàn. |
-| CTA | Kết bằng 1 câu hỏi mềm (Soft CTA) gợi đồng cảm/tò mò để kích thích bình luận và xem lại; chỉ thay bằng CTA giỏ hàng khi người dùng yêu cầu chốt giỏ hàng trực tiếp. |
+| CTA | Kết bằng 1 câu mời mua hàng nhẹ nhàng, tự nhiên nhắc sản phẩm có sẵn ở giỏ hàng góc trái để mọi người tham khảo/chọn phân loại; tránh hô hào thúc ép kiểu *"bấm ngay"*. |
 
-### Cấu trúc kịch bản lời thoại (Form PAS + Soft CTA)
+### Cấu trúc kịch bản lời thoại (Form PAS + CTA mời mua nhẹ nhàng)
 Viết lời thoại khẩu ngữ tự nhiên, nhịp liền mạch (**14–26 giây**: 14–18s cho món đơn giản, 19–26s cho món nhiều tính năng/bối cảnh) theo đúng 5 nhịp sau, câu nào nói tới đâu thì khớp đúng cảnh quay tới đó:
 
-1. **Hook tình huống / nỗi đau (0–3s, dưới 3 giây):** Mở đầu bằng 1 câu hỏi hoặc nhận xét đánh trúng bất tiện đời thường (lười, chật, vướng, lạnh, mất thời gian…) khiến người xem thấy mình trong đó.
+1. **Hook nghịch lý / tình huống gây tò mò (0–3s, dưới 3 giây):** Mở đầu bằng 1 câu hỏi hoặc nhận xét chỉ ra điều vô lý quen thuộc (thói quen ngược đời, bất tiện chật/vướng/rối dây…) hoặc kết quả bất ngờ thấy ngay trên hình khiến người xem khựng lại xem tiếp; phần thân và kết phía sau giữ nguyên cấu trúc.
 2. **Giải pháp ngắn (2s):** Chuyển thẳng sang sản phẩm bằng 1 câu ngắn gọn (ví dụ: *"Có ngay [tên ngắn sản phẩm] này là gọn ngay."*).
 3. **Demo tính năng cốt lõi (7–10s):** Nêu 2–3 điểm thực tế nhìn thấy được trong clip (chất liệu, kích thước, cơ chế dùng, độ chắc chắn…). Mỗi ý tương ứng đúng 1–2 cảnh cắt nhanh (1.4–2.2s/cảnh).
 4. **Ngữ cảnh dùng & lợi ích cảm xúc (2–3s):** Kể ngắn sản phẩm hợp dùng ở đâu (phòng ngủ, bàn làm việc, mang đi làm/du lịch…) và mang lại cảm giác gì (gọn, rảnh tay, yên tâm, đỡ phiền).
-5. **Kết câu hỏi mềm / Soft CTA (2–3s):** Kết bằng 1 câu hỏi vui, gợi đồng cảm hoặc tò mò để kích thích bình luận và xem lại; tránh hô thúc ép mua hàng lộ liễu.
+5. **Kết mời mua nhẹ nhàng / CTA giỏ hàng (2–3s):** Kết bằng 1 câu mời nhẹ nhàng, tự nhiên nhắc sản phẩm có sẵn ở giỏ hàng góc trái cho mọi người tham khảo hoặc chọn mẫu (ví dụ: *"Sản phẩm mình để sẵn ở giỏ hàng góc trái cho mọi người tham khảo nhé."*); luân phiên cách diễn đạt giữa các video và tránh hô *"bấm ngay"* hay thúc ép mua hàng lộ liễu.
 
 **Ràng buộc lời thoại:**
 - Giữ quy tắc sạch quảng cáo: lọc giá số, ví von giá, từ chỉ giá ("rẻ", "đắt", "hời", "cành", "xu", "tiết kiệm"), khuyến mãi/freeship, đường dẫn, số điện thoại, mã QR và lời mời liên hệ ngoài sàn.
 - Tránh khẳng định tuyệt đối, phóng đại y tế, so sánh nhất và từ sáo rỗng: "siêu phẩm", "chân ái", "nâng tầm", "hỗ trợ", "cá nhân mình thấy", "dùng khá tiện", "các bạn", "bạn nào" (hạn chế "các bác"; có thể vào thẳng cảnh hoặc gọi "mọi người", "chị em", "anh em").
 - Dùng tiếng Việt dễ đọc, tránh tiếng Anh và viết tắt; phiên âm số và đơn vị bằng chữ để TTS đọc tự nhiên (ví dụ: "hai mươi oát", "hai cổng", "một trăm phần trăm").
-- Nếu người dùng có yêu cầu chốt giỏ hàng trực tiếp thì mới thay nhịp 5 bằng CTA giỏ hàng dạng nhẹ nhàng, trung tính (ví dụ: *"Sản phẩm mình để sẵn ở giỏ hàng góc trái cho mọi người tham khảo nhé."*), tránh hô *"bấm ngay"* hay thúc ép mua hàng.
+- Mặc định nhịp 5 luôn dùng CTA giỏ hàng dạng mời nhẹ nhàng, trung tính (ví dụ: *"Sản phẩm mình để sẵn ở giỏ hàng góc trái cho mọi người tham khảo nhé."* hoặc *"Mình có gắn sẵn ở giỏ hàng góc trái, mọi người ghé xem thử nhé."*), tránh hô *"bấm ngay"* hay thúc ép mua hàng. Chỉ bỏ nhắc giỏ hàng khi làm video tin tức hoặc người dùng yêu cầu riêng.
 - Với `auto_hook_editor.py`, lời tự soạn qua `--commentary` mặc định có CTA. Dùng `--cta-text` để chọn câu riêng, `--no-cta` để giữ nguyên lời hoặc `--content-mode news` cho tin tức. File `--commentary-audio` phải có sẵn phần kết mong muốn.
 
 Ước lượng 3,8–4,3 từ/giây sau chỉnh tốc độ. Lấy thời gian thực còn lại sau giọng hook và nhịp thở để tính cả thân lẫn CTA. Ưu tiên câu ngắn, một ý mỗi nhịp, xen câu dài hơn khi nói tự nhiên. Khi dư lời, bỏ câu dẫn, cảm thán và ý trùng trước khi rút phần demo.
@@ -68,7 +68,7 @@ Dùng `config.json` và nền được chọn trong thư mục mẫu ở `assets
 
 ## 4. Giọng và âm thanh
 
-- **Giọng mặc định cho cả hai kênh** (Thien Review và Thu Review): dùng **ElevenLabs TTS** (lấy `ELEVENLABS_API_KEY` từ `.env`, model **`eleven_v4`**), khóa giọng nữ **`Jessica - Playful, Bright, Warm`** (`voice_id`: `cgSgspJ2msm6clMCkdW9`) với `voice_settings` mặc định (`stability: 0.38`, `similarity_boost: 0.78`, `style: 0.45`, `use_speaker_boost: true`). **Bắt buộc chèn Audio Tags `[...]` của `eleven_v4`** vào lời thoại gửi TTS để tạo nhấn nhá tự nhiên theo từng nhịp (ví dụ: `[curious]` ở hook tò mò, `[sighs]` ở nỗi phiền, `[excited]` / `[surprised]` khi thấy kết quả, `[giggles]` / `[pause]` nhẹ ở câu chốt; dùng tiết chế 2–4 thẻ/video, và loại bỏ thẻ `[...]` khi đếm từ hoặc hiện chữ lên hình) — có thể đổi sang giọng `premade` khác (`Sarah` `EXAVITQu4vr4xnSDxMaL`, `Bella` `hpp4J3VqNfWAUOO0d1Us`, `Laura` `FGY2WhTYpPnrIDTdsKH5`, `Alice` `Xb7hH8MSUJpSbSDYk0k2`) hoặc giọng Việt bản địa khi dùng key Paid và người dùng yêu cầu.
+- **Giọng mặc định cho cả hai kênh** (Thien Review và Thu Review): dùng **ElevenLabs TTS** (lấy `ELEVENLABS_API_KEY` từ `.env`, model **`eleven_v4`**), khóa giọng nữ **`Jessica - Playful, Bright, Warm`** (`voice_id`: `cgSgspJ2msm6clMCkdW9`) với `voice_settings` mặc định (`stability: 0.38`, `similarity_boost: 0.78`, `style: 0.45`, `use_speaker_boost: true`). **Bắt buộc chèn Audio Tags `[...]` của `eleven_v4`** vào lời thoại gửi TTS để tạo nhấn nhá tự nhiên, linh hoạt theo từng kịch bản: **đoạn mở đầu (hook) phải hào hứng, thu hút người xem** (`[excited]`, `[curious]`, `[surprised]`), **tuyệt đối không mở đầu bằng `[sighs]` (thở dài)**; phần thân/kết chọn thẻ phù hợp ngữ cảnh như `[excited]` / `[surprised]` khi thấy kết quả, `[giggles]` / `[pause]` nhẹ ở câu chốt (dùng tiết chế 2–4 thẻ/video, và loại bỏ thẻ `[...]` khi đếm từ hoặc hiện chữ lên hình) — có thể đổi sang giọng `premade` khác (`Sarah` `EXAVITQu4vr4xnSDxMaL`, `Bella` `hpp4J3VqNfWAUOO0d1Us`, `Laura` `FGY2WhTYpPnrIDTdsKH5`, `Alice` `Xb7hH8MSUJpSbSDYk0k2`) hoặc giọng Việt bản địa khi dùng key Paid và người dùng yêu cầu.
 - **Thứ tự Voice-first bắt buộc:** viết kịch bản → tạo giọng **ElevenLabs TTS** → xử lý FFmpeg 2 bước tách biệt dưới đây → đo chính xác `voice_dur` → khóa `total_dur = voice_dur + 0.35s` rồi mới chia thời lượng từng cảnh khớp câu thoại (xem mục 1), tránh cụt câu cuối hoặc đứng hình cuối.
 - Cho giọng vào ngay khung đầu, nối thân sau hook 0,15–0,25 giây, không ngắt quá 0,5 giây. Nghe lại để không chồng giọng hoặc mất câu cuối.
 - **Xử lý giọng bằng FFmpeg tách 2 bước riêng biệt** (không gộp `silenceremove` và `rubberband` chung một chuỗi `-af` để tránh lỗi `R2Stretcher`):
